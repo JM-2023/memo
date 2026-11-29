@@ -2839,8 +2839,8 @@ export default function App() {
   const trashText = trashComposition ?? trashQuery;
   const searchPlaceholder = activeTag
     ? semanticOn
-      ? tr(`Search #${activeTag} by meaning`, `在 #${activeTag} 中按意思搜索`)
-      : tr(`Search in #${activeTag}`, `在 #${activeTag} 中搜索`)
+      ? tr(`Search #${activeTag} by meaning`, `按意思搜索 #${activeTag}`)
+      : tr(`Search #${activeTag}`, `搜索 #${activeTag}`)
     : semanticOn
       ? tr("Search by meaning", "按意思搜索")
       : tr("Search memos", "搜索笔记");

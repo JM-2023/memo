@@ -207,12 +207,14 @@ export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTra
         </>
       );
     }
-    // Under 1% a decimal reads as precision nobody needs ("0.1%"): say it
-    // the way the nub shows it.
+    // The figure above already says "of 500 MB", so this line gives only
+    // what that leaves: the share used and the room left. Under 1% a
+    // decimal reads as precision nobody needs ("0.1%"): say it the way the
+    // nub shows it.
     if (summary.ratio < METER_NUB_RATIO) {
-      return tr(`Under ${percent(METER_NUB_RATIO)} of the ${limit} limit · ${free} free`, `不到 ${limit} 上限的 ${percent(METER_NUB_RATIO)} · 剩余 ${free}`);
+      return tr(`Under ${percent(METER_NUB_RATIO)} used · ${free} free`, `已用不到 ${percent(METER_NUB_RATIO)} · 剩余 ${free}`);
     }
-    return tr(`${percent(summary.ratio)} of the ${limit} limit · ${free} free`, `已用 ${limit} 上限的 ${percent(summary.ratio)} · 剩余 ${free}`);
+    return tr(`${percent(summary.ratio)} used · ${free} free`, `已用 ${percent(summary.ratio)} · 剩余 ${free}`);
   }
 
   const used = summary ? splitSize(bytes(summary.used)) : null;
@@ -233,7 +235,9 @@ export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTra
           )
         : tr(`Nothing has been in Trash for over ${STALE_TRASH_DAYS} days.`, `回收站里没有超过 ${STALE_TRASH_DAYS} 天的笔记。`);
     }
-    const held = sized ? tr(`, holding ${bytes(staleBytes)}`, `，占用 ${bytes(staleBytes)}`) : "";
+    // When every trashed memo is old, what they hold is the Trash figure
+    // right above: name the size only when it is a part of it.
+    const held = sized && stale.length < trashed.length ? tr(`, holding ${bytes(staleBytes)}`, `，占用 ${bytes(staleBytes)}`) : "";
     return (
       <>
         <strong>{count(stale.length, "memo")}</strong>
@@ -370,14 +374,10 @@ export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTra
           {/* Trash is the one share a single action gives back. What has
               sat there longest goes first; the rest stays a visit away. */}
           <section className="stats-section" style={{ animationDelay: "0.03s" }}>
+            {/* No count beside the title: the Trash figure above already
+                gives it, memos and bytes. */}
             <div className="stats-section-head">
               <h3 className="stats-section-title">{tr("Trash", "回收站")}</h3>
-              {trashed.length > 0 ? (
-                <p className="stats-section-note">
-                  {count(trashed.length, "memo")}
-                  {sized ? ` · ${bytes(trashBytes)}` : ""}
-                </p>
-              ) : null}
             </div>
             <div className="storage-trash">
               <p className="storage-trash-line">{trashLine()}</p>
@@ -411,11 +411,15 @@ export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTra
             <div className="stats-section-head storage-wall-head">
               <div className="storage-wall-title">
                 <h3 className="stats-section-title">{tr("Images", "图片")}</h3>
-                <p className="storage-wall-note">
-                  {entries.length === 0
-                    ? tr("No stored images. Linked images aren’t stored and take no space.", "没有存储的图片。图片链接不占用存储空间。")
-                    : `${count(wall.length, "image")}${sized ? ` · ${bytes(wallBytes)}` : ""}`}
-                </p>
+                {/* The count repeats the Images figure above unless the wall
+                    holds something else: Trash's images too, or Trash's alone. */}
+                {entries.length === 0 || scoped || trashImageCount > 0 ? (
+                  <p className="storage-wall-note">
+                    {entries.length === 0
+                      ? tr("No stored images. Linked images aren’t stored and take no space.", "没有存储的图片。图片链接不占用存储空间。")
+                      : `${count(wall.length, "image")}${sized ? ` · ${bytes(wallBytes)}` : ""}`}
+                  </p>
+                ) : null}
               </div>
               {entries.length > 0 ? (
                 <div className="storage-wall-controls">

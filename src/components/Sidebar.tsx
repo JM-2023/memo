@@ -1,4 +1,4 @@
-import { ChevronDown, Cpu, Download, HardDrive, Inbox, KeyRound, Languages, LogOut, Moon, Monitor, NotebookPen, Sparkles, Sun, SunMoon, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { Brain, ChevronDown, Download, HardDrive, Inbox, KeyRound, Languages, LogOut, Moon, Monitor, NotebookPen, Sparkles, Sun, SunMoon, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { dateKey } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
@@ -373,7 +373,7 @@ function SidebarView(props: SidebarProps) {
                   props.onOpenModelSettings();
                 }}
               >
-                <Cpu size={16} aria-hidden="true" />
+                <Brain size={16} aria-hidden="true" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Semantic search", "语义搜索")}
                 </SwapText>
@@ -435,7 +435,6 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
-                className="danger"
                 onClick={() => {
                   close();
                   props.onLogout();

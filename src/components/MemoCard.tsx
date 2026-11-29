@@ -68,7 +68,7 @@ interface MemoCardProps {
   /** A pin / trash / restore for this memo is in flight (already shown
       optimistically): those actions hold until it settles. */
   busy?: boolean;
-  /** Rendered just before the stamp (Daily review's "A year ago ·"). */
+  /** Rendered just before the stamp (Daily review's "One-year mark ·"). */
   stampPrefix?: ReactNode;
   /** Leads the head's right side (Daily review's seen check). */
   headMark?: ReactNode;
@@ -1065,6 +1065,21 @@ export function MemoCard(props: MemoCardProps) {
     </>
   );
 
+  // The editor keeps the card's head. The stamp stays where it was, so the
+  // text under it does not climb when the card turns into its editor, and
+  // "Editing" says which memo the field belongs to. The pin stays too (an
+  // inert twin), so it does not blink out with the ⋯ during the swap.
+  const editHead = (
+    <header className="memo-head">
+      {props.stampPrefix}
+      <time className="memo-time" dateTime={memo.createdAt}>
+        {timeLabel}
+      </time>
+      <span className="memo-edit-state">{tr("Editing", "编辑中")}</span>
+      <div className="memo-head-right">{pinned && !inTrash ? <Pin size={13} className="memo-pin-mark" aria-hidden="true" /> : null}</div>
+    </header>
+  );
+
   const viewBody = (
     <>
       <div ref={viewSurfaceRef} className="memo-view-surface" aria-hidden={selecting || undefined}>
@@ -1240,7 +1255,7 @@ export function MemoCard(props: MemoCardProps) {
     <article
       ref={articleRef}
       aria-labelledby={timeId}
-      className={`memo-card${pinned && !inTrash ? " is-pinned" : ""}${inTrash ? " is-trash" : ""}${selecting ? " is-selecting" : ""}${
+      className={`memo-card${pinned && !inTrash ? " is-pinned" : ""}${editing ? " is-editing" : ""}${inTrash ? " is-trash" : ""}${selecting ? " is-selecting" : ""}${
         selected ? " is-selected" : ""
       }${sendState ? ` is-unsent${sendState === "sending" ? "" : " is-send-failed"}${sendState === "refused" ? " is-send-refused" : ""}` : ""}${sendSettling ? " is-settling" : ""}${holding ? " is-holding" : ""}`}
       onDoubleClick={(event) => startEditFromDoubleClick(event.target, event.clientY)}
@@ -1258,6 +1273,8 @@ export function MemoCard(props: MemoCardProps) {
         view={viewBody}
         editor={
           editing ? (
+            <>
+            {editHead}
             <Editor
               mode="edit"
               initialContent={memo.content}
@@ -1294,6 +1311,7 @@ export function MemoCard(props: MemoCardProps) {
               initialCaret={editCaretRef.current}
               autoFocus
             />
+            </>
           ) : null
         }
         renderGhost={renderGhost}

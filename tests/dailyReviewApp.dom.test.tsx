@@ -195,12 +195,12 @@ describe("Daily review", () => {
 
     fireEvent.click(reviewNav());
     await waitFor(() => expect(banner()).toMatch(/ · 0 of 3 revisited$/));
-    expect(document.querySelector(".review-banner-mix")?.textContent).toBe("On this day 1 · Anniversaries 1 · Random 1");
+    expect(document.querySelector(".review-banner-mix")?.textContent).toBe("On this day 1 · Milestones 1 · Random 1");
     const cards = [...document.querySelectorAll<HTMLElement>(".memo-feed > .memo-slot")];
     expect(cards.map((slot) => slot.dataset.vt)).toEqual(["memo-otd", "memo-week", "memo-chance"]);
     expect(cards.map((slot) => slot.querySelector(".review-context-text")?.textContent)).toEqual([
       "1 year ago today",
-      "A week ago",
+      "One-week mark",
       "3 months ago"
     ]);
     // The stamp itself is untouched, year and all.

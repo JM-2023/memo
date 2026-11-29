@@ -1922,7 +1922,11 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
      Horizontal inset = the content column's: the pill and searchbox align
      with the cards below, and the sticky band still spans the full column. */
   padding: 16px var(--content-inset) 12px;
-  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  /* 94%, not lower: the sampling pass is only a 2px blur, so a thinner
+     ground lets the card text sliding underneath stay legible behind the
+     title and the back-to-top disc. What shows through is a shade that
+     moves, not words. */
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
   /* The selection toolbar's tiers (see the responsive section) key off this
      row's own width rather than the viewport's: the row is narrowest just
      past the sidebar breakpoint, not on the smallest phone. */
@@ -2770,34 +2774,41 @@ button.crumb:active { background: var(--wash-strong); }
   transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
 }
 .editor:focus-within { border-color: var(--line-focus); box-shadow: var(--shadow); }
-/* No side padding: the tinted field box spans exactly the card's content
-   column, flush with the text it replaces. */
-.editor-edit { padding: 4px 0 2px; background: transparent; border: 0; box-shadow: none; }
+/* The field is the card itself (.memo-card.is-editing draws the edge), so
+   the text sits on the card's 16px inset — exactly where the text it
+   replaces sat, under the same head (MemoCard's editHead). No box, no inset
+   of its own: double-clicking a memo moves nothing. */
+.editor-edit { padding: 0 0 2px; background: transparent; border: 0; box-shadow: none; }
 .editor-edit:focus-within { box-shadow: none; }
 .editor-edit textarea {
-  padding: 10px 12px;
-  background: var(--field-bg);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), height var(--t-fast) var(--ease);
+  padding: 0;
+  transition: height var(--t-fast) var(--ease);
 }
-.editor-edit textarea:focus { border-color: var(--line-focus); }
-/* Another memo's Edit was refused for this one (Editor, attend): the field's
+/* "Editing" after the stamp, parted from it the way the task count is. */
+.memo-edit-state {
+  margin-inline-end: auto;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.memo-edit-state::before { content: "·"; margin-inline-end: 8px; color: var(--line-strong); font-weight: 500; }
+/* Another memo's Edit was refused for this one (Editor, attend): the card's
    edge beats twice, --line-focus → --primary (2 × --t over --t-morph), then
-   lets go. A ring, since the field draws no border of its own. Two names,
-   swapped per call, so a second call replays it. */
+   lets go. A ring outside the card's own border. Two names, swapped per
+   call, so a second call replays it. */
 @keyframes edit-attend-a {
-  0%, 50% { box-shadow: 0 0 0 1px var(--line-focus); }
-  25%, 75% { box-shadow: 0 0 0 1px var(--primary); }
-  100% { box-shadow: 0 0 0 1px transparent; }
+  0%, 50% { box-shadow: 0 0 0 1px var(--line-focus), var(--shadow); }
+  25%, 75% { box-shadow: 0 0 0 1px var(--primary), var(--shadow); }
+  100% { box-shadow: 0 0 0 1px transparent, var(--shadow); }
 }
 @keyframes edit-attend-b {
-  0%, 50% { box-shadow: 0 0 0 1px var(--line-focus); }
-  25%, 75% { box-shadow: 0 0 0 1px var(--primary); }
-  100% { box-shadow: 0 0 0 1px transparent; }
+  0%, 50% { box-shadow: 0 0 0 1px var(--line-focus), var(--shadow); }
+  25%, 75% { box-shadow: 0 0 0 1px var(--primary), var(--shadow); }
+  100% { box-shadow: 0 0 0 1px transparent, var(--shadow); }
 }
-.editor-edit.is-attending-a textarea { animation: edit-attend-a var(--t-morph) var(--ease); }
-.editor-edit.is-attending-b textarea { animation: edit-attend-b var(--t-morph) var(--ease); }
+.memo-card:has(.editor-edit.is-attending-a) { animation: edit-attend-a var(--t-morph) var(--ease); }
+.memo-card:has(.editor-edit.is-attending-b) { animation: edit-attend-b var(--t-morph) var(--ease); }
 
 .editor textarea {
   width: 100%;
@@ -2883,9 +2894,8 @@ button.crumb:active { background: var(--wash-strong); }
   overflow-wrap: break-word;
   pointer-events: none;
 }
-/* The edit field's 1px border declaration is dead (.editor textarea's
-   border: 0 wins on order), so the mirror matches padding only. */
-.editor-edit .editor-overflow { padding: 10px 12px; }
+/* The edit field draws no inset, so neither does its mirror. */
+.editor-edit .editor-overflow { padding: 0; }
 .editor-overflow mark {
   color: transparent;
   background: color-mix(in srgb, var(--danger) 26%, transparent);
@@ -3638,6 +3648,12 @@ button.crumb:active { background: var(--wash-strong); }
   font-weight: 600;
 }
 .feed-lead > svg { flex: none; }
+/* The pin hangs in the gutter, so "Pinned · N" starts on the cards' edge
+   like "Others · N" below it. 12px glyph + 4px = 16px, the narrowest
+   gutter above the phone breakpoint; phones (12px gutter) drop the glyph —
+   the pinned card's own pin says the same. */
+.feed-lead.is-pinned { position: relative; }
+.feed-lead.is-pinned > svg { position: absolute; right: 100%; margin-right: 4px; }
 .feed-lead-text { min-width: 0; white-space: nowrap; }
 .feed-lead.is-related { gap: 10px; }
 /* The query copy can run long; the pinned figure rolls vertically on its 3D
@@ -3691,9 +3707,12 @@ button.crumb:active { background: var(--wash-strong); }
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-xs);
-  transition: border-color var(--t) var(--ease), background var(--t-slow) var(--ease), scale var(--t) var(--ease);
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), background var(--t-slow) var(--ease), scale var(--t) var(--ease);
 }
 .memo-card.is-pinned { border-color: color-mix(in srgb, var(--primary) 32%, var(--line)); }
+/* A card being edited is the field: its edge takes the focus hairline and
+   it lifts a step, the composer's own focus look (.editor:focus-within). */
+.memo-card.is-editing { border-color: var(--line-focus); box-shadow: var(--shadow); }
 /* A touch held on a card (MemoCard's hold, 450ms, which opens select mode
    with it picked) presses it in as the hold builds — after a beat, so a
    tap or a scroll's first touch shows nothing — and lets go on --t. The
@@ -5764,6 +5783,9 @@ button.stats-tag-row:active { scale: 0.992; }
 .storage-kpis .stats-kpi-label { display: flex; align-items: center; gap: 6px; }
 .storage-swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
 .storage-kpis .stats-kpi-value.is-pending { color: var(--line-strong); }
+/* Rules part the figures, not the panel's edge from the first one (the
+   Statistics row keeps its lead rule: there it parts the hero). */
+.storage-kpis .stats-kpi:first-child { padding-left: 0; border-left: 0; }
 
 /* Trash: the sentence, then its two ways out on one row. */
 .storage-trash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
@@ -6849,6 +6871,7 @@ button.stats-tag-row:active { scale: 0.992; }
   /* Phones tighten the shared column gutter; topbar, composer and feed all
      follow the one token. */
   .main-column { --content-inset: 12px; }
+  .feed-lead.is-pinned > svg { display: none; }
   /* While a search is up, an untouched composer folds away so results start
      right under the search box — with the keyboard open, a full composer
      left room for barely one card. A draft (text or images) or a focused
@@ -7321,8 +7344,8 @@ button.stats-tag-row:active { scale: 0.992; }
   /* A failed tile fades as it would anyway; the open edit's attending beat
      is colour, not motion, and keeps its time. */
   .attachment.is-failed.is-leaving { animation: attach-dissolve var(--t-exit) var(--ease) both !important; }
-  .editor-edit.is-attending-a textarea { animation: edit-attend-a var(--t-morph) var(--ease) !important; }
-  .editor-edit.is-attending-b textarea { animation: edit-attend-b var(--t-morph) var(--ease) !important; }
+  .memo-card:has(.editor-edit.is-attending-a) { animation: edit-attend-a var(--t-morph) var(--ease) !important; }
+  .memo-card:has(.editor-edit.is-attending-b) { animation: edit-attend-b var(--t-morph) var(--ease) !important; }
   /* The chrome dissolves the same way. Crumbs, filter chips and the
      selection toolbar fade in where they stand instead of sliding in from
      the left (a crumb folding back fades out), as the composer does when a

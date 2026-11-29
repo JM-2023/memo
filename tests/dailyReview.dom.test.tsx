@@ -65,7 +65,7 @@ describe("why a card came back", () => {
     expect(screen.getByText("4 years ago today")).toBeTruthy();
     cleanup();
     renderContext({ reason: "anniversary", span: "halfYear" });
-    expect(screen.getByText("Six months ago")).toBeTruthy();
+    expect(screen.getByText("Six-month mark")).toBeTruthy();
     cleanup();
 
     const random = renderContext({ reason: "random" }, new Date(Date.now() - 3 * 86_400_000).toISOString());
@@ -85,7 +85,7 @@ describe("why a card came back", () => {
     expect(screen.getByText("3 年前的今天")).toBeTruthy();
     cleanup();
     renderContext({ reason: "anniversary", span: "week" });
-    expect(screen.getByText("一周前")).toBeTruthy();
+    expect(screen.getByText("一周整")).toBeTruthy();
     cleanup();
     const random = renderContext({ reason: "random" }, new Date(Date.now() - 3 * 86_400_000).toISOString());
     expect(random.container.querySelector(".review-context-text")?.textContent).toBe("3 天前");
@@ -187,7 +187,7 @@ describe("the day's masthead and its end", () => {
       </Providers>
     );
     expect(container.querySelector(".sr-only")?.textContent).toBe("10月19日 · 已回顾 3 / 10");
-    expect(container.querySelector(".review-banner-mix")?.textContent).toBe("往年今天 2 · 周年 3 · 随机 5");
+    expect(container.querySelector(".review-banner-mix")?.textContent).toBe("往年今天 2 · 回望 3 · 随机 5");
   });
 
   it("closes the day with the actual count, and no tally of days", () => {

@@ -188,7 +188,7 @@ describe("lens history", () => {
     await waitFor(() => expect(screen.queryByText(/beta note/)).toBeNull());
     const inTag = window.history.length;
     // Inside a tag the search box names its scope (search cluster).
-    const search = screen.getByPlaceholderText("Search in #alpha") as HTMLInputElement;
+    const search = screen.getByPlaceholderText("Search #alpha") as HTMLInputElement;
     await user.type(search, "note");
     // One step for the search lens, one layer step for the open search list.
     expect(window.history.length).toBe(inTag + 2);

@@ -410,7 +410,7 @@ describe("scoped search", () => {
     await user.click(within(journalCard).getByRole("button", { name: "#journal" }));
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(2));
 
-    const search = screen.getByRole("combobox", { name: "Search in #journal" });
+    const search = screen.getByRole("combobox", { name: "Search #journal" });
     await user.type(search, "salad");
     expect(await screen.findByText("No matching memos in #journal")).toBeTruthy();
     expect(screen.getByText("1 memo outside this view matches.")).toBeTruthy();
@@ -427,7 +427,7 @@ describe("scoped search", () => {
     const journalCard = cards.find((card) => card.textContent?.includes("Window seat"));
     if (!journalCard) throw new Error("journal memo missing");
     await user.click(within(journalCard).getByRole("button", { name: "#journal" }));
-    await user.type(screen.getByRole("combobox", { name: "Search in #journal" }), "fruit");
+    await user.type(screen.getByRole("combobox", { name: "Search #journal" }), "fruit");
     expect(await screen.findByText("Found 1 memo in #journal", { selector: ".search-summary > .sr-only" })).toBeTruthy();
   });
 });
@@ -829,7 +829,7 @@ describe("search and jump", () => {
     expect(search.getAttribute("aria-activedescendant")).toBe(within(list).getByRole("option", { name: "Go to #journal, 2 memos" }).id);
     await user.keyboard("{Enter}");
     await waitFor(() => expect(search.value).toBe(""));
-    expect(screen.getByRole("combobox", { name: "Search in #journal" })).toBe(search);
+    expect(screen.getByRole("combobox", { name: "Search #journal" })).toBe(search);
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(2));
     expect(document.activeElement).not.toBe(search);
   });
@@ -1130,7 +1130,7 @@ describe("clearing the lenses", () => {
     const journalCard = cards.find((card) => card.textContent?.includes("Window seat"));
     if (!journalCard) throw new Error("journal memo missing");
     await user.click(within(journalCard).getByRole("button", { name: "#journal" }));
-    await user.type(screen.getByRole("combobox", { name: "Search in #journal" }), "seat");
+    await user.type(screen.getByRole("combobox", { name: "Search #journal" }), "seat");
     await user.click(screen.getByRole("button", { name: "Filter memos" }));
     await user.click(await screen.findByRole("button", { name: "With images" }));
     expect(screen.queryByRole("button", { name: "Clear all filters" })).toBeNull();
@@ -1140,7 +1140,7 @@ describe("clearing the lenses", () => {
     await user.click(clear);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Clear “With images” filter" })).toBeNull());
     expect(screen.queryByRole("button", { name: "Clear all filters" })).toBeNull();
-    const search = screen.getByRole("combobox", { name: "Search in #journal" }) as HTMLInputElement;
+    const search = screen.getByRole("combobox", { name: "Search #journal" }) as HTMLInputElement;
     expect(search.value).toBe("seat");
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));
   });

@@ -795,7 +795,9 @@ export function Editor({
     const from = area.style.height ? area.offsetHeight : 0;
     area.style.height = "auto";
     const textHeight = area.scrollHeight;
-    const next = Math.min(cap, Math.max(mode === "create" ? 68 : 96, textHeight));
+    // Edit: three rows of text (3 × 25.5px), the room the old padded field
+    // gave its text, now that the field draws no inset of its own.
+    const next = Math.min(cap, Math.max(mode === "create" ? 68 : 76, textHeight));
     if (!instant && from > 0 && from !== next) {
       area.style.height = `${from}px`;
       // Commit the start height so the write below transitions from it.
@@ -1076,7 +1078,7 @@ export function Editor({
   /**
    * Another memo's Edit was refused for this one: bring its caret line ~40%
    * down the screen (where revealCaret puts it), take focus, and pulse the
-   * field's border twice (app.css, .is-attending-*) so the eye finds it.
+   * card's edge twice (app.css, .is-attending-*) so the eye finds it.
    */
   function attend() {
     const area = areaRef.current;

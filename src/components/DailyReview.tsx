@@ -48,13 +48,17 @@ export function reviewContextText(pick: ReviewPick, createdAt: string, tr: Trans
     case "onThisDay":
       return pick.years === 1 ? tr("1 year ago today", "去年今天") : tr(`${pick.years} years ago today`, `${pick.years} 年前的今天`);
     case "anniversary":
+      // A milestone, named as one. "Six months ago" read as the same fact as
+      // a random pick's "6 months ago" a few cards down, told apart only by
+      // spelling and colour; "mark" / "整" says why this one came back (a
+      // day either side still counts, so neither promises "today").
       return pick.span === "week"
-        ? tr("A week ago", "一周前")
+        ? tr("One-week mark", "一周整")
         : pick.span === "month"
-          ? tr("A month ago", "一个月前")
+          ? tr("One-month mark", "一个月整")
           : pick.span === "halfYear"
-            ? tr("Six months ago", "半年前")
-            : tr("A year ago", "一年前");
+            ? tr("Six-month mark", "半年整")
+            : tr("One-year mark", "一年整");
     default:
       // A random pick has no reason worth naming — the masthead already
       // counts them ("Random 10") — so it says only how old it is. Spelling
@@ -197,7 +201,7 @@ export function ReviewBanner({ day, seen, total, breakdown }: ReviewBannerProps)
   const n = formatNumber(total);
   const mix = [
     breakdown.onThisDay > 0 ? tr(`On this day ${formatNumber(breakdown.onThisDay)}`, `往年今天 ${formatNumber(breakdown.onThisDay)}`) : null,
-    breakdown.anniversary > 0 ? tr(`Anniversaries ${formatNumber(breakdown.anniversary)}`, `周年 ${formatNumber(breakdown.anniversary)}`) : null,
+    breakdown.anniversary > 0 ? tr(`Milestones ${formatNumber(breakdown.anniversary)}`, `回望 ${formatNumber(breakdown.anniversary)}`) : null,
     breakdown.random > 0 ? tr(`Random ${formatNumber(breakdown.random)}`, `随机 ${formatNumber(breakdown.random)}`) : null
   ].filter((part): part is string => part !== null);
   return (
