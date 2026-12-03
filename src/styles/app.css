@@ -4192,11 +4192,6 @@ button.crumb:active { background: var(--wash-strong); }
    lines. The share card's text is matched pixel for pixel by its canvas ink
    and keeps its own breaks — it is outside .memo-card and never matches. */
 .memo-card .memo-content { text-autospace: normal; text-wrap: pretty; }
-/* The measure: prose stops at 640px (about 75 Latin or 42 CJK characters at
-   15px), however wide the card grows. Tables, fenced code, math and rules
-   keep the card's full width — they are read across, not along. Descendant,
-   so a replay clone (.memo-content.stage-line) wraps exactly like its row. */
-.memo-card .memo-content p:not(.md-tr, .md-codeblock, .md-math-block, .md-hr, .md-trule) { max-width: 640px; }
 .memo-content p { margin: 0; }
 .memo-blank { min-height: 0.6em; }
 .memo-content a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent); text-underline-offset: 2px; }
