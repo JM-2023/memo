@@ -3,6 +3,7 @@ import { forgetAllFolds } from "./foldMemory";
 import { deleteImageCacheDb } from "./imageCache";
 import { resetModelRuntime } from "./modelRuntime";
 import { deleteSemanticIndexDb } from "./semanticIndex";
+import { forgetSimilarPairs } from "./similarPairs";
 import { forgetStatsPlace } from "./statsDrilldown";
 
 const APP_STORAGE_PREFIXES = ["memo:", "memo-"] as const;
@@ -91,6 +92,7 @@ export async function clearLocalDeviceData(): Promise<void> {
   const snapshotInvalidation = invalidateSnapshot();
   forgetAllFolds();
   forgetStatsPlace();
+  forgetSimilarPairs();
 
   try {
     if (typeof localStorage !== "undefined") clearAppStorage(localStorage);

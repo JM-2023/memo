@@ -8,6 +8,9 @@ import { TipProvider } from "../src/components/Tip";
 import { ApiError, type StorageReport } from "../src/lib/api";
 import { LanguageProvider } from "../src/lib/i18n";
 import { clearImageCache } from "../src/lib/imageCache";
+import { EMBEDDING_DIM } from "../src/lib/modelRuntime";
+import { memoVectorsOf } from "../src/lib/semanticNeighbors";
+import { forgetSimilarPairs } from "../src/lib/similarPairs";
 import type { Memo, MemoImage } from "../src/lib/types";
 
 const DAY = 86_400_000;
@@ -202,5 +205,31 @@ describe("old Trash", () => {
     expect(screen.getByRole("button", { name: "Delete forever" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open Trash" }));
     await waitFor(() => expect(onOpenTrash).toHaveBeenCalled());
+  });
+});
+
+describe("duplicates", () => {
+  /** Kitchen and Trip at cosine 0.95: a near-copy, below "Nearly the same". */
+  function nearCopies() {
+    const vectors = new Float32Array(2 * EMBEDDING_DIM);
+    vectors[0] = 1;
+    vectors[EMBEDDING_DIM] = 0.95;
+    vectors[EMBEDDING_DIM + 1] = Math.sqrt(1 - 0.95 * 0.95);
+    const rows = ["kitchen", "trip"].map((id) => ({ id, updatedAt: "t", contentKey: "k", chunkIndex: 0, chunkCount: 1 }));
+    return memoVectorsOf({ modelVersion: "test", rows, vectors });
+  }
+
+  beforeEach(() => forgetSimilarPairs());
+
+  it("finds near-copies by meaning, and shows them at once when the view reopens on the same index", async () => {
+    const vectors = nearCopies();
+    const { unmount } = renderStorage({ vectors, semanticStatus: "ready" });
+    expect(await screen.findByText("Very similar")).toBeTruthy();
+    expect(screen.getByText(/look like copies of one another/)).toBeTruthy();
+    unmount();
+    // Nothing to compare again: the first render already has the group.
+    renderStorage({ vectors, semanticStatus: "ready" });
+    expect(screen.getByText("Very similar")).toBeTruthy();
+    expect(screen.queryByText(/Looking for memos that repeat each other/)).toBeNull();
   });
 });

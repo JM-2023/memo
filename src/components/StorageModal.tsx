@@ -10,7 +10,8 @@ import { dateFormat } from "../lib/dates";
 import { groupDuplicates, type DuplicateReason } from "../lib/duplicates";
 import { useI18n } from "../lib/i18n";
 import { memoExcerpt, memoLabelLead } from "../lib/selection";
-import { findSimilarPairs, type MemoVectors, type SimilarPair } from "../lib/semanticNeighbors";
+import type { MemoVectors } from "../lib/semanticNeighbors";
+import { findSimilarPairs, knownSimilarPairs, type SimilarPair } from "../lib/similarPairs";
 import {
   daysInTrash,
   formatBytes,
@@ -88,8 +89,9 @@ export function StorageModal({
   const [armed, setArmed] = useState(false);
   const [purging, setPurging] = useState(false);
   const [dupesShown, setDupesShown] = useState(DUPE_PAGE);
-  /** Semantic near-copies from the last finished pass; null until one has run. */
-  const [pairs, setPairs] = useState<SimilarPair[] | null>(null);
+  /** Semantic near-copies from the last finished search; null until one has
+      run. Pairs already found for this index (the view reopened) show at once. */
+  const [pairs, setPairs] = useState<SimilarPair[] | null>(() => (vectors ? knownSimilarPairs(vectors) : null));
   /** Share of the comparisons done, in tenths, while the search runs. */
   const [comparing, setComparing] = useState<number | null>(null);
   const armedAtRef = useRef(0);
@@ -169,19 +171,18 @@ export function StorageModal({
   const more = wall.length - visible.length;
 
   // Look-alikes among the live memos. Identical text and shared links are
-  // read at once; near-copies wait for an all-pairs pass over the vectors,
-  // run in slices (lib/semanticNeighbors) and again only when the index
-  // itself changes — a memo trashed here just drops out of its group. While
-  // semantic search is still reading memos, its partial index changes every
-  // few hundred: the pass waits for it to finish rather than chase it.
-  const reading = semanticStatus === "indexing";
+  // read at once; near-copies come from the pair search over the vectors
+  // (lib/similarPairs), which keeps what it found for the session: the first
+  // look compares the notebook once, every later index — a sync, a memo
+  // trashed here, semantic search still reading memos — only the memos that
+  // are new or changed. A search that fits in one slice never shows as
+  // pending; a longer one reports how far it got.
   useEffect(() => {
-    if (!vectors || reading) {
+    if (!vectors) {
       setComparing(null);
       return;
     }
     let alive = true;
-    setComparing(0);
     void findSimilarPairs(vectors, {
       shouldContinue: () => alive,
       onProgress: (done) => {
@@ -200,7 +201,7 @@ export function StorageModal({
     return () => {
       alive = false;
     };
-  }, [vectors, reading]);
+  }, [vectors]);
   const liveMemos = useMemo(() => memos.filter((memo) => !memo.deletedAt), [memos]);
   const memoById = useMemo(() => new Map(liveMemos.map((memo) => [memo.id, memo])), [liveMemos]);
   // A pass over an older index still answers for the memos it compared.
@@ -342,7 +343,11 @@ export function StorageModal({
 
   function dupeLine() {
     if (dupes.length === 0) {
-      if (semanticPending) return tr("Looking for memos that repeat each other…", "正在查找彼此重复的笔记…");
+      if (semanticPending) {
+        return comparing !== null && comparing > 0
+          ? tr(`Looking for memos that repeat each other… ${percent(comparing)}`, `正在查找彼此重复的笔记… ${percent(comparing)}`)
+          : tr("Looking for memos that repeat each other…", "正在查找彼此重复的笔记…");
+      }
       const base = tr("No duplicates found.", "没有发现重复的笔记。");
       // Without the vectors only exact copies and shared links were checked.
       return !vectors && (semanticStatus === "off" || semanticStatus === "model-missing")

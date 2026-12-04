@@ -3,13 +3,14 @@
 //   - same text: identical once whitespace is evened out (and the same
 //     pictures, by shape and size) — the excerpt pasted twice;
 //   - nearly the same / very similar: their vectors are within the duplicate
-//     floor (semanticNeighbors.findSimilarPairs) — a copy with a line edited;
+//     floor (similarPairs.findSimilarPairs) — a copy with a line edited;
 //   - same link: both cite one page (tracking parameters and a trailing
 //     slash aside) — the article clipped on two different days.
 // Nothing is merged or removed here; the reader decides, memo by memo.
 
 import { isImageUrl, MD_IMAGE_PATTERN, splitTrailingPunct, URL_PATTERN } from "./content";
-import { DUPLICATE_FLOOR, type SimilarPair } from "./semanticNeighbors";
+import { DUPLICATE_FLOOR } from "./semanticNeighbors";
+import type { SimilarPair } from "./similarPairs";
 import type { Memo } from "./types";
 
 export type DuplicateReason = "same-text" | "nearly-same" | "similar" | "same-link";

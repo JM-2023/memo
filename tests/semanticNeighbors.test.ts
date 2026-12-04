@@ -1,16 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { groupDuplicates, linkKey, linksOf } from "../src/lib/duplicates";
 import { EMBEDDING_DIM } from "../src/lib/modelRuntime";
 import type { SemanticIndex, SemanticRow } from "../src/lib/semanticIndex";
-import {
-  DUPLICATE_FLOOR,
-  findSimilarPairs,
-  memoVectorsOf,
-  nearestMemos,
-  RELATED_FLOOR,
-  recommendTags,
-  type SimilarPair
-} from "../src/lib/semanticNeighbors";
+import { DUPLICATE_FLOOR, memoVectorsOf, nearestMemos, RELATED_FLOOR, recommendTags, type MemoVectors } from "../src/lib/semanticNeighbors";
+import { findSimilarPairs, forgetSimilarPairs, knownSimilarPairs, type SimilarPair } from "../src/lib/similarPairs";
 import { memoExcerpt } from "../src/lib/selection";
 import type { Memo } from "../src/lib/types";
 
@@ -123,7 +116,55 @@ describe("recommendTags", () => {
   });
 });
 
+/**
+ * A notebook shaped like real embeddings: a shared component every memo
+ * leans on, topic clusters, and tight look-alikes every fifth memo.
+ */
+function clusteredNotebook(count: number, seed = 7, prefix = "m"): Array<[string, Float32Array[]]> {
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+  const common = Array.from({ length: EMBEDDING_DIM }, () => random() * 0.6);
+  const centres = Array.from({ length: 12 }, () => Array.from({ length: EMBEDDING_DIM }, () => random()));
+  const entries: Array<[string, Float32Array[]]> = [];
+  for (let i = 0; i < count; i += 1) {
+    const centre = centres[i % centres.length];
+    const spread = i % 5 === 0 ? 0.05 : 0.6;
+    const vector = new Float32Array(EMBEDDING_DIM);
+    for (let k = 0; k < EMBEDDING_DIM; k += 1) vector[k] = common[k] + centre[k] * 0.5 + random() * spread;
+    let norm = 0;
+    for (const value of vector) norm += value * value;
+    for (let k = 0; k < EMBEDDING_DIM; k += 1) vector[k] /= Math.sqrt(norm);
+    entries.push([`${prefix}${i}`, [vector]]);
+  }
+  return entries;
+}
+
+/** Every pair at or above the floor by full dot products, as "a|b" in slot order. */
+function bruteForce(table: MemoVectors, floor: number): Map<string, number> {
+  // Locals: an imported binding read in the hot loop is a property lookup here.
+  const D = EMBEDDING_DIM;
+  const vectors = table.vectors;
+  const pairs = new Map<string, number>();
+  for (let i = 0; i < table.ids.length; i += 1) {
+    for (let j = i + 1; j < table.ids.length; j += 1) {
+      let dot = 0;
+      for (let k = 0; k < D; k += 1) dot += vectors[i * D + k] * vectors[j * D + k];
+      if (dot >= floor) pairs.set(`${table.ids[i]}|${table.ids[j]}`, dot);
+    }
+  }
+  return pairs;
+}
+
+function expectExact(found: SimilarPair[] | null, table: MemoVectors, floor: number) {
+  const expected = bruteForce(table, floor);
+  expect(found).not.toBeNull();
+  expect(new Set(found!.map((pair) => `${pair.a}|${pair.b}`))).toEqual(new Set(expected.keys()));
+  for (const pair of found!) expect(pair.score).toBeCloseTo(expected.get(`${pair.a}|${pair.b}`)!, 5);
+  for (let i = 1; i < found!.length; i += 1) expect(found![i - 1].score).toBeGreaterThanOrEqual(found![i].score);
+}
+
 describe("findSimilarPairs", () => {
+  beforeEach(() => forgetSimilarPairs());
+
   it("finds exactly the pairs at or above the floor, closest first", async () => {
     const index = indexOf([
       ["x", [unit({ 0: 1 })]],
@@ -142,44 +183,71 @@ describe("findSimilarPairs", () => {
     expect(pairs?.[0].score).toBeCloseTo(0.99, 4);
   });
 
-  it("agrees with brute force on a clustered notebook", async () => {
-    // Deterministic pseudo-random clusters with a shared common component,
-    // the shape real embeddings have (anisotropic, a few tight groups).
-    let seed = 7;
-    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
-    const common = Array.from({ length: EMBEDDING_DIM }, () => random() * 0.6);
-    const centres = Array.from({ length: 12 }, () => Array.from({ length: EMBEDDING_DIM }, () => random()));
-    const entries: Array<[string, Float32Array[]]> = [];
-    for (let i = 0; i < 240; i += 1) {
-      const centre = centres[i % centres.length];
-      const spread = i % 5 === 0 ? 0.05 : 0.6;
-      const vector = new Float32Array(EMBEDDING_DIM);
-      for (let k = 0; k < EMBEDDING_DIM; k += 1) vector[k] = common[k] + centre[k] * 0.5 + random() * spread;
-      let norm = 0;
-      for (const value of vector) norm += value * value;
-      for (let k = 0; k < EMBEDDING_DIM; k += 1) vector[k] /= Math.sqrt(norm);
-      entries.push([`m${i}`, [vector]]);
+  it("agrees with brute force on a clustered notebook, with and without the fitted directions", async () => {
+    // The same notebook stored by its own dimensions, then on fitted directions.
+    for (const directionsFrom of [Infinity, 128]) {
+      forgetSimilarPairs();
+      const table = memoVectorsOf(indexOf(clusteredNotebook(400)));
+      const found = await findSimilarPairs(table, { floor: 0.9, directionsFrom });
+      expect(bruteForce(table, 0.9).size).toBeGreaterThan(0);
+      expectExact(found, table, 0.9);
     }
-    const table = memoVectorsOf(indexOf(entries));
-    const floor = 0.9;
-    const expected: string[] = [];
-    for (let i = 0; i < table.ids.length; i += 1) {
-      for (let j = i + 1; j < table.ids.length; j += 1) {
-        let dot = 0;
-        for (let k = 0; k < EMBEDDING_DIM; k += 1) dot += table.vectors[i * EMBEDDING_DIM + k] * table.vectors[j * EMBEDDING_DIM + k];
-        if (dot >= floor + 1e-6) expected.push(`${table.ids[i]}|${table.ids[j]}`);
-      }
-    }
-    const found = (await findSimilarPairs(table, { floor }))!.map((pair) => `${pair.a}|${pair.b}`);
-    expect(expected.length).toBeGreaterThan(0);
-    for (const key of expected) expect(found).toContain(key);
   });
 
-  it("stops when told to", async () => {
-    const entries: Array<[string, Float32Array[]]> = Array.from({ length: 40 }, (_, i) => [`m${i}`, [unit({ [i]: 1 })]]);
-    const result = await findSimilarPairs(memoVectorsOf(indexOf(entries)), { shouldContinue: () => false });
-    // A run short enough for one slice finishes before the first check.
-    expect(result === null || Array.isArray(result)).toBe(true);
+  it("keeps what it found: a later index only compares the memos that are new or changed", async () => {
+    const entries = clusteredNotebook(300);
+    const first = memoVectorsOf(indexOf(entries));
+    expectExact(await findSimilarPairs(first, { floor: 0.9 }), first, 0.9);
+    expect(knownSimilarPairs(first, 0.9)).toEqual(await findSimilarPairs(first, { floor: 0.9 }));
+
+    // m0 is edited into a copy of m7, m3 is trashed, two memos arrive (one a
+    // copy of m11), and the rest keep their vectors.
+    const next = entries.filter(([id]) => id !== "m3").map(([id, chunks]): [string, Float32Array[]] => (id === "m0" ? [id, [entries[7][1][0].slice()]] : [id, chunks]));
+    next.push(["late-copy", [entries[11][1][0].slice()]], ["late", clusteredNotebook(1, 99, "late")[0][1]]);
+    const second = memoVectorsOf(indexOf(next));
+    expect(knownSimilarPairs(second, 0.9)).toBeNull();
+    let progressed = false;
+    const found = await findSimilarPairs(second, { floor: 0.9, onProgress: () => (progressed = true) });
+    expectExact(found, second, 0.9);
+    expect(found!.some((pair) => pair.a === "m0" && pair.b === "m7" && pair.score > 0.999)).toBe(true);
+    expect(found!.some((pair) => pair.a === "m11" && pair.b === "late-copy")).toBe(true);
+    expect(found!.some((pair) => pair.a === "m3" || pair.b === "m3")).toBe(false);
+    // Three memos against three hundred fit in one slice: nothing to report.
+    expect(progressed).toBe(false);
+  });
+
+  it("stays exact as a small notebook grows big enough for fitted directions", async () => {
+    const entries = clusteredNotebook(1200, 11);
+    // Below 300 memos they are stored by their own dimensions; at 320 the
+    // directions are fitted and the 150 already settled are stored anew.
+    for (const count of [40, 150, 320, 700, 1200]) {
+      const table = memoVectorsOf(indexOf(entries.slice(0, count)));
+      expectExact(await findSimilarPairs(table, { floor: 0.9, directionsFrom: 300 }), table, 0.9);
+    }
+  });
+
+  it("gives way to a newer search over a newer index, which still comes out exact", async () => {
+    const entries = clusteredNotebook(1500, 5);
+    const older = memoVectorsOf(indexOf(entries));
+    const newer = memoVectorsOf(indexOf(entries.slice(0, 1400)));
+    const pending = findSimilarPairs(older, { floor: 0.9 });
+    // Let the older search run a slice or two before the index moves on.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const found = await findSimilarPairs(newer, { floor: 0.9 });
+    expect(await pending).toBeNull();
+    expectExact(found, newer, 0.9);
+    expect(knownSimilarPairs(older, 0.9)).toBeNull();
+    expect(knownSimilarPairs(newer, 0.9)).not.toBeNull();
+  });
+
+  it("stops when told to, and forgets everything on logout", async () => {
+    const table = memoVectorsOf(indexOf(clusteredNotebook(2000, 3)));
+    expect(await findSimilarPairs(table, { shouldContinue: () => false })).toBeNull();
+    expect(knownSimilarPairs(table)).toBeNull();
+    expect(await findSimilarPairs(table)).not.toBeNull();
+    expect(knownSimilarPairs(table)).not.toBeNull();
+    forgetSimilarPairs();
+    expect(knownSimilarPairs(table)).toBeNull();
   });
 });
 
