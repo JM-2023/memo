@@ -37,6 +37,7 @@ import { LoginScreen } from "./components/LoginScreen";
 import { MemoCard, rippleSelectRange, SelectRingStagger } from "./components/MemoCard";
 import { Menu } from "./components/Menu";
 import { PromptDialog } from "./components/PromptDialog";
+import { RelatedMemosDialog } from "./components/RelatedMemosDialog";
 import { RollingCount, RollingText } from "./components/RollingText";
 import { FeedEnd } from "./components/FeedEnd";
 import { FeedFoot } from "./components/FeedFoot";
@@ -169,6 +170,7 @@ import {
 } from "./lib/search";
 import { searchNeedles } from "./lib/searchHighlight";
 import { selectionRange, selectionWithinVisibleIds, withSelectionRange } from "./lib/selection";
+import { memoVectorsOf, recommendTags } from "./lib/semanticNeighbors";
 import { globalShortcutOf, isTextEntry, isUndoLabel, revealComposer } from "./lib/shortcuts";
 import { countsByDay, dayKeyOf } from "./lib/stats";
 import { feedQueryForStatsDrilldown, memoMatchesStatsDrilldown, statsDrilldownLabel, type StatsDrilldown } from "./lib/statsDrilldown";
@@ -904,6 +906,8 @@ interface FeedHandlers {
   notice: (text: string, action?: ToastAction) => void;
   /** Daily review's "Not again": out of today's list, never drawn again here. */
   hideFromReview: (memo: Memo) => void;
+  /** The memos closest in meaning to this one (Related memos). */
+  related: (memo: Memo) => void;
   /** An unsent memo's own actions (the outbox): back into the composer, again, away. */
   takeBack: (memo: Memo) => void;
   retrySend: (memo: Memo) => void;
@@ -933,6 +937,8 @@ interface FeedItemProps {
   stale: boolean;
   /** Found by meaning alone: none of the query's words are in it. */
   related: boolean;
+  /** Semantic search is on, so ⋯ (and a review card's row) offer Related memos. */
+  relatable: boolean;
   /** The last pinned card (MemoSlot). */
   pinEnd: boolean;
   vtName: string | undefined;
@@ -954,7 +960,10 @@ interface FeedItemProps {
  * re-render.
  */
 const FeedItem = reactMemo(
-  function FeedItem({ memo, variant, knownTags, editing, savingEdit, editConflict, editDraft, selecting, selected, canSelect, taskFlips, resumeContent, busy, stale, related, pinEnd, vtName, handlers, reviewPick, reviewSeen, sendState, recallBlocked }: FeedItemProps) {
+  function FeedItem({ memo, variant, knownTags, editing, savingEdit, editConflict, editDraft, selecting, selected, canSelect, taskFlips, resumeContent, busy, stale, related, relatable, pinEnd, vtName, handlers, reviewPick, reviewSeen, sendState, recallBlocked }: FeedItemProps) {
+    // Only a memo with words has a vector to compare; one still on its way
+    // to the server has none yet, and Trash is not searched.
+    const showRelated = relatable && variant === "normal" && !sendState && memo.content.trim() !== "" ? () => handlers.related(memo) : undefined;
     return (
       <MemoSlot vtName={vtName} stale={stale} pinEnd={pinEnd}>
         <MemoCard
@@ -984,6 +993,7 @@ const FeedItem = reactMemo(
           onAcceptEditConflict={() => handlers.acceptEditConflict(memo.id)}
           onTogglePin={() => handlers.togglePin(memo)}
           onAddTag={() => handlers.addTag(memo)}
+          onShowRelated={showRelated}
           onCopy={() => handlers.copy(memo)}
           onShare={() => handlers.share(memo)}
           onDelete={() => handlers.trash(memo)}
@@ -1005,6 +1015,7 @@ const FeedItem = reactMemo(
                     onHide={() => handlers.hideFromReview(memo)}
                     onTogglePin={() => handlers.togglePin(memo)}
                     onEdit={edit}
+                    onRelated={showRelated}
                   />
                 )
               : undefined
@@ -1036,6 +1047,7 @@ const FeedItem = reactMemo(
     prev.reviewPick === next.reviewPick &&
     prev.reviewSeen === next.reviewSeen &&
     prev.related === next.related &&
+    prev.relatable === next.relatable &&
     prev.pinEnd === next.pinEnd &&
     prev.vtName === next.vtName &&
     prev.handlers === next.handlers &&
@@ -1292,6 +1304,9 @@ export default function App() {
   // The same sheet aimed at one card, opened from its ⋯ menu. Held by id so a
   // sync that edits or deletes the memo mid-flight is reflected, not stale.
   const [tagMemoId, setTagMemoId] = useState<string | null>(null);
+  // Related memos, opened from a card's ⋯ (or a review card's row); by id,
+  // as the tag sheet is.
+  const [relatedMemoId, setRelatedMemoId] = useState<string | null>(null);
   const pendingBatchTagRef = useRef<PendingBatchTag | null>(null);
   const [renameTagTarget, setRenameTagTarget] = useState<string | null>(null);
   // Share of the server's scan finished while a rename runs (0–1).
@@ -1589,6 +1604,7 @@ export default function App() {
     setBatchBusy(false);
     setBulkTagOpen(false);
     setTagMemoId(null);
+    setRelatedMemoId(null);
     pendingBatchTagRef.current = null;
     setRenameTagTarget(null);
     setDialogBusy(false);
@@ -2539,6 +2555,39 @@ export default function App() {
   // Resolved every render, so a sync that deletes the memo closes its sheet.
   const tagMemoMatch = tagMemoId ? syncState.memos.get(tagMemoId) : null;
   const tagMemo = tagMemoMatch && !tagMemoMatch.deletedAt ? tagMemoMatch : null;
+  const relatedMemoMatch = relatedMemoId ? syncState.memos.get(relatedMemoId) : null;
+  const relatedMemo = relatedMemoMatch && !relatedMemoMatch.deletedAt ? relatedMemoMatch : null;
+
+  // One vector per memo, from the index semantic search keeps: built only
+  // while a surface that compares memos is up, and cached on the index object
+  // (lib/semanticNeighbors), so reopening one costs nothing.
+  const comparingMemos = relatedMemo !== null || storageOpen || tagMemo !== null || bulkTagOpen;
+  const semanticVectors = useMemo(
+    () => (comparingMemos && semantic.index ? memoVectorsOf(semantic.index) : null),
+    [comparingMemos, semantic.index]
+  );
+  // Tags the nearest tagged memos carry, offered first in the tag sheet. Read
+  // when the sheet opens (and when the index changes under it), not on every
+  // sync, so its chips don't reshuffle while the reader is choosing.
+  const recommendedTags = useMemo(() => {
+    if (!semanticVectors) return EMPTY_TAGS;
+    const targets = tagMemo ? [tagMemo.id] : bulkTagOpen ? [...visibleSelected] : [];
+    if (targets.length === 0) return EMPTY_TAGS;
+    const memosNow = syncStateRef.current.memos;
+    const liveTagsOf = (id: string) => {
+      const memo = memosNow.get(id);
+      return memo && !memo.deletedAt ? tagsOf(memo) : EMPTY_TAGS;
+    };
+    // Never a tag every target already carries: adding it would change nothing.
+    let owned: Set<string> | undefined;
+    for (const id of targets) {
+      const tags = liveTagsOf(id);
+      owned = owned ? new Set(tags.filter((tag) => owned!.has(tag))) : new Set(tags);
+    }
+    const found = recommendTags(semanticVectors, targets, liveTagsOf, { owned });
+    return found.length > 0 ? found : EMPTY_TAGS;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the targets' identity, not each sync's copy of them
+  }, [semanticVectors, tagMemo?.id, bulkTagOpen, visibleSelected]);
 
   // The feed renders in pages: the first FEED_PAGE rows immediately, more as
   // the sentinel scrolls near. Keeps first paint and filter swaps flat no
@@ -3811,6 +3860,7 @@ export default function App() {
     shareMemo !== null ||
     bulkTagOpen ||
     tagMemo !== null ||
+    relatedMemo !== null ||
     reviewSettingsOpen ||
     modelSettingsOpen ||
     importTarget !== null ||
@@ -5287,6 +5337,12 @@ export default function App() {
     await purgeMany(memos.filter((memo) => memo.deletedAt && wanted.has(memo.id)));
   }
 
+  /** A look-alike moved to Trash from the Storage view: the ⋯ menu's own move, Undo toast and all. */
+  function trashFromStorage(id: string) {
+    const memo = syncStateRef.current.memos.get(id);
+    if (memo && !memo.deletedAt) void handleTrash(memo);
+  }
+
   /** Permanent, so no Undo — the armed pill asked twice. */
   async function purgeMany(targets: Memo[]) {
     if (targets.length === 0 || batchBusy) return;
@@ -5543,6 +5599,7 @@ export default function App() {
       selectFrom: (memo) => feedActionsRef.current.selectFrom(memo),
       toggleTask: (memo, lineKey, checked) => feedActionsRef.current.toggleTask(memo, lineKey, checked),
       hideFromReview: (memo) => feedActionsRef.current.hideFromReview(memo),
+      related: (memo) => setRelatedMemoId(memo.id),
       editDraftChange: (memoId, content) => {
         editDraftRef.current = { memoId, content };
       },
@@ -7477,6 +7534,7 @@ export default function App() {
                     busy={optimisticMemos.has(memo.id)}
                     stale={semanticStale && keywordHitIds !== null && !keywordHitIds.has(memo.id) && memo.id !== editingId}
                     related={semanticOnlyIds?.has(memo.id) ?? false}
+                    relatable={semanticOn}
                     pinEnd={pinnedRun > 0 && index === pinnedRun - 1}
                     vtName={`memo-${memo.id}`}
                     handlers={feedHandlers}
@@ -7560,6 +7618,9 @@ export default function App() {
               openTrash();
             }}
             onPurge={purgeFromStorage}
+            vectors={semanticVectors}
+            semanticStatus={semanticOn ? semantic.status : "off"}
+            onTrashMemo={trashFromStorage}
             closeSignal={layerCloseSignal}
           />
         </LazyDialog>
@@ -7568,6 +7629,7 @@ export default function App() {
         <BulkTagDialog
           selectedCount={visibleSelectedCount}
           knownTags={knownTags}
+          recommendedTags={recommendedTags}
           progress={batchProgress}
           onApply={prepareBatchTag}
           onDismiss={() => {
@@ -7583,6 +7645,7 @@ export default function App() {
           scope="memo"
           selectedCount={1}
           knownTags={knownTags}
+          recommendedTags={recommendedTags}
           ownedTags={tagsOf(tagMemo)}
           onApply={prepareMemoTag}
           onDismiss={() => {
@@ -7767,6 +7830,24 @@ export default function App() {
             setChangingPasscode(false);
             showToast(tr("Updated your passcode. Other devices will ask for the new one.", "已更新密码，其他设备需要输入新密码"));
           }}
+        />
+      ) : null}
+      {relatedMemo ? (
+        <RelatedMemosDialog
+          source={relatedMemo}
+          vectors={semanticVectors}
+          status={semanticOn ? semantic.status : "off"}
+          memos={syncState.memos}
+          onOpenMemo={(id) => {
+            setRelatedMemoId(null);
+            revealMemo(id, undefined, true);
+          }}
+          onOpenSettings={() => {
+            setRelatedMemoId(null);
+            setModelSettingsOpen(true);
+          }}
+          onClose={() => setRelatedMemoId(null)}
+          closeSignal={dialogCloseSignal}
         />
       ) : null}
       {shortcutsOpen ? <ShortcutsSheet onClose={() => setShortcutsOpen(false)} closeSignal={dialogCloseSignal} /> : null}

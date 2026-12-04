@@ -4961,6 +4961,9 @@ button.is-busy:disabled { opacity: 1; }
   .bulk-tag-suggestions button:hover:not(:disabled) { color: var(--primary-dark); background: var(--primary-tint); }
 }
 .bulk-tag-suggestions button:active:not(:disabled) { scale: 0.96; }
+/* Offered by similar memos (the note above names them): ink and weight, no
+   badge — the same ground as every chip, so picking one reads the same. */
+.bulk-tag-suggestions button.is-recommended { color: var(--ink); font-weight: 600; }
 .bulk-tag-suggestions button.is-active { color: var(--primary-dark); background: var(--primary-tint-strong); }
 .bulk-tag-actions {
   display: flex;
@@ -4968,6 +4971,73 @@ button.is-busy:disabled { opacity: 1; }
   gap: 8px;
   padding-top: 2px;
 }
+
+/* Related memos: the tag picker's sheet head over a short list of the memos
+   closest in meaning. Rows read like the ⋯ menu's (the same wash on hover
+   and keyboard focus, the same press), a hairline between them because
+   each holds a few lines of prose. */
+.related-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  width: min(460px, 100%);
+  max-height: min(640px, 100%);
+  padding: 0;
+  overflow: hidden;
+}
+.related-body { min-height: 0; overflow-y: auto; padding: 6px 8px 10px; }
+.related-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.related-list > li { padding-block: 2px; animation: tag-row-in var(--t-slow) var(--ease-out) both; }
+.related-list > li + li { border-top: 1px solid var(--line); }
+.related-row {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 9px 10px 8px;
+  text-align: start;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .related-row:hover { background: var(--wash-strong); } }
+.related-row:focus-visible { outline: none; background: var(--wash-strong); }
+.related-row:active { transform: scale(0.985); }
+.related-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.related-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.related-same { color: var(--ink-soft); font-weight: 600; }
+.related-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 10px 18px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.related-state svg { flex: none; }
+div.related-state { flex-direction: column; align-items: flex-start; gap: 12px; }
+.related-state p { margin: 0; color: inherit; font-size: inherit; }
 .bulk-tag-submit {
   display: inline-flex;
   align-items: center;
@@ -5814,6 +5884,59 @@ button.stats-tag-row:active { scale: 0.992; }
    take a second line on a narrow column rather than lose its end. */
 .storage-tile-when { min-width: 0; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .storage-more { justify-self: center; }
+
+/* Duplicates: one group per reason, a hairline between groups. A row opens
+   its memo (the ⋯ menu's wash and press); its bin moves that one memo to
+   Trash, with the toast's Undo. The reason is said in words and weight. */
+.dupe-line { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 400; }
+.dupe-line strong { color: var(--ink); font-weight: 600; }
+.dupe-line svg { flex: none; color: var(--muted); }
+.dupe-groups { display: grid; margin: 0; padding: 0; list-style: none; animation: fade-in var(--t) var(--ease) both; }
+.dupe-group { display: grid; gap: 4px; min-width: 0; padding: 12px 0; }
+.dupe-group:first-child { padding-top: 2px; }
+.dupe-group:last-child { padding-bottom: 0; }
+.dupe-group + .dupe-group { border-top: 1px solid var(--line); }
+.dupe-reason {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dupe-reason strong { color: var(--ink-soft); font-weight: 600; }
+.dupe-memos { display: grid; gap: 2px; min-width: 0; margin: 0 -8px; padding: 0; list-style: none; }
+.dupe-memo { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.dupe-open {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 8px;
+  text-align: start;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .dupe-open:hover { background: var(--wash-strong); } }
+.dupe-open:active { transform: scale(0.985); }
+.dupe-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.dupe-when { color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; }
+.dupe-trash { flex: none; color: var(--muted); }
+@media (hover: hover) { .dupe-trash:hover { color: var(--danger); } }
+.dupe-pending { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
 
 @media (max-width: 560px) {
   .storage-wall { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; }
@@ -7080,6 +7203,7 @@ button.stats-tag-row:active { scale: 0.992; }
   .stats-close { grid-area: close; margin-right: 0; }
   .bulk-tag-head { padding: 14px 12px 12px; }
   .bulk-tag-form { padding: 12px; }
+  .related-body { padding: 4px 4px 8px; }
 
   .editor,
   .editor-field,
@@ -7914,7 +8038,7 @@ button.stats-tag-row:active { scale: 0.992; }
     animation: sheet-up var(--t-enter) var(--ease-out) both;
   }
   .overlay > .confirm-card { padding-bottom: calc(16px + var(--sheet-safe-bottom)); }
-  .overlay > .confirm-card.bulk-tag-card { padding-bottom: var(--sheet-safe-bottom); }
+  .overlay > .confirm-card:is(.bulk-tag-card, .related-card) { padding-bottom: var(--sheet-safe-bottom); }
   .overlay.is-closing > :is(.confirm-card, .stats-modal, .review-modal, .model-panel, .share-modal) {
     animation: sheet-down var(--sheet-exit, var(--t-exit)) var(--sheet-exit-ease, var(--ease)) both;
   }

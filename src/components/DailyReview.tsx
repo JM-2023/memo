@@ -1,4 +1,4 @@
-import { Check, EyeOff, Leaf, Pencil, Pin, Sparkles } from "lucide-react";
+import { Check, EyeOff, Leaf, Pencil, Pin, Sparkles, Waypoints } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { formatDayLabel, formatTime } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
@@ -118,14 +118,16 @@ interface ReviewActionsProps {
   onHide: () => void;
   onTogglePin: () => void;
   onEdit: () => void;
+  /** The memos closest in meaning; absent while semantic search is off. */
+  onRelated?: () => void;
 }
 
 /**
- * A review card's own row: set it aside for good, pin it, edit it. Shown on
- * hover or focus, always on devices without hover (like the ⋯). Each control
- * names the card by its time, as the ⋯ does.
+ * A review card's own row: set it aside for good, see what it relates to,
+ * pin it, edit it. Shown on hover or focus, always on devices without hover
+ * (like the ⋯). Each control names the card by its time, as the ⋯ does.
  */
-export function ReviewActions({ live, createdAt, pinned, busy, onHide, onTogglePin, onEdit }: ReviewActionsProps) {
+export function ReviewActions({ live, createdAt, pinned, busy, onHide, onTogglePin, onEdit, onRelated }: ReviewActionsProps) {
   const { locale, tr } = useI18n();
   if (!live) {
     return (
@@ -135,6 +137,11 @@ export function ReviewActions({ live, createdAt, pinned, busy, onHide, onToggleP
           {tr("Not again", "不再出现")}
         </span>
         <span className="review-actions-end">
+          {onRelated ? (
+            <span className="icon-button review-action">
+              <Waypoints size={15} aria-hidden="true" />
+            </span>
+          ) : null}
           <span className={`icon-button review-action${pinned ? " is-on" : ""}`}>
             <Pin size={15} aria-hidden="true" />
           </span>
@@ -153,6 +160,17 @@ export function ReviewActions({ live, createdAt, pinned, busy, onHide, onToggleP
         {tr("Not again", "不再出现")}
       </button>
       <span className="review-actions-end">
+        {onRelated ? (
+          <button
+            type="button"
+            className="icon-button review-action"
+            aria-label={tr(`Related memos: memo from ${stamp}`, `相关笔记：${stamp} 的笔记`)}
+            aria-haspopup="dialog"
+            onClick={onRelated}
+          >
+            <Waypoints size={15} aria-hidden="true" />
+          </button>
+        ) : null}
         <button
           type="button"
           className={`icon-button review-action${pinned ? " is-on" : ""}`}

@@ -1,12 +1,16 @@
-import { RotateCw, Trash2, X } from "lucide-react";
+import { Loader2, RotateCw, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
+import type { SemanticSearchStatus } from "../hooks/useSemanticSearch";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import type { StorageReport } from "../lib/api";
+import { displayUrl } from "../lib/content";
 import { dateFormat } from "../lib/dates";
+import { groupDuplicates, type DuplicateReason } from "../lib/duplicates";
 import { useI18n } from "../lib/i18n";
-import { memoLabelLead } from "../lib/selection";
+import { memoExcerpt, memoLabelLead } from "../lib/selection";
+import { findSimilarPairs, type MemoVectors, type SimilarPair } from "../lib/semanticNeighbors";
 import {
   daysInTrash,
   formatBytes,
@@ -38,6 +42,12 @@ interface StorageModalProps {
   onOpenTrash: () => void;
   /** Permanently deletes these trashed memos; settles once the job (and its toast) has. */
   onPurge: (ids: string[]) => Promise<void>;
+  /** Per-memo vectors of semantic search's index, for near-copies; null while it isn't open. */
+  vectors?: MemoVectors | null;
+  /** Where semantic search stands ("off" when switched off), so the look-alikes can say what they cover. */
+  semanticStatus?: SemanticSearchStatus;
+  /** Moves one memo to Trash, as its ⋯ does (Undo toast and all). */
+  onTrashMemo?: (id: string) => void;
   /** Bumped by the owner to close the panel the way its own ✕ does (Back). */
   closeSignal?: number;
 }
@@ -46,6 +56,8 @@ interface StorageModalProps {
 const WALL_PAGE = 60;
 /** An armed delete fires only on a fresh click this long after arming (App's Empty Trash beat). */
 const ARM_BEAT_MS = 450;
+/** Look-alike groups shown before "Show more". */
+const DUPE_PAGE = 6;
 
 /** "123 MB" → figure and unit, so the unit can step down from the figure. */
 function splitSize(text: string): { value: string; unit: string } {
@@ -53,7 +65,18 @@ function splitSize(text: string): { value: string; unit: string } {
   return at < 0 ? { value: text, unit: "" } : { value: text.slice(0, at), unit: text.slice(at + 1) };
 }
 
-export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTrash, onPurge, closeSignal = 0 }: StorageModalProps) {
+export function StorageModal({
+  memos,
+  loadReport,
+  onClose,
+  onOpenMemo,
+  onOpenTrash,
+  onPurge,
+  vectors = null,
+  semanticStatus = "off",
+  onTrashMemo,
+  closeSignal = 0
+}: StorageModalProps) {
   const { count, errorMessage, formatNumber, locale, tr } = useI18n();
   const tip = useTip();
   const [report, setReport] = useState<StorageReport | null>(null);
@@ -64,6 +87,11 @@ export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTra
   const [shown, setShown] = useState(WALL_PAGE);
   const [armed, setArmed] = useState(false);
   const [purging, setPurging] = useState(false);
+  const [dupesShown, setDupesShown] = useState(DUPE_PAGE);
+  /** Semantic near-copies from the last finished pass; null until one has run. */
+  const [pairs, setPairs] = useState<SimilarPair[] | null>(null);
+  /** Share of the comparisons done, in tenths, while the search runs. */
+  const [comparing, setComparing] = useState<number | null>(null);
   const armedAtRef = useRef(0);
   const now = useMemo(() => Date.now(), []);
 
@@ -139,6 +167,48 @@ export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTra
   const wallBytes = useMemo(() => wall.reduce((sum, entry) => sum + entry.bytes, 0), [wall]);
   const visible = wall.slice(0, shown);
   const more = wall.length - visible.length;
+
+  // Look-alikes among the live memos. Identical text and shared links are
+  // read at once; near-copies wait for an all-pairs pass over the vectors,
+  // run in slices (lib/semanticNeighbors) and again only when the index
+  // itself changes — a memo trashed here just drops out of its group. While
+  // semantic search is still reading memos, its partial index changes every
+  // few hundred: the pass waits for it to finish rather than chase it.
+  const reading = semanticStatus === "indexing";
+  useEffect(() => {
+    if (!vectors || reading) {
+      setComparing(null);
+      return;
+    }
+    let alive = true;
+    setComparing(0);
+    void findSimilarPairs(vectors, {
+      shouldContinue: () => alive,
+      onProgress: (done) => {
+        if (alive) setComparing(Math.floor(done * 10) / 10);
+      }
+    }).then(
+      (found) => {
+        if (!alive || !found) return;
+        setPairs(found);
+        setComparing(null);
+      },
+      () => {
+        if (alive) setComparing(null);
+      }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [vectors, reading]);
+  const liveMemos = useMemo(() => memos.filter((memo) => !memo.deletedAt), [memos]);
+  const memoById = useMemo(() => new Map(liveMemos.map((memo) => [memo.id, memo])), [liveMemos]);
+  // A pass over an older index still answers for the memos it compared.
+  const dupes = useMemo(() => groupDuplicates(liveMemos, pairs), [liveMemos, pairs]);
+  const dupeMemoCount = useMemo(() => dupes.reduce((sum, group) => sum + group.ids.length, 0), [dupes]);
+  const shownDupes = dupes.slice(0, dupesShown);
+  const moreDupes = dupes.length - shownDupes.length;
+  const semanticPending = comparing !== null || (semanticStatus !== "off" && semanticStatus !== "error" && semanticStatus !== "model-missing" && !pairs);
 
   // A purge shrinks the stale list under the armed button: the arm is for
   // the set it named, so any change to that set disarms it.
@@ -261,6 +331,67 @@ export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTra
     if (!memo.deletedAt) return dayFormat.format(new Date(memo.createdAt));
     const days = daysInTrash(memo, now);
     return days === 0 ? tr("Trashed today", "今天移入回收站") : tr(`Trashed ${count(days, "day")} ago`, `${count(days, "day")}前移入回收站`);
+  }
+
+  const reasonLabels: Record<DuplicateReason, string> = {
+    "same-text": tr("Same text", "内容相同"),
+    "nearly-same": tr("Nearly the same", "几乎相同"),
+    similar: tr("Very similar", "非常相似"),
+    "same-link": tr("Same link", "链接相同")
+  };
+
+  function dupeLine() {
+    if (dupes.length === 0) {
+      if (semanticPending) return tr("Looking for memos that repeat each other…", "正在查找彼此重复的笔记…");
+      const base = tr("No duplicates found.", "没有发现重复的笔记。");
+      // Without the vectors only exact copies and shared links were checked.
+      return !vectors && (semanticStatus === "off" || semanticStatus === "model-missing")
+        ? `${base}${tr(" Turn on semantic search to also catch near-copies.", "开启语义搜索后，还能找出近似的副本。")}`
+        : base;
+    }
+    return (
+      <>
+        <strong>{count(dupeMemoCount, "memo")}</strong>
+        {tr(" look like copies of one another.", "看起来彼此重复。")}
+      </>
+    );
+  }
+
+  function dupeRow(id: string) {
+    const memo = memoById.get(id);
+    if (!memo) return null;
+    const day = dayFormat.format(new Date(memo.createdAt));
+    const lead = memoLabelLead(memo.content) || day;
+    const trashTip = tip.bind({ text: tr("Move to Trash", "移入回收站") });
+    return (
+      <li key={id} className="dupe-memo">
+        <button
+          type="button"
+          className="dupe-open"
+          aria-label={tr(`Open memo: ${lead}, ${day}`, `打开笔记：${lead}，${day}`)}
+          onClick={() => leave(() => callbacksRef.current.onOpenMemo(id))}
+        >
+          <span className="dupe-excerpt">{memoExcerpt(memo.content, 140)}</span>
+          <time className="dupe-when" dateTime={memo.createdAt}>
+            {day}
+          </time>
+        </button>
+        {onTrashMemo ? (
+          <button
+            type="button"
+            className="icon-button dupe-trash"
+            aria-label={tr(`Move to Trash: ${lead}, ${day}`, `移入回收站：${lead}，${day}`)}
+            {...trashTip}
+            onClick={() => {
+              tip.hide();
+              onTrashMemo(id);
+            }}
+          >
+            <Trash2 size={15} aria-hidden="true" />
+          </button>
+        ) : null}
+      </li>
+    );
   }
 
   const purgeLabel = purging
@@ -405,9 +536,49 @@ export function StorageModal({ memos, loadReport, onClose, onOpenMemo, onOpenTra
             </div>
           </section>
 
+          {/* Memos that repeat each other: identical text, a near-copy
+              (semantic search's vectors, compared on this device) or the same
+              link. Each opens its memo or goes to Trash on its own; nothing
+              is merged for the reader. */}
+          <section className="stats-section" style={{ animationDelay: "0.06s" }} aria-busy={semanticPending || undefined}>
+            <div className="stats-section-head">
+              <h3 className="stats-section-title">{tr("Duplicates", "重复笔记")}</h3>
+            </div>
+            <p className="dupe-line" aria-live="polite">
+              {dupes.length === 0 && semanticPending ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
+              <span>{dupeLine()}</span>
+            </p>
+            {shownDupes.length > 0 ? (
+              <ul className="dupe-groups">
+                {shownDupes.map((group) => (
+                  <li key={`${group.reason}:${group.ids.join(",")}`} className="dupe-group">
+                    <p className="dupe-reason">
+                      <strong>{reasonLabels[group.reason]}</strong>
+                      {group.link ? <span className="dupe-link"> · {displayUrl(group.link)}</span> : null}
+                    </p>
+                    <ul className="dupe-memos">{group.ids.map(dupeRow)}</ul>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {dupes.length > 0 && semanticPending ? (
+              <p className="dupe-pending" role="status">
+                <Loader2 size={13} className="spin" aria-hidden="true" />
+                {comparing !== null && comparing > 0
+                  ? tr(`Comparing by meaning… ${percent(comparing)}`, `正在按意思比对… ${percent(comparing)}`)
+                  : tr("Comparing by meaning…", "正在按意思比对…")}
+              </p>
+            ) : null}
+            {moreDupes > 0 ? (
+              <button type="button" className="ghost-button storage-more" onClick={() => setDupesShown((value) => value + DUPE_PAGE)}>
+                {tr(`Show ${formatNumber(Math.min(DUPE_PAGE, moreDupes))} more`, `再显示 ${formatNumber(Math.min(DUPE_PAGE, moreDupes))} 组`)}
+              </button>
+            ) : null}
+          </section>
+
           {/* Every stored attachment, newest or largest first; each opens
               the memo it belongs to. Linked pictures are not stored here. */}
-          <section className="stats-section" style={{ animationDelay: "0.06s" }}>
+          <section className="stats-section" style={{ animationDelay: "0.09s" }}>
             <div className="stats-section-head storage-wall-head">
               <div className="storage-wall-title">
                 <h3 className="stats-section-title">{tr("Images", "图片")}</h3>

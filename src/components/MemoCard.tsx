@@ -1,4 +1,4 @@
-import { Check, Copy, ImageOff, ListChecks, MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Share, Tags, Trash2, X } from "lucide-react";
+import { Check, Copy, ImageOff, ListChecks, MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Share, Tags, Trash2, Waypoints, X } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { externalImagesOf } from "../lib/content";
 import { formatTime } from "../lib/dates";
@@ -46,6 +46,9 @@ interface MemoCardProps {
   onAcceptEditConflict: () => void;
   onTogglePin: () => void;
   onAddTag: () => void;
+  /** The memos closest in meaning (semantic search's vectors); absent where
+      there are none to find — the engine off, a memo with no text, Trash. */
+  onShowRelated?: () => void;
   onCopy: () => void;
   onShare: () => void;
   onDelete: () => void;
@@ -100,6 +103,7 @@ interface MemoMenuBodyProps {
   onTogglePin: () => void;
   onStartEdit: () => void;
   onAddTag: () => void;
+  onShowRelated?: () => void;
   onCopy: () => void;
   onShare: () => void;
   onSelect?: () => void;
@@ -115,7 +119,7 @@ interface MemoMenuBodyProps {
  * always starts back at the action list. Restore lives on the trash card
  * itself, not in here.
  */
-function MemoMenuBody({ memo, close, inTrash, pinned, busy, onTogglePin, onStartEdit, onAddTag, onCopy, onShare, onSelect, onDelete, onPurge }: MemoMenuBodyProps) {
+function MemoMenuBody({ memo, close, inTrash, pinned, busy, onTogglePin, onStartEdit, onAddTag, onShowRelated, onCopy, onShare, onSelect, onDelete, onPurge }: MemoMenuBodyProps) {
   const { count, locale, tr } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const promptId = useId();
@@ -221,6 +225,20 @@ function MemoMenuBody({ memo, close, inTrash, pinned, busy, onTogglePin, onStart
           <Tags size={16} aria-hidden="true" />
           {tr("Add tag", "添加标签")}
         </button>
+        {onShowRelated ? (
+          <button
+            type="button"
+            role="menuitem"
+            aria-haspopup="dialog"
+            onClick={() => {
+              close();
+              onShowRelated();
+            }}
+          >
+            <Waypoints size={16} aria-hidden="true" />
+            {tr("Related memos", "相关笔记")}
+          </button>
+        ) : null}
         <button
           type="button"
           role="menuitem"
@@ -1150,6 +1168,7 @@ export function MemoCard(props: MemoCardProps) {
                       props.onStartEdit();
                     }}
                     onAddTag={props.onAddTag}
+                    onShowRelated={props.onShowRelated}
                     onCopy={props.onCopy}
                     onShare={props.onShare}
                     onSelect={props.onSelect}

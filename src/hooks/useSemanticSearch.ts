@@ -77,6 +77,13 @@ export interface SemanticSearchState {
   error: string | null;
   /** Memos with at least one vector row in the live index. */
   indexedMemos: number;
+  /**
+   * The live index as of the last render signal, for features that compare
+   * memos with each other (related memos, tag suggestions, look-alikes):
+   * the same vectors search ranks with, no inference. Null while off or not
+   * yet open; during a first build, the partial index searched so far.
+   */
+  index: SemanticIndex | null;
   /** True from a rebuild request until that pass settles, so the panel can
       name the work honestly instead of calling it an ordinary first build. */
   rebuilding: boolean;
@@ -738,13 +745,13 @@ export function useSemanticSearch(
   // The index lives in a ref because it changes far more often than it is
   // rendered; indexEpoch is its render signal, so the headline figure the
   // settings panel shows follows exactly the same beat as the search results.
+  const liveIndex = useMemo(() => (status === "off" ? null : indexRef.current), [indexEpoch, status]);
   const indexedMemos = useMemo(() => {
-    const index = status === "off" ? null : indexRef.current;
-    if (!index) return 0;
+    if (!liveIndex) return 0;
     const memoIds = new Set<string>();
-    for (const row of index.rows) memoIds.add(row.id);
+    for (const row of liveIndex.rows) memoIds.add(row.id);
     return memoIds.size;
-  }, [indexEpoch, status]);
+  }, [liveIndex]);
 
   // Derived here rather than in an effect, so the render that carries a
   // changed query already marks the old ranking stale, and an emptied query
@@ -753,5 +760,5 @@ export function useSemanticSearch(
   const results = ranked && trimmedQuery ? ranked.scores : null;
   const stale = results !== null && ranked!.query !== trimmedQuery;
 
-  return { status, queryBusy, live, results, stale, error, indexedMemos, rebuilding, retry, rebuild };
+  return { status, queryBusy, live, results, stale, error, indexedMemos, index: liveIndex, rebuilding, retry, rebuild };
 }

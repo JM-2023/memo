@@ -1,5 +1,5 @@
 import { Hash, Loader2, Tags, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { boopCard, useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import { useModalA11y } from "../hooks/useModalA11y";
@@ -17,6 +17,12 @@ interface BulkTagDialogProps {
   knownTags: string[];
   /** Tags the single target already carries — applying one would be a no-op. */
   ownedTags?: string[];
+  /**
+   * Tags the nearest tagged memos carry (semantic search's vectors, on this
+   * device), strongest first: they lead the chips and the empty field's note
+   * names them. Empty when there are none to offer.
+   */
+  recommendedTags?: readonly string[];
   /** Performs the requests but defers the visual commit until the dialog exits. */
   onApply: (tag: string) => Promise<boolean>;
   /** Cancelled after the exit animation. */
@@ -46,6 +52,7 @@ export function BulkTagDialog({
   scope = "selection",
   knownTags,
   ownedTags = NO_OWNED_TAGS,
+  recommendedTags = NO_OWNED_TAGS,
   onApply,
   onDismiss,
   onApplied,
@@ -71,10 +78,14 @@ export function BulkTagDialog({
   // A tag the target already carries is worth neither a suggestion nor a
   // request: appending it is a no-op the user would read as a failure.
   const alreadyOwned = Boolean(tag) && owned.has(tag);
+  const recommended = useMemo(() => recommendedTags.filter((item) => !owned.has(item)), [recommendedTags, owned]);
   const suggestions = useMemo(() => {
     const query = normalizeTag(value).toLocaleLowerCase();
-    return knownTags.filter((item) => !owned.has(item) && (!query || item.toLocaleLowerCase().includes(query))).slice(0, 8);
-  }, [knownTags, owned, value]);
+    const matches = (item: string) => !owned.has(item) && (!query || item.toLocaleLowerCase().includes(query));
+    const lead = recommended.filter(matches);
+    const leading = new Set(lead);
+    return [...lead, ...knownTags.filter((item) => !leading.has(item) && matches(item))].slice(0, 8);
+  }, [knownTags, owned, recommended, value]);
   // Typed (or picked) input isn't thrown away by a stray tap on the backdrop,
   // a sheet pulled down or Back; Esc, Cancel and ✕ still close.
   const dirtyRef = useRef(false);
@@ -222,6 +233,18 @@ export function BulkTagDialog({
               <span key={noteKey}>
                 {exact ? tr("Existing tag", "已有标签") : tr("New tag", "新标签")} · <strong>#{tag}</strong>
               </span>
+            ) : recommended.length > 0 ? (
+              // Said in words, so the chips that lead below need no badge.
+              <span key={`${noteKey}:${recommended.join(",")}`}>
+                {tr("Similar memos use ", "相似的笔记常用 ")}
+                {recommended.map((item, index) => (
+                  <Fragment key={item}>
+                    {index > 0 ? tr(", ", "、") : null}
+                    <strong>#{item}</strong>
+                  </Fragment>
+                ))}
+                {tr(".", "")}
+              </span>
             ) : (
               <span key={noteKey}>{tr("Choose an existing tag or type a new one.", "选择已有标签，或输入一个新标签。")}</span>
             )}
@@ -233,7 +256,7 @@ export function BulkTagDialog({
                 <button
                   key={item}
                   type="button"
-                  className={item === tag ? "is-active" : ""}
+                  className={`${item === tag ? "is-active" : ""}${recommended.includes(item) ? " is-recommended" : ""}`.trim() || undefined}
                   style={{ animationDelay: `${Math.min(index, 5) * 0.015}s` }}
                   disabled={submitting || closing}
                   onClick={() => {
