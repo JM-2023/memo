@@ -306,7 +306,8 @@ npm run pages:dev
 
 Set a long, random `SESSION_SECRET` in `.dev.vars` before starting the local Pages
 server; the app is then at <http://localhost:8788>. On the first visit it asks you to
-create a passcode of 4–18 digits, which is stored (hashed) in the local D1 database
+create a passcode of 4–64 letters, digits or symbols (case-sensitive, ASCII, no
+spaces), which is stored (hashed) in the local D1 database
 and survives dev-server restarts. To exercise encryption locally, also set
 `MEMO_ENC_KEY` to 64 hex characters, e.g. from `openssl rand -hex 32`.
 
@@ -341,7 +342,7 @@ npx wrangler pages project create <your-private-project-name> --production-branc
 openssl rand -hex 32                                  # paste at the prompt
 npx wrangler pages secret put SESSION_SECRET
 
-npm run hash-password -- "<your-numeric-passcode>"    # paste the whole output at the prompt
+npm run hash-password -- "<your-passcode>"    # paste the whole output at the prompt
 npx wrangler pages secret put APP_PASSWORD_HASH
 
 npm run deploy
@@ -417,7 +418,8 @@ encrypted rows.
   someone who controls the Cloudflare account itself.
 - `.dev.vars` and `wrangler.toml` are ignored by Git. Never commit them, session
   secrets, passcode hashes, or private exported notebook data.
-- A numeric passcode is a lightweight gate for a personal notebook. For a publicly
+- A single passcode is a lightweight gate for a personal notebook; a longer one with
+  letters and symbols resists guessing far better than a short number. For a publicly
   discoverable or higher-risk deployment, put Cloudflare Access or an equivalent
   authentication layer in front of it.
 

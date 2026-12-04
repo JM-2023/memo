@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "../src/components/Editor";
 import { Heatmap } from "../src/components/Heatmap";
-import { PasscodePad } from "../src/components/PasscodePad";
 import { TipProvider } from "../src/components/Tip";
 import { LanguageProvider } from "../src/lib/i18n";
 import { LIVE_REGION_ATTR, mountLiveRegions } from "../src/lib/liveAnnouncer";
@@ -178,46 +177,5 @@ describe("Heatmap day state", () => {
 
     expect(screen.getByRole("button", { name: "Jul 16, 3 memos" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "Jul 17, 0 memos" }).getAttribute("aria-pressed")).toBe("false");
-  });
-});
-
-describe("PasscodePad keyboard and status behavior", () => {
-  it("submits once when Enter natively activates the focused confirm button", async () => {
-    const user = userEvent.setup();
-    const onComplete = vi.fn();
-    render(
-      <LanguageProvider>
-        <PasscodePad icon={null} title="Unlock" subtitle="Enter passcode" onComplete={onComplete} />
-      </LanguageProvider>
-    );
-
-    await user.keyboard("1234");
-    const confirm = screen.getByRole("button", { name: "Confirm" });
-    confirm.focus();
-    await user.keyboard("{Enter}");
-
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onComplete).toHaveBeenCalledWith("1234");
-  });
-
-  it("announces a dynamic passcode error", () => {
-    const onComplete = vi.fn();
-    const view = render(
-      <LanguageProvider>
-        <PasscodePad icon={null} title="Unlock" subtitle="Enter passcode" onComplete={onComplete} />
-      </LanguageProvider>
-    );
-    expect(screen.getByRole("status").getAttribute("aria-live")).toBe("polite");
-
-    view.rerender(
-      <LanguageProvider>
-        <PasscodePad icon={null} title="Unlock" subtitle="Incorrect passcode" error onComplete={onComplete} />
-      </LanguageProvider>
-    );
-
-    const alert = screen.getByRole("alert");
-    expect(alert.textContent).toBe("Incorrect passcode");
-    expect(alert.getAttribute("aria-live")).toBe("assertive");
-    expect(alert.getAttribute("aria-atomic")).toBe("true");
   });
 });

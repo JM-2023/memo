@@ -7,8 +7,9 @@ import {
   verifiedSession,
   verifyPassword
 } from "../_utils/auth";
-import { apiError, json, readJson, requireSameOrigin } from "../_utils/response";
+import { PASSCODE_INVALID_MESSAGE, apiError, json, readJson, requireSameOrigin } from "../_utils/response";
 import type { AppContext } from "../_utils/types";
+import { passcodeIssue } from "../../../src/lib/passcodeRules";
 
 interface ChangeBody {
   current?: string;
@@ -27,8 +28,8 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
   }
   const current = String(body.current ?? "");
   const next = String(body.next ?? "");
-  if (!/^\d{4,18}$/.test(next)) {
-    return apiError(400, "PASSCODE_INVALID", "Passcode must be 4-18 digits");
+  if (passcodeIssue(next)) {
+    return apiError(400, "PASSCODE_INVALID", PASSCODE_INVALID_MESSAGE);
   }
 
   try {

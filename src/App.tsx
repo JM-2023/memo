@@ -2054,7 +2054,7 @@ export default function App() {
       setMarkCarried(false);
       // The notebook opens from where the passcode went in: measured while
       // the gate is still on screen.
-      const pad = withReveal ? document.querySelector(".login-screen .pin-pad")?.getBoundingClientRect() : undefined;
+      const pad = withReveal ? document.querySelector(".login-screen .auth-card")?.getBoundingClientRect() : undefined;
       setPhase("ready");
       if (withReveal) {
         setReveal(pad && pad.width > 0 ? { x: pad.left + pad.width / 2, y: pad.top + pad.height / 2 } : { x: window.innerWidth / 2, y: window.innerHeight * 0.42 });

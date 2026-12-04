@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import { ConfirmDialog } from "../src/components/ConfirmDialog";
 import { Menu } from "../src/components/Menu";
-import { PasscodePad } from "../src/components/PasscodePad";
+import { LoginScreen } from "../src/components/LoginScreen";
 import { PromptDialog } from "../src/components/PromptDialog";
 import { SyncNotice, type SyncNoticeContent } from "../src/components/SyncNotice";
 import { TipProvider, useTip } from "../src/components/Tip";
@@ -217,7 +217,7 @@ describe("the session-expired toast", () => {
     // Never isolated by a dialog: a toast over one stays usable.
     expect(stack?.hasAttribute("data-modal-exempt")).toBe(true);
 
-    await screen.findByRole("button", { name: "Confirm" });
+    await screen.findByRole("button", { name: "Unlock" });
     await user.keyboard("2468{Enter}");
     expect(mocks.login).toHaveBeenCalledWith("2468");
     await waitFor(() => expect(document.querySelector(".app-shell")).not.toBeNull());
@@ -493,62 +493,57 @@ describe("the prompt's note", () => {
 });
 
 describe("a refused passcode", () => {
-  it("keeps its red dots through the shake, and the next key starts afresh", async () => {
+  it("shakes the card, and shakes it again on a second refusal", async () => {
     reducedMotion = false;
     stubMatchMedia();
-    const onComplete = vi.fn();
-    function Fixture() {
-      const [error, setError] = useState(false);
-      const [entryKey, setEntryKey] = useState(0);
-      return (
-        <PasscodePad
-          icon={null}
-          title="Unlock"
-          subtitle="Enter passcode"
-          error={error}
-          entryKey={entryKey}
-          onInput={() => setError(false)}
-          onComplete={(pin) => {
-            onComplete(pin);
-            setError(true);
-            setEntryKey((value) => value + 1);
-          }}
-        />
-      );
-    }
+    const user = userEvent.setup();
+    const onLogin = vi.fn(async () => {
+      throw new Error("Invalid login");
+    });
     render(
       <LanguageProvider>
-        <Fixture />
+        <TipProvider>
+          <LoginScreen needsSetup={false} onLogin={onLogin} onSetup={vi.fn()} />
+        </TipProvider>
       </LanguageProvider>
     );
-    const dots = () => document.querySelectorAll(".pin-dots span").length;
-    for (const key of ["1", "1", "1", "1"]) fireEvent.click(screen.getByRole("button", { name: key }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(onComplete).toHaveBeenCalledWith("1111");
-    expect(dots()).toBe(4);
-    expect(document.querySelector(".pin-dots")?.className).toContain("error");
-    expect(document.querySelector(".pin-pad")?.className).toContain("shake");
+    const card = () => document.querySelector(".auth-card")!;
+    const field = screen.getByLabelText("Passcode") as HTMLInputElement;
+    await user.type(field, "1111{Enter}");
+    await waitFor(() => expect(card().classList.contains("shake")).toBe(true));
+    expect(document.querySelector(".pw-field")?.hasAttribute("data-invalid")).toBe(true);
 
-    // Typing during the hold drops the refused entry and starts a new one.
-    fireEvent.click(screen.getByRole("button", { name: "2" }));
-    expect(dots()).toBe(1);
-
-    // Left alone, a refused entry fades and clears on its own.
-    for (const key of ["2", "2", "2"]) fireEvent.click(screen.getByRole("button", { name: key }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(dots()).toBe(4);
-    await waitFor(() => expect(document.querySelector(".pin-dots")?.className).toContain("is-clearing"));
-    await waitFor(() => expect(dots()).toBe(0));
+    // The shake ends by itself; a second refusal of the same entry starts it again.
+    // jsdom's AnimationEvent carries no animationName, so the event is built by hand.
+    const ended = new Event("animationend");
+    Object.defineProperty(ended, "animationName", { value: "shake" });
+    act(() => {
+      card().dispatchEvent(ended);
+    });
+    expect(card().classList.contains("shake")).toBe(false);
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onLogin).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(card().classList.contains("shake")).toBe(true));
   });
 
-  it("echoes hardware digits on the on-screen key", () => {
+  it("does not shake under reduced motion", async () => {
+    const user = userEvent.setup();
     render(
       <LanguageProvider>
-        <PasscodePad icon={null} title="Unlock" subtitle="Enter passcode" onComplete={vi.fn()} />
+        <TipProvider>
+          <LoginScreen
+            needsSetup={false}
+            onLogin={async () => {
+              throw new Error("Invalid login");
+            }}
+            onSetup={vi.fn()}
+          />
+        </TipProvider>
       </LanguageProvider>
     );
-    fireEvent.keyDown(window, { key: "7" });
-    expect(screen.getByRole("button", { name: "7" }).className).toContain("is-pressed");
+    await user.type(screen.getByLabelText("Passcode"), "1111{Enter}");
+    await screen.findByRole("alert");
+    expect(document.querySelector(".auth-card")?.classList.contains("shake")).toBe(false);
   });
 });
 

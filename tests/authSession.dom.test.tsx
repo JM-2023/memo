@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import { ChangePasscode } from "../src/components/ChangePasscode";
 import { LoginScreen } from "../src/components/LoginScreen";
-import { PasscodePad } from "../src/components/PasscodePad";
 import { TipProvider } from "../src/components/Tip";
 import { ApiError, AuthRequiredError } from "../src/lib/api";
 import { defaultLanguage, LanguageProvider } from "../src/lib/i18n";
@@ -168,7 +167,7 @@ function composer(): HTMLTextAreaElement {
   return field;
 }
 
-async function signInAgain(user: ReturnType<typeof userEvent.setup>, confirmLabel = "Confirm") {
+async function signInAgain(user: ReturnType<typeof userEvent.setup>, confirmLabel = "Unlock") {
   await screen.findByRole("button", { name: confirmLabel });
   await user.keyboard("2468{Enter}");
   await screen.findByText("memo-0 original");
@@ -258,7 +257,7 @@ describe("losing the session mid-use", () => {
     expect(mocks.clearLocalDeviceData).toHaveBeenCalledTimes(1);
     expect(document.documentElement.lang).toBe("zh-CN");
 
-    await signInAgain(user, "确认");
+    await signInAgain(user, "解锁");
     expect(composer().value).toBe("草稿");
   });
 });
@@ -278,7 +277,7 @@ describe("logging out", () => {
     await user.click(within(dialog).getByRole("button", { name: "Log out" }));
     await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(1));
     expect(mocks.clearLocalDeviceData).toHaveBeenCalledTimes(1);
-    await screen.findByRole("button", { name: "Confirm" });
+    await screen.findByRole("button", { name: "Unlock" });
   });
 
   it("takes a send turned away as the session ends for the logout it is, not an expiry", async () => {
@@ -309,86 +308,208 @@ describe("logging out", () => {
     await waitFor(() => expect(mocks.logout).toHaveBeenCalledTimes(1));
     await act(async () => turnAway());
     await act(async () => confirmLogout());
-    await screen.findByRole("button", { name: "Confirm" });
+    await screen.findByRole("button", { name: "Unlock" });
     expect(screen.queryByText(/session has expired/)).toBeNull();
     expect(mocks.createMemo).toHaveBeenCalledTimes(1);
   });
 });
 
+function renderGate(props: Partial<Parameters<typeof LoginScreen>[0]> = {}) {
+  const onLogin = vi.fn(async (_passcode: string) => undefined);
+  const onSetup = vi.fn(async (_passcode: string) => undefined);
+  render(
+    <Providers>
+      <LoginScreen needsSetup={false} onLogin={onLogin} onSetup={onSetup} {...props} />
+    </Providers>
+  );
+  return { onLogin: props.onLogin ?? onLogin, onSetup: props.onSetup ?? onSetup, field: screen.getByLabelText("Passcode") as HTMLInputElement };
+}
+
 describe("passcode entry", () => {
-  it("takes pasted digits and password-manager autofill", () => {
-    const onComplete = vi.fn();
-    render(
-      <LanguageProvider>
-        <PasscodePad icon={null} title="Unlock" subtitle="Enter passcode" onComplete={onComplete} />
-      </LanguageProvider>
-    );
-    const field = screen.getByLabelText("Passcode") as HTMLInputElement;
+  it("takes letters, symbols and a password manager's fill, on a full keyboard", async () => {
+    const { onLogin, field } = renderGate();
+    expect(field.getAttribute("type")).toBe("password");
     expect(field.getAttribute("autocomplete")).toBe("current-password");
-    expect(field.getAttribute("inputmode")).toBe("numeric");
+    expect(field.hasAttribute("inputmode")).toBe(false);
+    expect(document.activeElement).toBe(field);
+    expect((screen.getByRole("button", { name: "Unlock" }) as HTMLButtonElement).disabled).toBe(true);
 
-    const paste = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: { getData: () => string } };
-    paste.clipboardData = { getData: () => " 12-34 56 " };
-    act(() => {
-      screen.getByRole("button", { name: "1" }).dispatchEvent(paste);
-    });
-    expect(paste.defaultPrevented).toBe(true);
-    expect(field.value).toBe("123456");
-
-    fireEvent.change(field, { target: { value: "908172" } });
-    expect(field.value).toBe("908172");
+    fireEvent.change(field, { target: { value: "Memo-2026!" } });
+    expect((screen.getByRole("button", { name: "Unlock" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.submit(field.form!);
-    expect(onComplete).toHaveBeenCalledWith("908172");
+    await waitFor(() => expect(onLogin).toHaveBeenCalledWith("Memo-2026!"));
   });
 
-  it("does not double digits typed into the focused field", async () => {
-    stubMatchMedia(true);
+  it("says a passcode was refused, and selects it so the next key replaces it", async () => {
     const user = userEvent.setup();
-    const onComplete = vi.fn();
-    render(
-      <LanguageProvider>
-        <PasscodePad icon={null} title="Unlock" subtitle="Enter passcode" onComplete={onComplete} />
-      </LanguageProvider>
-    );
-    const field = screen.getByLabelText("Passcode") as HTMLInputElement;
-    await waitFor(() => expect(document.activeElement).toBe(field));
-    await user.keyboard("54321{Backspace}{Enter}");
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    expect(onComplete).toHaveBeenCalledWith("5432");
+    const onLogin = vi.fn(async () => {
+      throw new ApiError("INVALID_LOGIN", 401, "Invalid login");
+    });
+    const { field } = renderGate({ onLogin });
+
+    await user.type(field, "abcd{Enter}");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Incorrect passcode. Please try again.");
+    expect(alert.getAttribute("aria-live")).toBe("assertive");
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 4]);
+
+    await user.keyboard("x");
+    expect(field.value).toBe("x");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(field.hasAttribute("aria-invalid")).toBe(false);
   });
 
-  it("explains the deploy step instead of offering a keypad on a public host", () => {
+  it("shows and hides the passcode without leaving the field", async () => {
+    const user = userEvent.setup();
+    const { field } = renderGate();
+    await user.type(field, "Secret1");
+    const toggle = screen.getByRole("button", { name: "Show passcode" });
+    await user.click(toggle);
+    expect(field.getAttribute("type")).toBe("text");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe(field);
+    await user.click(toggle);
+    expect(field.getAttribute("type")).toBe("password");
+  });
+
+  it("warns while Caps Lock is on", () => {
+    const { field } = renderGate();
+    fireEvent.keyDown(field, { key: "A", modifierCapsLock: true });
+    expect(screen.getByRole("status").textContent).toBe("Caps Lock is on.");
+    fireEvent.keyUp(field, { key: "CapsLock", modifierCapsLock: false });
+    expect(screen.getByRole("status").textContent).toBe("Enter your passcode to unlock your memos.");
+  });
+
+  it("sets up a first passcode with letters, refusing spaces and asking twice", async () => {
+    const user = userEvent.setup();
+    const { onSetup, field } = renderGate({ needsSetup: true });
+    expect(screen.getByRole("status").textContent).toBe("4–64 letters, digits or symbols. Case-sensitive.");
+    expect(field.getAttribute("autocomplete")).toBe("new-password");
+
+    await user.type(field, "ab cd{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toBe("Passcodes can’t contain spaces.");
+    expect(screen.getByRole("heading", { name: "Create an access passcode" })).not.toBeNull();
+
+    await user.keyboard("Memo-2026{Enter}");
+    expect(await screen.findByRole("heading", { name: "Enter it again to confirm" })).not.toBeNull();
+    expect(field.value).toBe("");
+    await user.keyboard("memo-2026{Enter}");
+    expect((await screen.findByRole("alert")).textContent).toBe("The passcodes didn’t match. Start again.");
+    expect(screen.getByRole("heading", { name: "Create an access passcode" })).not.toBeNull();
+    expect(onSetup).not.toHaveBeenCalled();
+
+    await user.keyboard("Memo-2026{Enter}");
+    await screen.findByRole("heading", { name: "Enter it again to confirm" });
+    await user.keyboard("Memo-2026{Enter}");
+    await waitFor(() => expect(onSetup).toHaveBeenCalledWith("Memo-2026"));
+  });
+
+  it("explains the deploy step instead of offering a field on a public host", () => {
     render(
-      <LanguageProvider>
+      <Providers>
         <LoginScreen needsSetup setupAllowed={false} onLogin={vi.fn()} onSetup={vi.fn()} />
-      </LanguageProvider>
+      </Providers>
     );
     expect(screen.getByRole("heading", { name: "Set the passcode at deploy time" })).not.toBeNull();
     expect(screen.getByText(/APP_PASSWORD_HASH/)).not.toBeNull();
-    expect(screen.queryByRole("button", { name: "Confirm" })).toBeNull();
+    expect(screen.queryByLabelText("Passcode")).toBeNull();
   });
 });
 
 describe("changing the passcode", () => {
-  it("rejects a wrong current passcode before asking for a new one", async () => {
+  function renderChange() {
+    const onDone = vi.fn();
+    const onClose = vi.fn();
+    const onAuthLost = vi.fn();
+    render(
+      <Providers>
+        <ChangePasscode onClose={onClose} onDone={onDone} onAuthLost={onAuthLost} />
+      </Providers>
+    );
+    return {
+      onDone,
+      onClose,
+      onAuthLost,
+      current: screen.getByLabelText("Current passcode") as HTMLInputElement,
+      next: screen.getByLabelText("New passcode") as HTMLInputElement,
+      confirm: screen.getByLabelText("New passcode again") as HTMLInputElement
+    };
+  }
+
+  it("checks the current passcode as soon as the reader moves on from it", async () => {
     const user = userEvent.setup();
     mocks.verifyPasscode.mockRejectedValueOnce(new ApiError("WRONG_CURRENT_PASSCODE", 401, "Wrong current passcode"));
-    mocks.verifyPasscode.mockResolvedValueOnce({ ok: true });
-    render(
-      <LanguageProvider>
-        <ChangePasscode onClose={vi.fn()} onDone={vi.fn()} onAuthLost={vi.fn()} />
-      </LanguageProvider>
-    );
+    const { current } = renderChange();
+    expect(document.activeElement).toBe(current);
+    expect(current.getAttribute("autocomplete")).toBe("current-password");
 
-    await user.keyboard("1111{Enter}");
-    expect(await screen.findByText("The current passcode is incorrect. Please try again.")).not.toBeNull();
-    expect(screen.getByRole("heading", { name: "Enter current passcode" })).not.toBeNull();
+    await user.type(current, "1111{Enter}");
+    expect(mocks.verifyPasscode).toHaveBeenCalledWith("1111");
+    expect(await screen.findByText("That’s not the current passcode.")).not.toBeNull();
+    expect(current.getAttribute("aria-invalid")).toBe("true");
 
-    await user.keyboard("2468{Enter}");
-    expect(await screen.findByRole("heading", { name: "Create a new passcode" })).not.toBeNull();
-    await user.keyboard("2468{Enter}");
+    await user.clear(current);
+    expect(screen.queryByText("That’s not the current passcode.")).toBeNull();
+  });
+
+  it("refuses a new passcode that is the current one, or confirmed differently, without asking the server", async () => {
+    const user = userEvent.setup();
+    mocks.verifyPasscode.mockResolvedValue({ ok: true });
+    const { current, next, confirm } = renderChange();
+    expect(screen.getByText("4–64 letters, digits or symbols. Case-sensitive.")).not.toBeNull();
+
+    await user.type(current, "2468");
+    await user.type(next, "2468");
+    await user.type(confirm, "2468{Enter}");
     expect(await screen.findByText("That’s the current passcode. Choose a different one.")).not.toBeNull();
+    expect(document.activeElement).toBe(next);
+
+    await user.keyboard("Memo-2026");
+    await user.clear(confirm);
+    await user.type(confirm, "Memo-2027");
+    expect(await screen.findByText("The passcodes don’t match.")).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Change passcode" }));
+    expect(document.activeElement).toBe(confirm);
     expect(mocks.changePassword).not.toHaveBeenCalled();
+  });
+
+  it("says a space is refused at once", async () => {
+    const user = userEvent.setup();
+    const { next } = renderChange();
+    await user.type(next, "ab c");
+    expect(await screen.findByText("Passcodes can’t contain spaces.")).not.toBeNull();
+    expect(next.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("changes to a passcode with letters, says so, and leaves", async () => {
+    const user = userEvent.setup();
+    mocks.verifyPasscode.mockResolvedValue({ ok: true });
+    mocks.changePassword.mockResolvedValue({ ok: true });
+    const { onDone, current, next, confirm } = renderChange();
+
+    await user.type(current, "2468{Enter}");
+    expect(document.activeElement).toBe(next);
+    await user.type(next, "Memo-2026{Enter}");
+    expect(document.activeElement).toBe(confirm);
+    await user.type(confirm, "Memo-2026");
+    expect(screen.getByText("The passcodes match.")).not.toBeNull();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(mocks.changePassword).toHaveBeenCalledWith("2468", "Memo-2026"));
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1), { timeout: 2_000 });
+  });
+
+  it("marks the current field when the change itself finds it wrong", async () => {
+    const user = userEvent.setup();
+    mocks.verifyPasscode.mockResolvedValue({ ok: true });
+    mocks.changePassword.mockRejectedValueOnce(new ApiError("WRONG_CURRENT_PASSCODE", 409, "The passcode changed before this request completed. Try again."));
+    const { current, next, confirm } = renderChange();
+    await user.type(current, "2468");
+    await user.type(next, "Memo-2026");
+    await user.type(confirm, "Memo-2026{Enter}");
+    expect(await screen.findByText("That’s not the current passcode.")).not.toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(current));
   });
 });
 

@@ -48,6 +48,9 @@ export function apiError(status: number, code: ApiErrorCode, error: string, para
   return json(params ? { code, error, params } : { code, error }, { status });
 }
 
+/** Setup's and Change passcode's refusal of a format (src/lib/passcodeRules.ts). */
+export const PASSCODE_INVALID_MESSAGE = "Passcode must be 4-64 letters, digits or symbols, with no spaces";
+
 /**
  * D1 refuses every write once the database reaches its size limit (500 MB on
  * the Free plan) or the account reaches its total D1 storage (5 GB on Free,

@@ -692,7 +692,7 @@ export function Editor({
     const onWindowKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       if (layerCount() > 0 || document.querySelector(".memo-feed.is-select")) return;
-      if (document.querySelector(".overlay:not(.is-closing), .passcode-overlay:not(.is-closing), .action-menu:not(.is-closing)")) return;
+      if (document.querySelector(".overlay:not(.is-closing), .action-menu:not(.is-closing)")) return;
       const active = document.activeElement;
       if (active instanceof HTMLElement) {
         const other = active.closest(".editor");

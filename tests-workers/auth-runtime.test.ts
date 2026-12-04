@@ -15,6 +15,8 @@ import {
 import { getOrCreateCacheKey } from "../functions/api/_utils/crypto";
 import { onRequest as middleware } from "../functions/_middleware";
 import type { AppContext, AppEnv } from "../functions/api/_utils/types";
+import { onRequestPost as changePassword } from "../functions/api/auth/change-password";
+import { onRequestPost as login } from "../functions/api/auth/login";
 import { onRequestPost as logout } from "../functions/api/auth/logout";
 import { onRequestPost as setupPasscode } from "../functions/api/auth/setup";
 import { onRequestGet as authStatus } from "../functions/api/auth/status";
@@ -395,6 +397,53 @@ describe("session lifetime and revocation", () => {
     const signedOut = await verifyPasscode(context(verifyRequest("2468", false)));
     await expect(signedOut.json()).resolves.toMatchObject({ code: "AUTH_REQUIRED" });
     await expect(configuredAuthState(appEnv)).resolves.toMatchObject({ sessionGeneration: initial!.sessionGeneration });
+  });
+
+  it("sets a first passcode with letters and symbols, and refuses spaces, non-ASCII and bad lengths", async () => {
+    for (const refused of ["ab c1", "密码1234", "１２３４", "abc", "x".repeat(65)]) {
+      const response = await setupPasscode(context(setupRequest(refused)));
+      expect(response.status).toBe(400);
+      await expect(response.json()).resolves.toMatchObject({ code: "PASSCODE_INVALID" });
+    }
+    await expect(configuredAuthState(appEnv)).resolves.toBeNull();
+
+    expect((await setupPasscode(context(setupRequest("Memo-2026!")))).status).toBe(200);
+    const loginRequest = (password: string) =>
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "http://localhost" },
+        body: JSON.stringify({ password })
+      });
+    expect((await login(context(loginRequest("Memo-2026!")))).status).toBe(200);
+    // Letters are case-sensitive.
+    expect((await login(context(loginRequest("memo-2026!")))).status).toBe(401);
+  });
+
+  it("changes a numeric passcode to one with letters; the old one stops working", async () => {
+    const initial = await claimInitialPassword(appEnv, await hashPassword("2468"));
+    const cookie = (await createSessionCookie(appEnv, initial!.sessionGeneration)).split(";", 1)[0];
+    const changeRequest = (current: string, next: string) =>
+      new Request("https://memo.example/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "https://memo.example", Cookie: cookie },
+        body: JSON.stringify({ current, next })
+      });
+
+    const spaced = await changePassword(context(changeRequest("2468", "two words")));
+    expect(spaced.status).toBe(400);
+    await expect(spaced.json()).resolves.toMatchObject({ code: "PASSCODE_INVALID" });
+
+    expect((await changePassword(context(changeRequest("2468", "x".repeat(64))))).status).toBe(200);
+    const state = await configuredAuthState(appEnv);
+    expect(state?.sessionGeneration).toBe(initial!.sessionGeneration + 1);
+    const loginRequest = (password: string) =>
+      new Request("https://memo.example/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Origin: "https://memo.example" },
+        body: JSON.stringify({ password })
+      });
+    expect((await login(context(loginRequest("2468")))).status).toBe(401);
+    expect((await login(context(loginRequest("x".repeat(64))))).status).toBe(200);
   });
 
   it("tells the client up front when a public host cannot create the first passcode", async () => {

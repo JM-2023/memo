@@ -3,7 +3,15 @@ import { argv, exit } from "node:process";
 
 const password = argv[2];
 if (!password) {
-  console.error('Usage: npm run hash-password -- "1234"');
+  console.error('Usage: npm run hash-password -- "<passcode>"');
+  exit(1);
+}
+
+// Keep in sync with passcodeIssue in src/lib/passcodeRules.ts: a hash of a
+// passcode the app would refuse to set could still sign in, but the login
+// field (64 characters at most) might not be able to type it.
+if (/\s/.test(password) || /[^\x21-\x7e]/.test(password) || password.length < 4 || password.length > 64) {
+  console.error("A passcode is 4-64 letters, digits or symbols (ASCII), with no spaces.");
   exit(1);
 }
 

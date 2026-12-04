@@ -1,13 +1,10 @@
 import { claimInitialPassword, configuredAuthState, createSessionCookie, hashPassword, serverMisconfigured } from "../_utils/auth";
-import { apiError, json, readJson, requireSameOrigin } from "../_utils/response";
+import { PASSCODE_INVALID_MESSAGE, apiError, json, readJson, requireSameOrigin } from "../_utils/response";
 import type { AppContext } from "../_utils/types";
+import { passcodeIssue } from "../../../src/lib/passcodeRules";
 
 interface SetupBody {
   password?: string;
-}
-
-function validPin(value: string): boolean {
-  return /^\d{4,18}$/.test(value);
 }
 
 /** Public hosts must be provisioned with APP_PASSWORD_HASH during deployment. */
@@ -53,8 +50,8 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
     return apiError(400, "INVALID_REQUEST_BODY", "Invalid request body");
   }
   const password = String(body.password ?? "");
-  if (!validPin(password)) {
-    return apiError(400, "PASSCODE_INVALID", "Passcode must be 4-18 digits");
+  if (passcodeIssue(password)) {
+    return apiError(400, "PASSCODE_INVALID", PASSCODE_INVALID_MESSAGE);
   }
 
   try {

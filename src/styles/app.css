@@ -1,9 +1,9 @@
 /* =========================================================================
    MEMO — private notebook interface
    --------------------------------------------------------------------------
-   Tiers: A — signature glass (send button, outer pin pad); B — opaque floating
-   surfaces (menus, dialogs, toasts); C — flat/neutral controls (keypad,
-   segmented chips, icon buttons, rows, inputs) with hover wash. Dark theme is
+   Tiers: A — signature glass (send button, sign-in card); B — opaque floating
+   surfaces (menus, dialogs, toasts); C — flat/neutral controls (segmented
+   chips, icon buttons, rows, inputs) with hover wash. Dark theme is
    a token swap on [data-theme="dark"], which carries the resolved theme —
    the OS preference in "system" mode, or the manual choice.
    ========================================================================= */
@@ -70,7 +70,7 @@
   --fs-sm: 0.875rem;    /* 14px — dense controls: chips, tags, notes */
   --fs-md: 0.9375rem;   /* 15px — body text and primary controls */
   --fs-lg: 1.0625rem;   /* 17px — dialog titles, empty-state leads */
-  --fs-xl: 1.375rem;    /* 22px — keypad digits, sidebar figure, wordmark */
+  --fs-xl: 1.375rem;    /* 22px — sidebar figure, wordmark */
   --fs-display: 2.5rem; /* 40px — the year's headline figure */
 
   /* Brand accent — the leaf logo's sage green, one family app-wide */
@@ -174,7 +174,7 @@
   --lg-iris: radial-gradient(180px 220px at 78% 18%,
       color-mix(in srgb, var(--primary) 12%, transparent), transparent 72%);
   /* The specular's literals live in their own variables so themes swap only
-     these, while .pin-pad re-declares the composed gradients verbatim to
+     these, while .auth-card re-declares the composed gradients verbatim to
      re-anchor the var chain onto itself (see the sheen-drift rules). */
   --sheen-shape: 130px 160px;
   --sheen-stops: rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 62%;
@@ -422,25 +422,25 @@
   50%  { --lx: 76%; --ly: 6%; }
   100% { --lx: 18%; --ly: -12%; }
 }
-/* The drift ticks on .pin-pad, not :root: animating an inherited custom
+/* The drift ticks on .auth-card, not :root: animating an inherited custom
    property on the root invalidates every element's style each frame (~7ms
    of recalc with a long feed mounted — paid in every view, even idle), and
-   the dark-mode pin pad is the only surface whose fill animates. Scoped
-   here, the per-frame recalc stays inside the pad's ~40-element subtree.
+   the dark-mode sign-in card is the only surface whose fill animates. Scoped
+   here, the per-frame recalc stays inside the card's small subtree.
    Inherited custom properties substitute where they're declared, so the
-   gradient chain re-anchors onto the pad for its --lx/--ly to take effect. */
+   gradient chain re-anchors onto the card for its --lx/--ly to take effect. */
 /* On light paper the iris's sage wash landed beside the wordmark as a grey
-   smudge: the light pad keeps only its top-edge sheen. In dark the iris
+   smudge: the light card keeps only its top-edge sheen. In dark the iris
    reads as light, and stays. */
-.pin-pad {
+.auth-card {
   --lg-specular: radial-gradient(var(--sheen-shape) at var(--lx) var(--ly), var(--sheen-stops));
   --glass-fill: var(--lg-specular), var(--glass-sheet);
 }
-:root[data-theme="dark"] .pin-pad { --glass-fill: var(--lg-specular), var(--glass-sheet), var(--lg-iris); }
-/* Sheen joins (never replaces) the pad's own entrance/shake: a name kept
+:root[data-theme="dark"] .auth-card { --glass-fill: var(--lg-specular), var(--glass-sheet), var(--lg-iris); }
+/* Sheen joins (never replaces) the card's own entrance/shake: a name kept
    across a list swap keeps running, so shake↔calm swaps leave it seamless. */
-:root[data-theme="dark"] .pin-pad { animation: scale-in var(--t-enter) var(--ease-out) both, glass-sheen-drift 22s ease-in-out infinite; }
-:root[data-theme="dark"] .pin-pad.shake { animation: scale-in var(--t-enter) var(--ease-out) both, shake var(--t-morph) var(--ease), glass-sheen-drift 22s ease-in-out infinite; }
+:root[data-theme="dark"] .auth-card { animation: scale-in var(--t-enter) var(--ease-out) both, glass-sheen-drift 22s ease-in-out infinite; }
+:root[data-theme="dark"] .auth-card.shake { animation: scale-in var(--t-enter) var(--ease-out) both, shake var(--t-morph) var(--ease), glass-sheen-drift 22s ease-in-out infinite; }
 
 /* =========================================================================
    Base
@@ -474,7 +474,7 @@ a { color: var(--primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
 /* Shared low-cost sampling pass for the remaining glass surfaces. */
-.pin-pad,
+.auth-card,
 .topbar {
   -webkit-backdrop-filter: var(--glass-sampling);
   backdrop-filter: var(--glass-sampling);
@@ -959,28 +959,32 @@ a:hover { text-decoration: underline; }
 .splash-retry { animation: fade-in var(--t-enter) var(--ease) both; }
 /* The brand mark arrives once. Checking → login runs in a view transition
    (App, runInitialBoot), and the splash's mark and the gate's share a name,
-   so the mark glides from the centre into the pad's header while the pad
-   scales in around it; that pad's own mark skips its pop (.carries-mark).
+   so the mark glides from the centre into the card's header while the card
+   scales in around it; that card's own mark skips its pop (.carries-mark).
    Reduced motion leaves the names off: the two marks dissolve with the
    page instead (see the reduce block). */
 @media (prefers-reduced-motion: no-preference) {
   .splash-logo,
-  .login-screen .pin-logo { view-transition-name: brand-mark; }
+  .login-screen .auth-mark { view-transition-name: brand-mark; }
 }
 ::view-transition-group(brand-mark) { animation-duration: var(--t-enter); animation-timing-function: var(--ease-out); }
 
 .login-screen {
   display: grid;
   min-height: 100vh;
+  min-height: 100dvh;
   place-items: center;
   padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
   background-color: var(--bg);
 }
-.pin-pad {
+/* The sign-in card: the mark, the name, one line that says what is going
+   on (the rule, a refusal, Caps Lock, unlocking), and the passcode field
+   with its arrow inside it. */
+.auth-card {
   display: grid;
-  width: min(324px, 100%);
-  gap: 26px;
-  padding: 30px 26px 32px;
+  width: min(352px, 100%);
+  gap: 28px;
+  padding: 36px 24px 24px;
   background: var(--glass-fill);
   border: 1px solid var(--glass-rim);
   border-radius: var(--r-xl);
@@ -989,10 +993,12 @@ a:hover { text-decoration: underline; }
 }
 /* The shake joins the entrance rather than replacing it: a name kept across
    the list swap keeps running, so when the shake comes off, scale-in does
-   not restart (the first key after a wrong code no longer replays it). */
-.pin-pad.shake { animation: scale-in var(--t-enter) var(--ease-out) both, shake var(--t-morph) var(--ease); }
-.pin-brand { display: grid; justify-items: center; gap: 5px; text-align: center; }
-.pin-logo {
+   not restart. LoginScreen adds the class per refusal and drops it at the
+   shake's end, so a second refusal shakes again. */
+.auth-card.shake { animation: scale-in var(--t-enter) var(--ease-out) both, shake var(--t-morph) var(--ease); }
+.auth-card:focus-visible { outline: none; }
+.auth-brand { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.auth-mark {
   display: grid;
   width: 58px;
   height: 58px;
@@ -1005,21 +1011,24 @@ a:hover { text-decoration: underline; }
   box-shadow: var(--primary-shadow);
   animation: pop-in var(--t-enter) var(--ease-pop) both;
 }
-.login-screen.carries-mark .pin-logo { animation: none; }
-.pin-brand h1 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing: -0.02em; }
-.pin-brand p { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; text-wrap: balance; transition: color var(--t) var(--ease); }
-.pin-pad.shake .pin-brand p { color: var(--danger); }
-/* current → new → confirm: each step's words slide in the way the flow goes. */
-.pin-step { display: inline-block; }
-.pin-step.dir-fwd { animation: swap-in-fwd var(--t-slow) var(--ease-out) both; }
-.pin-step.dir-back { animation: swap-in-back var(--t-slow) var(--ease-out) both; }
-/* One dot per typed digit — no fixed slots, so the row never betrays how long
-   the passcode is. Long entries compress the dots instead of wrapping. */
-/* min-width: 0 defeats the grid item's auto minimum, which would otherwise
-   widen the whole card column to fit 18 full-size dots. */
-/* Public host without APP_PASSWORD_HASH: the deploy steps take the keypad's
+.login-screen.carries-mark .auth-mark { animation: none; }
+.auth-brand h1 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing: -0.02em; }
+.auth-brand p { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; line-height: 1.4; text-wrap: balance; }
+/* The status line holds two lines whatever it says: the rule, a refusal,
+   Caps Lock and the busy line differ in length (and by language), and a line
+   that wrapped one time and not the next moved the field under the reader's
+   hand. One line sits centred in the space. */
+.auth-line { display: grid; align-content: center; min-height: 2.8em; transition: color var(--t) var(--ease); }
+.auth-line.is-error { color: var(--danger); }
+/* Caps Lock is a warning, not a refusal: ink and weight, no colour. */
+.auth-line.is-caps { color: var(--ink); font-weight: 500; }
+/* enter → confirm: each step's words slide in the way the flow goes. */
+.auth-step { display: inline-block; }
+.auth-step.dir-fwd { animation: swap-in-fwd var(--t-slow) var(--ease-out) both; }
+.auth-step.dir-back { animation: swap-in-back var(--t-slow) var(--ease-out) both; }
+/* Public host without APP_PASSWORD_HASH: the deploy steps take the field's
    place inside the same card. */
-.pin-pad.setup-blocked { width: min(400px, 100%); grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.auth-card.setup-blocked { width: min(400px, 100%); grid-template-columns: minmax(0, 1fr); gap: 20px; padding-bottom: 28px; }
 .setup-steps { display: grid; gap: 12px; margin: 0; padding-left: 1.2em; color: var(--ink); font-size: var(--fs-sm); font-weight: 400; }
 .setup-steps code {
   display: block;
@@ -1032,85 +1041,79 @@ a:hover { text-decoration: underline; }
   border-radius: var(--r-sm);
 }
 .setup-steps code span { white-space: nowrap; }
-.pin-entry { position: relative; min-width: 0; }
-.pin-pad:focus-visible { outline: none; }
-/* The field itself is invisible, so its keyboard focus shows on the dots row. */
-.pin-entry:has(.pin-field:focus-visible) .pin-dots { outline: 2px solid color-mix(in srgb, var(--primary) 78%, transparent); outline-offset: 6px; border-radius: 999px; }
-/* The password-manager field: transparent over the dots row, so a tap there
-   opens the keyboard's keychain suggestions while the dots stay the visible
-   entry. 16px keeps iOS from zooming on focus. */
-.pin-field {
-  position: absolute;
-  inset: -12px 0;
-  width: 100%;
+.auth-form { min-width: 0; }
+
+/* A passcode field (PasscodeField): the input, its show/hide toggle and, on
+   the sign-in card, the arrow share one hairline box, so focus and a
+   refusal colour the whole of it. Concentric: the box's radius minus its
+   padding is the radius of what sits inside. */
+.pw-field {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  transition: border-color var(--t) var(--ease);
+}
+.pw-field:focus-within { border-color: var(--line-focus); }
+.pw-field[data-invalid] { border-color: color-mix(in srgb, var(--danger) 58%, var(--line)); }
+.pw-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
   margin: 0;
-  padding: 0;
-  font-size: 16px;
-  color: transparent;
-  caret-color: transparent;
+  padding: 0 4px 0 10px;
+  color: var(--ink);
+  font-size: var(--fs-md);
   background: transparent;
   border: 0;
-  opacity: 0;
-  cursor: default;
+  border-radius: 0;
+  outline: none;
 }
-.pin-dots { display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 16px; }
-.pin-dots span {
-  width: 14px;
-  min-width: 6px;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--primary);
-  animation: pop-in var(--t) var(--ease-pop);
-}
-.pin-dots.error span { background: var(--danger); }
-/* PasscodePad holds a refused entry, red, through the shake, then fades it. */
-.pin-dots.is-clearing span { opacity: 0; transition: opacity var(--t-fast) var(--ease); }
-
-.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-.keypad button {
+.pw-input::placeholder { color: var(--muted); opacity: 1; }
+/* Bullets set a little apart count more easily; the placeholder and a
+   shown passcode keep the face's own spacing. */
+.pw-input[type="password"]:not(:placeholder-shown) { letter-spacing: 0.12em; }
+/* Edge and old IE draw an eye of their own beside ours. */
+.pw-input::-ms-reveal,
+.pw-input::-ms-clear { display: none; }
+.pw-reveal {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 100%;
-  min-height: 60px;
-  color: var(--ink);
-  font-size: var(--fs-xl);
-  font-weight: 500;
-  background: var(--chip-fill);
-  border: 1.25px solid var(--chip-rim);
-  border-radius: var(--r-md);
-  box-shadow: var(--chip-shadow);
-  transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease);
+  width: 34px;
+  height: 34px;
+  color: var(--muted);
+  border-radius: var(--r-xs);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
 }
-@media (hover: hover) { .keypad button:hover:not(:disabled) { background: var(--chip-hover-fill); box-shadow: var(--chip-hover-shadow); } }
-.keypad button:active:not(:disabled) { transform: scale(0.94); }
-/* A hardware key echoes on its on-screen twin (PasscodePad, 120ms). */
-.keypad button.is-pressed:not(:disabled) { transform: scale(0.94); background: var(--chip-hover-fill); box-shadow: var(--chip-hover-shadow); }
-.keypad button.keypad-action { color: var(--muted); font-size: var(--fs-lg); background: transparent; border-color: transparent; box-shadow: none; }
-@media (hover: hover) { .keypad button.keypad-action:hover:not(:disabled) { background: var(--wash); box-shadow: none; } }
-.keypad button.keypad-action.is-pressed:not(:disabled) { background: var(--wash); box-shadow: none; }
-.keypad button.keypad-action.confirm:not(:disabled) { color: var(--primary); }
-.keypad button:disabled { opacity: 0.4; }
-/* Checking a passcode is usually quicker than a beat: the keypad dims only
-   if it takes longer (and comes back at once). */
-.pin-pad[aria-busy="true"] .keypad button:disabled { transition-delay: 0s, 0s, 0s, var(--t-hold); }
-
-.passcode-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 180;
+@media (hover: hover) { .pw-reveal:hover { color: var(--ink); background: var(--wash); } }
+.pw-reveal[aria-pressed="true"] { color: var(--ink-soft); }
+.pw-reveal:active { transform: scale(0.9); }
+.pw-field.is-large { gap: 4px; padding: 6px; border-radius: var(--r-lg); }
+.pw-field.is-large .pw-input { height: 38px; padding-left: 10px; font-size: 1rem; }
+.pw-field.is-large .pw-reveal { width: 38px; height: 38px; border-radius: var(--r-sm); }
+/* The arrow: a recessed grey square until there is something to send, then
+   the one accent on the card. Busy keeps it filled while the spinner turns. */
+.pw-submit {
   display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 22px;
-  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
-  background: var(--bg);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  animation: fade-in var(--t-slow) var(--ease) both;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: var(--primary-ink);
+  background: var(--primary);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), box-shadow var(--t) var(--ease), filter var(--t) var(--ease), transform var(--t-fast) var(--ease);
 }
-.passcode-overlay.is-closing { animation: fade-out var(--t-exit) var(--ease) both; pointer-events: none; }
-.passcode-overlay.is-closing .pin-pad,
-.passcode-overlay.is-closing .pin-pad.shake { animation: modal-out var(--t-exit) var(--ease) both; }
+@media (hover: hover) { .pw-submit:hover:not(:disabled) { filter: brightness(1.06); box-shadow: var(--shadow); } }
+.pw-submit:active:not(:disabled) { transform: scale(0.94); }
+.pw-submit:disabled { color: var(--muted); background: var(--surface-3); box-shadow: none; opacity: 1; }
+.pw-submit.is-busy:disabled { color: var(--primary-ink); background: var(--primary); box-shadow: var(--shadow-sm); }
 
 /* =========================================================================
    App shell — sidebar + main column
@@ -4677,8 +4680,7 @@ button.memo-tag:active {
 .overlay.is-closing { animation: fade-out var(--t-exit) var(--ease) both; pointer-events: none; }
 /* Focus parks on the dialog itself while a control it left is disabled
    (useModalA11y's focus floor); the whole screen never wears the ring. */
-.overlay:focus-visible,
-.passcode-overlay:focus-visible { outline: none; }
+.overlay:focus-visible { outline: none; }
 
 /* A dialog body that scrolls says which way there is more: its content
    fades out under the edge it runs past. The fades are mask lengths driven
@@ -4754,7 +4756,7 @@ button.memo-tag:active {
 /* Busy wears one look in every dialog: the pressed action keeps full
    strength and says what is under way beside a spinner (in its icon's cell,
    or ahead of a label that has no icon) while the rest of the dialog dims.
-   All of it a held-back beat late (--t-hold, 150ms), as the pin pad holds its keys: a
+   All of it a held-back beat late (--t-hold, 150ms), as the sign-in arrow holds its spinner: a
    request that answers at once never flashes the busy form. Coming back is
    immediate. */
 .busy-spinner { margin-inline-end: 6px; vertical-align: -2px; }
@@ -4768,12 +4770,12 @@ button.memo-tag:active {
 .busy-icon[data-done] > :nth-child(3) { visibility: visible; }
 button.is-busy:disabled { opacity: 1; }
 /* The boot splash's Retry wears the same look, held the same beat. */
-:is(.overlay, .passcode-overlay, .splash)[aria-busy="true"] :is(.busy-swap, .busy-icon) > *,
-:is(.overlay, .passcode-overlay, .splash)[aria-busy="true"] :is(.ghost-button, .accent-button, .danger-button, .icon-button):disabled { transition-delay: var(--t-hold); }
+:is(.overlay, .auth-card, .splash)[aria-busy="true"] :is(.busy-swap, .busy-icon) > *,
+:is(.overlay, .splash)[aria-busy="true"] :is(.ghost-button, .accent-button, .danger-button, .icon-button):disabled { transition-delay: var(--t-hold); }
 /* Done is the answer, not a wait: it shows at once and pops in on the
    switches' own curve, then holds a beat before the dialog leaves
    (DONE_HOLD_MS). */
-:is(.overlay, .passcode-overlay, .splash) :is(.busy-swap, .busy-icon)[data-done] > * { transition-delay: 0s; }
+:is(.overlay, .auth-card, .splash) :is(.busy-swap, .busy-icon)[data-done] > * { transition-delay: 0s; }
 .busy-icon[data-done] > :nth-child(3),
 .busy-swap[data-done] > :not([aria-hidden="true"]) { --glyph-tilt: rotate(0deg); animation: seg-pop var(--t-morph) var(--ease-pop); }
 /* A long-running confirm (backup import) counts up above its actions on the
@@ -4845,6 +4847,33 @@ button.is-busy:disabled { opacity: 1; }
 @media (hover: hover) { .accent-button:hover:not(:disabled) { filter: brightness(1.06); box-shadow: var(--shadow); } }
 .accent-button:active:not(:disabled) { transform: scale(0.96); }
 
+/* Change passcode: the confirm card with three labelled passcode fields.
+   The rule stands under the new passcode's label. Each field keeps a note
+   row under it — a refusal, a match, Caps Lock — always there and empty at
+   the start, so a note never moves the fields below and the three groups
+   keep one rhythm. */
+.passcode-card { width: min(380px, 100%); }
+.passcode-card > p.is-error { color: var(--danger); }
+.passcode-form { display: grid; margin-top: 4px; }
+.passcode-row { display: grid; gap: 6px; min-width: 0; }
+.passcode-row label { color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 500; }
+.passcode-label { display: grid; gap: 2px; }
+.passcode-card .passcode-hint { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; line-height: 1.35; text-wrap: pretty; }
+.passcode-card .passcode-note {
+  min-height: calc(var(--fs-xs) * 1.35);
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.passcode-note > span { display: inline-flex; align-items: center; gap: 4px; animation: fade-up var(--t-slow) var(--ease) both; }
+.passcode-card .passcode-note.is-error { color: var(--danger); }
+.passcode-card .passcode-note.is-caps { color: var(--ink); }
+.passcode-note.is-ok svg { flex: none; color: var(--primary); }
+.passcode-form .confirm-actions { margin-top: 6px; }
+
 /* Bulk tag picker — one compact sheet, paced as a two-beat operation:
    the picker exits first, then the feed owns the structural transition. */
 .bulk-tag-overlay.is-closing { pointer-events: none; }
@@ -4908,6 +4937,7 @@ button.is-busy:disabled { opacity: 1; }
   .editor-overflow,
   .link-pop-inner input { font-size: 1rem; }
   .prompt-input,
+  .pw-input,
   .bulk-tag-field input { font-size: max(16px, var(--fs-md)); }
 }
 .bulk-tag-note {
@@ -6056,7 +6086,7 @@ button.stats-tag-row:active { scale: 0.992; }
 .review-chip-slash { margin-right: 1px; color: var(--muted); }
 .review-tags-empty { margin: 2px 2px 0; color: var(--muted); font-size: var(--fs-sm); }
 
-/* Choice chips (tags + time range): Tier C keypad chips; picked = sage. */
+/* Choice chips (tags + time range): Tier C chips; picked = sage. */
 .review-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .review-chip {
   padding: 5px 11px;
@@ -7224,31 +7254,16 @@ button.stats-tag-row:active { scale: 0.992; }
   .share-seg-rule { margin-inline: 2px; }
 }
 
-/* Short phones need the keypad to scroll as one surface, with the action
-   remaining reachable below it. The 44px keys retain a full touch target. */
-@media (max-height: 680px) {
+/* Short phones (and a landscape phone with its keyboard up): the sign-in
+   card starts at the top and the screen scrolls, so the field is never
+   pushed under the keyboard. */
+@media (max-height: 560px) {
   .login-screen {
-    min-height: 100dvh;
     align-items: start;
-    justify-items: center;
-    overflow-y: auto;
     padding-block: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
   }
-  .passcode-overlay {
-    min-height: 100dvh;
-    max-height: 100dvh;
-    align-content: start;
-    gap: 12px;
-    padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
-  }
-  .login-screen .pin-pad,
-  .passcode-overlay .pin-pad { gap: 14px; padding: 16px 20px 18px; }
-  .login-screen .pin-logo,
-  .passcode-overlay .pin-logo { width: 44px; height: 44px; margin-bottom: 2px; }
-  .login-screen .keypad,
-  .passcode-overlay .keypad { gap: 8px; }
-  .login-screen .keypad button,
-  .passcode-overlay .keypad button { min-height: 44px; }
+  .auth-card { gap: 20px; padding-top: 24px; }
+  .auth-mark { width: 44px; height: 44px; margin-bottom: 2px; }
 }
 
 /* =========================================================================
@@ -7358,17 +7373,20 @@ button.stats-tag-row:active { scale: 0.992; }
   .roll-char-in.is-down { animation: fade-in var(--t) var(--ease) both !important; }
   .roll-char-out,
   .roll-char-out.is-down { animation: fade-out var(--t-fast) var(--ease) both !important; }
-  /* The sheen loop rides .pin-pad's animation list (see glass material). */
-  .pin-pad,
-  .pin-pad.shake { animation: none !important; }
+  /* The sheen loop rides .auth-card's animation list (see glass material). */
+  .auth-card,
+  .auth-card.shake { animation: none !important; }
   /* The gate dissolves rather than cutting: the splash's mark and the login
      card (its list replaced, so the sheen stays off; the shake swaps to the
      same name and doesn't restart it) fade in where they stand, and the
-     unlock's veil fades away whole instead of opening. The pad in the
-     passcode overlay rides the overlay's own fade below. */
+     unlock's veil fades away whole instead of opening. A refusal does not
+     shake at all (LoginScreen adds no class), and a setup step's words
+     fade in where they stand. */
   .splash-logo,
-  .login-screen .pin-pad,
-  .login-screen .pin-pad.shake { animation: fade-in var(--t) var(--ease) both !important; }
+  .login-screen .auth-card,
+  .login-screen .auth-card.shake { animation: fade-in var(--t) var(--ease) both !important; }
+  .auth-step.dir-fwd,
+  .auth-step.dir-back { animation: fade-in var(--t) var(--ease) both !important; }
   .unlock-reveal { -webkit-mask-image: none; mask-image: none; animation: fade-out var(--t) var(--ease) both !important; }
   /* A failure and its line said again swap by fading alone. */
   .splash-line > span,
@@ -7384,14 +7402,12 @@ button.stats-tag-row:active { scale: 0.992; }
   .model-rebuild-row { animation: fade-in var(--t) var(--ease) both !important; }
   .model-progress-box.is-attend { animation: model-attend 1.7s var(--ease) both, fade-in var(--t) var(--ease) both !important; }
   .model-headline-prev { animation: fade-out var(--t-fast) var(--ease) both !important; }
-  /* Surfaces dissolve instead of moving: a dialog, the passcode screen, a
+  /* Surfaces dissolve instead of moving: a dialog, a
      menu, a toast fade in (150ms) and out (100ms) in place, and nothing they
      carry travels or scales. Their scripts wait on these same animations
      (useOverlayExit, Menu), so the hand-over lines up with the last frame. */
-  .overlay:not(.lightbox),
-  .passcode-overlay { animation: fade-in var(--t) var(--ease) both !important; }
-  .overlay:not(.lightbox).is-closing,
-  .passcode-overlay.is-closing { animation: fade-out var(--t-fast) var(--ease) both !important; }
+  .overlay:not(.lightbox) { animation: fade-in var(--t) var(--ease) both !important; }
+  .overlay:not(.lightbox).is-closing { animation: fade-out var(--t-fast) var(--ease) both !important; }
   .overlay:not(.lightbox) > * { animation: none !important; }
   .action-menu { animation: fade-in var(--t) var(--ease) both !important; }
   /* Backwards fill only so once open, opacity is free to dissolve when
@@ -7413,13 +7429,12 @@ button.stats-tag-row:active { scale: 0.992; }
   /* A tip fades where it is needed instead of gliding between anchors. */
   .tip { transition: opacity var(--t) var(--ease) !important; }
   /* The busy hold is timing, not motion: it stays. */
-  :is(.overlay, .passcode-overlay, .splash)[aria-busy="true"] :is(.busy-swap, .busy-icon) > *,
-  :is(.overlay, .passcode-overlay, .splash)[aria-busy="true"] :is(.ghost-button, .accent-button, .danger-button, .icon-button):disabled { transition-delay: var(--t-hold) !important; }
+  :is(.overlay, .auth-card, .splash)[aria-busy="true"] :is(.busy-swap, .busy-icon) > *,
+  :is(.overlay, .splash)[aria-busy="true"] :is(.ghost-button, .accent-button, .danger-button, .icon-button):disabled { transition-delay: var(--t-hold) !important; }
   /* A done state shows at once and fades in where it stands, no pop. */
-  :is(.overlay, .passcode-overlay, .splash) :is(.busy-swap, .busy-icon)[data-done] > * { transition-delay: 0s !important; }
+  :is(.overlay, .auth-card, .splash) :is(.busy-swap, .busy-icon)[data-done] > * { transition-delay: 0s !important; }
   .busy-icon[data-done] > :nth-child(3),
   .busy-swap[data-done] > :not([aria-hidden="true"]) { animation: fade-in var(--t) var(--ease) both !important; }
-  .pin-pad[aria-busy="true"] .keypad button:disabled { transition-delay: 0s, 0s, 0s, var(--t-hold) !important; }
   .editor[aria-busy="true"] .icon-button:disabled,
   .editor[aria-busy="true"] .ghost-button:disabled { transition-delay: 0s, 0s, 0s, var(--t-hold) !important; }
   .editor[aria-busy="true"] .attachment-remove:disabled { transition-delay: var(--t-hold), 0s, 0s !important; }
