@@ -261,13 +261,15 @@ describe("Duplicates in Storage", () => {
     return handlers;
   }
 
-  it("finds identical text without semantic search, and says what it didn't check", async () => {
+  it("finds identical text without semantic search, and lists it on the Duplicates page", async () => {
+    const user = userEvent.setup();
     renderStorage();
     const line = await screen.findByText((_, element) => element?.classList.contains("dupe-line") ?? false);
-    expect(line.textContent).toBe("2 memos look like copies of one another.");
-    const groups = document.querySelectorAll(".dupe-group");
-    expect(groups).toHaveLength(1);
-    expect(groups[0].querySelector(".dupe-reason")?.textContent).toBe("Same text");
+    expect(line.textContent).toBe("2 memos look like copies of one another, in 1 group.");
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByRole("heading", { name: "Same text" })).toBeTruthy();
+    expect(document.querySelectorAll(".dupe-group")).toHaveLength(1);
+    expect(document.querySelectorAll(".dupe-memo")).toHaveLength(2);
   });
 
   it("adds near-copies from the vectors, and moves one memo to Trash on its own", async () => {
@@ -282,9 +284,10 @@ describe("Duplicates in Storage", () => {
       ])
     );
     const { onTrashMemo } = renderStorage({ vectors, semanticStatus: "ready" });
+    await user.click(await screen.findByRole("button", { name: "Review" }));
     await waitFor(() => expect(document.querySelectorAll(".dupe-group")).toHaveLength(2));
-    const reasons = [...document.querySelectorAll(".dupe-reason")].map((node) => node.textContent);
-    expect(reasons).toEqual(["Same text", "Nearly the same"]);
+    const kinds = [...document.querySelectorAll(".dupe-kind h3")].map((node) => node.textContent);
+    expect(kinds).toEqual(["Same text", "Nearly the same"]);
     await user.click(screen.getByRole("button", { name: /^Move to Trash: A paragraph I clipped, lightly edited/ }));
     expect(onTrashMemo).toHaveBeenCalledWith("b2");
   });

@@ -5834,6 +5834,33 @@ button.stats-tag-row:active { scale: 0.992; }
 .storage-modal .stats-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: none; }
 .storage-modal .stats-head h2,
 .storage-modal .stats-close { grid-area: auto; }
+/* On the Duplicates page a chevron leads the title back to Storage. It
+   mirrors the ✕'s pull, so both glyphs sit on the same inset. */
+.storage-modal .stats-head.has-back { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 6px; }
+.stats-back { margin-left: -6px; }
+/* Focus lands on the title when a page opens, to be read out; it is not a
+   control, so it wears no ring. */
+.storage-modal .stats-head h2:focus { outline: none; }
+
+/* Storage and Duplicates are two pages of one panel, stacked in one grid
+   cell. Storage stays mounted under Duplicates (hidden and inert), so the
+   panel never shrinks when a page opens, and Storage's scroll, image wall
+   and entrance are just as they were on the way back. A page turn slides
+   in from the side it came from; reduced motion makes it a dissolve. */
+.storage-pages { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 1 1 auto; min-height: 0; }
+.storage-page { display: flex; flex-direction: column; grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.storage-page > .stats-body { flex: 1 1 auto; min-height: 0; }
+.storage-page.is-away { visibility: hidden; }
+.storage-page.is-forward { animation: page-forward var(--t-enter) var(--ease-out) both; }
+.storage-page.is-back { animation: page-back var(--t-enter) var(--ease-out) both; }
+/* The turn is the page's one motion: its sections don't rise in over it. */
+.storage-page.is-forward :is(.stats-section, .dupe-groups) { animation: none; }
+@keyframes page-forward { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+@keyframes page-back { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .storage-page.is-forward,
+  .storage-page.is-back { animation: fade-in var(--t) var(--ease) both; }
+}
 
 .storage-overview { gap: 14px; }
 .storage-hero { display: grid; gap: 4px; min-width: 0; }
@@ -5915,18 +5942,34 @@ button.stats-tag-row:active { scale: 0.992; }
 .storage-tile-when { min-width: 0; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .storage-more { justify-self: center; }
 
-/* Duplicates: one group per reason, a hairline between groups. A row opens
-   its memo (the ⋯ menu's wash and press); its bin moves that one memo to
-   Trash, with the toast's Undo. The reason is said in words and weight. */
+/* Duplicates on Storage: one sentence, and Review on its row — Trash's
+   layout, so the two clean-ups read as a pair. The groups are a page of
+   their own. */
+.dupe-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.dupe-summary-text { display: grid; flex: 1 1 280px; gap: 6px; min-width: 0; }
+.dupe-review { display: inline-flex; align-items: center; gap: 2px; margin-right: -6px; padding-right: 10px; }
+.dupe-review svg { color: var(--muted); transition: transform var(--t) var(--ease); }
+@media (hover: hover) { .dupe-review:hover svg { transform: translateX(2px); } }
 .dupe-line { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 400; }
 .dupe-line strong { color: var(--ink); font-weight: 600; }
 .dupe-line svg { flex: none; color: var(--muted); }
+
+/* The Duplicates page: the sentence and what to do with it, then one
+   heading per kind with its count, a hairline between groups. A row opens
+   its memo (the ⋯ menu's wash and press); its bin moves that one memo to
+   Trash, with the toast's Undo. */
+/* The page keeps Storage's height, so a short list must not be spread
+   over it: the grid's rows stay their own size, packed at the top. */
+.dupe-page { align-content: start; }
+.dupe-intro { display: grid; gap: 6px; min-width: 0; }
+.dupe-hint { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .dupe-groups { display: grid; margin: 0; padding: 0; list-style: none; animation: fade-in var(--t) var(--ease) both; }
 .dupe-group { display: grid; gap: 4px; min-width: 0; padding: 12px 0; }
 .dupe-group:first-child { padding-top: 2px; }
 .dupe-group:last-child { padding-bottom: 0; }
 .dupe-group + .dupe-group { border-top: 1px solid var(--line); }
-.dupe-reason {
+/* The page two clipped memos share, for a same-link group. */
+.dupe-link {
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -5936,9 +5979,11 @@ button.stats-tag-row:active { scale: 0.992; }
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.dupe-reason strong { color: var(--ink-soft); font-weight: 600; }
 .dupe-memos { display: grid; gap: 2px; min-width: 0; margin: 0 -8px; padding: 0; list-style: none; }
-.dupe-memo { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.dupe-memo { display: flex; align-items: center; gap: 2px; min-width: 0; transition: opacity var(--t) var(--ease); }
+/* Its bin was pressed and the move is on its way: the row steps back until it goes. */
+.dupe-memo.is-leaving { opacity: 0.45; }
+.dupe-memo.is-leaving .dupe-trash { pointer-events: none; }
 .dupe-open {
   display: grid;
   flex: 1;
@@ -5978,6 +6023,13 @@ button.stats-tag-row:active { scale: 0.992; }
   .storage-trash-actions { margin-right: 0; }
   .storage-trash-actions > .trash-empty-button:first-child { margin-left: -11px; }
   .storage-trash-actions > .ghost-button:first-child { margin-left: -14px; }
+  .dupe-summary { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .dupe-summary-text { flex: none; }
+  .dupe-review { margin: 0 0 0 -14px; }
+  /* A kind's count is two words: it stays on the heading's line, where
+     Statistics' longer notes fold under theirs. */
+  .dupe-page .dupe-kind .stats-section-head { flex-direction: row; gap: 12px; }
+  .dupe-page .dupe-kind .stats-section-note { text-align: right; }
 }
 
 /* =========================================================================
@@ -7231,6 +7283,7 @@ button.stats-tag-row:active { scale: 0.992; }
   .stats-head h2 { grid-area: title; }
   .stats-year-nav { grid-area: year; }
   .stats-close { grid-area: close; margin-right: 0; }
+  .stats-back { margin-left: 0; }
   .bulk-tag-head { padding: 14px 12px 12px; }
   .bulk-tag-form { padding: 12px; }
   .related-body { padding: 4px 4px 8px; }

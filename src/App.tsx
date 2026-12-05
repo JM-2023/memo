@@ -5124,22 +5124,25 @@ export default function App() {
     [applySyncChanges, moveFeed, runSync, notifyPeers]
   );
 
-  async function handleTrash(memo: Memo) {
+  /** Resolves true once the memo is in Trash; false when the move was refused or failed. */
+  async function handleTrash(memo: Memo): Promise<boolean> {
     try {
       const trashed = await runOptimisticMemoAction(
         memo,
         { deletedAt: new Date().toISOString() },
         async () => (await guard(() => trashMemo(memo.id, memo.seq)))?.memo ?? null
       );
-      if (!trashed) return;
+      if (!trashed) return false;
       // Reversible, so the toast carries the reverse — the trashed memo's
       // own seq, since the trip to Trash bumped it.
       // Named like the batch toast ("Moved 3 memos to Trash") and the
       // restore below ("Restored the memo").
       showToast(tr("Moved the memo to Trash", "已将这条笔记移入回收站"), "info", { action: { label: tr("Undo", "撤销"), run: () => void handleRestore(trashed) } });
+      return true;
     } catch (cause) {
-      if (reconcileVersionConflict(cause)) return;
+      if (reconcileVersionConflict(cause)) return false;
       showToast(errorMessage(cause, "Couldn’t delete the memo.", "删除笔记失败"), "error");
+      return false;
     }
   }
 
@@ -5338,9 +5341,9 @@ export default function App() {
   }
 
   /** A look-alike moved to Trash from the Storage view: the ⋯ menu's own move, Undo toast and all. */
-  function trashFromStorage(id: string) {
+  function trashFromStorage(id: string): Promise<boolean> {
     const memo = syncStateRef.current.memos.get(id);
-    if (memo && !memo.deletedAt) void handleTrash(memo);
+    return memo && !memo.deletedAt ? handleTrash(memo) : Promise.resolve(false);
   }
 
   /** Permanent, so no Undo — the armed pill asked twice. */

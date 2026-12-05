@@ -221,15 +221,98 @@ describe("duplicates", () => {
 
   beforeEach(() => forgetSimilarPairs());
 
-  it("finds near-copies by meaning, and shows them at once when the view reopens on the same index", async () => {
+  it("says it in one sentence on Storage and lists the groups on a page of their own", async () => {
+    renderStorage({ vectors: nearCopies(), semanticStatus: "ready" });
+    expect(await screen.findByText(/look like copies of one another, in 1 group\./)).toBeTruthy();
+    // Storage carries the sentence, not the groups.
+    expect(screen.queryByText("Very similar")).toBeNull();
+    expect(document.querySelectorAll(".dupe-open")).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    const dialog = screen.getByRole("dialog", { name: "Storage" });
+    expect(within(dialog).getByRole("heading", { level: 2 }).textContent).toBe("Duplicates");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Duplicates"));
+    expect(screen.getByRole("heading", { name: "Very similar" })).toBeTruthy();
+    expect(screen.getByText("1 group")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Open memo: Kitchen notes/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Open memo: Trip photos/ })).toBeTruthy();
+
+    // Esc steps back to Storage rather than closing the panel.
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(within(dialog).getByRole("heading", { level: 2 }).textContent).toBe("Storage");
+    expect(screen.queryByRole("heading", { name: "Very similar" })).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Review" })));
+
+    // And the chevron does the same.
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to Storage" }));
+    expect(within(dialog).getByRole("heading", { level: 2 }).textContent).toBe("Storage");
+  });
+
+  it("opens a memo from the Duplicates page once the panel has left", async () => {
+    const { onOpenMemo } = renderStorage({ vectors: nearCopies(), semanticStatus: "ready" });
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+    fireEvent.click(screen.getByRole("button", { name: /Open memo: Trip photos/ }));
+    await waitFor(() => expect(onOpenMemo).toHaveBeenCalledWith("trip"));
+  });
+
+  it("counts each memo once, names the page a link group shares, and keeps focus in the list as rows leave", async () => {
+    // Three memos: two say the same thing, and two cite one page — the
+    // middle one stands in both groups.
+    const notebook: Memo[] = [
+      memo("one", "Read this https://www.example.com/post/?utm_source=feed", "2026-03-01T09:00:00.000Z", []),
+      memo("two", "Read this https://www.example.com/post/?utm_source=feed", "2026-02-01T09:00:00.000Z", []),
+      memo("three", "Same page again https://example.com/post", "2026-01-01T09:00:00.000Z", [])
+    ];
+    const handlers = {
+      loadReport: vi.fn(async () => storageReport()),
+      onClose: vi.fn(),
+      onOpenMemo: vi.fn(),
+      onOpenTrash: vi.fn(),
+      onPurge: vi.fn(async () => undefined),
+      onTrashMemo: vi.fn()
+    };
+    const view = render(
+      <Providers>
+        <StorageModal memos={notebook} {...handlers} />
+      </Providers>
+    );
+    const line = await screen.findByText((_, element) => element?.classList.contains("dupe-line") ?? false);
+    expect(line.textContent).toBe("3 memos look like copies of one another, in 2 groups.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    // The address as the memos were matched, not the first memo's copy of it.
+    expect(document.querySelector(".dupe-link")?.textContent).toBe("example.com/post");
+
+    const bins = screen.getAllByRole("button", { name: /^Move to Trash/ });
+    expect(bins).toHaveLength(5);
+    bins[0].focus();
+    fireEvent.click(bins[0]);
+    expect(handlers.onTrashMemo).toHaveBeenCalledWith("one");
+    await waitFor(() => expect(handlers.loadReport).toHaveBeenCalledTimes(1));
+
+    // The memo lands in Trash: its rows go, the next row's bin holds focus,
+    // and the figures are read again.
+    const trashedAt = new Date(now).toISOString();
+    view.rerender(
+      <Providers>
+        <StorageModal memos={notebook.map((item) => (item.id === "one" ? { ...item, deletedAt: trashedAt } : item))} {...handlers} />
+      </Providers>
+    );
+    const left = screen.getAllByRole("button", { name: /^Move to Trash/ });
+    expect(left).toHaveLength(2);
+    expect(document.activeElement).toBe(left[0]);
+    await waitFor(() => expect(handlers.loadReport).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows what it already found at once when the view reopens on the same index", async () => {
     const vectors = nearCopies();
     const { unmount } = renderStorage({ vectors, semanticStatus: "ready" });
-    expect(await screen.findByText("Very similar")).toBeTruthy();
-    expect(screen.getByText(/look like copies of one another/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Review" })).toBeTruthy();
     unmount();
-    // Nothing to compare again: the first render already has the group.
+    // Nothing to compare again: the first render already has the sentence.
     renderStorage({ vectors, semanticStatus: "ready" });
-    expect(screen.getByText("Very similar")).toBeTruthy();
+    expect(screen.getByText(/look like copies of one another/)).toBeTruthy();
     expect(screen.queryByText(/Looking for memos that repeat each other/)).toBeNull();
   });
 });

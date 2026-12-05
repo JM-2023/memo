@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 
 export type Language = "en" | "zh-CN";
-export type CountUnit = "memo" | "day" | "character" | "image" | "tag" | "item";
+export type CountUnit = "memo" | "day" | "character" | "image" | "tag" | "item" | "group";
 
 interface I18nContextValue {
   language: Language;
@@ -22,7 +22,8 @@ const ENGLISH_UNITS: Record<CountUnit, readonly [singular: string, plural: strin
   character: ["character", "characters"],
   image: ["image", "images"],
   tag: ["tag", "tags"],
-  item: ["item", "items"]
+  item: ["item", "items"],
+  group: ["group", "groups"]
 };
 
 const CHINESE_UNITS: Record<CountUnit, string> = {
@@ -31,7 +32,8 @@ const CHINESE_UNITS: Record<CountUnit, string> = {
   character: "字",
   image: "张图片",
   tag: "个标签",
-  item: "项"
+  item: "项",
+  group: "组"
 };
 
 interface ErrorTranslation {
