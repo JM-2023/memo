@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SendStatus, SendStatusActions, sendStatusLabel, sendStatusTone, useSendHold, type SendStatusKind } from "../src/components/SendStatus";
+import { SendStatus, SendStatusActions, sendStatusLabel, sendStatusShortLabel, sendStatusTone, useSendHold, type SendStatusKind } from "../src/components/SendStatus";
 import { LanguageProvider } from "../src/lib/i18n";
 import { BUSY_HOLD_MS, EXIT_MS } from "../src/lib/motion";
 import type { SendState } from "../src/lib/outbox";
@@ -241,6 +241,21 @@ describe("shared <SendStatus> and <SendStatusActions>", () => {
       "已发送，当前视图下看不到它"
     ]);
     expect(kinds.map(sendStatusTone)).toEqual(["info", "info", "info", "error", "info"]);
+    // A phone card's head has room for short words only beside its three buttons.
+    expect(kinds.map((k) => sendStatusShortLabel(k, en))).toEqual([null, null, "Not sent · offline", "Not sent · refused", null]);
+    expect(kinds.map((k) => sendStatusShortLabel(k, zh))).toEqual([null, null, "未发送 · 联网后补发", "未发送 · 未接受", null]);
+  });
+
+  it("draws a card's short phone words beside the full label, which alone is read", () => {
+    const { container } = render(
+      <LanguageProvider>
+        <SendStatus state="failed" surface="card" id="head-1" />
+      </LanguageProvider>
+    );
+    const face = container.querySelector("#head-1")!;
+    expect(face.classList.contains("has-short")).toBe(true);
+    expect(screen.getByText("Not sent · will retry when you’re online").getAttribute("aria-hidden")).toBeNull();
+    expect(screen.getByText("Not sent · offline").getAttribute("aria-hidden")).toBe("true");
   });
 
   it("crossfades and tweens toast width on state change, dissolving without width tween under reduced motion", () => {

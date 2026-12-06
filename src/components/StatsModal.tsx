@@ -427,9 +427,15 @@ function RhythmChart({ slots, weekdayCounts, hourCounts, onPickWeekday, onPickHo
     const first = !placedRef.current;
     placedRef.current = true;
     if (box.scrollWidth <= box.clientWidth + 1) return;
-    const hour = box.querySelectorAll<HTMLElement>(".rhythm-hour")[Math.max(0, firstHour)];
+    // The axis names every third hour, centred on a column narrower than
+    // its words: start at the named hour before the first busy one, or that
+    // name is left half under the weekday column.
+    const anchor = Math.max(0, firstHour - (firstHour % 3));
+    const hour = box.querySelectorAll<HTMLElement>(".rhythm-hour")[anchor];
+    const label = box.querySelectorAll<HTMLElement>(".rhythm-hour-label")[anchor];
     const day = box.querySelector<HTMLElement>(".rhythm-day");
-    const left = hour && day ? hour.offsetLeft - day.offsetWidth - 8 : 0;
+    // The column, and its name a little clear of the weekday column's ring.
+    const left = hour && day ? Math.min(hour.offsetLeft - day.offsetWidth - 8, label ? label.offsetLeft - day.offsetWidth - 12 : Infinity) : 0;
     box.scrollTo({ left: Math.max(0, left), behavior: first ? "auto" : "smooth" });
   }, [firstHour]);
 

@@ -43,6 +43,23 @@ export function sendStatusLabel(state: SendStatusKind, tr: Translate, surface: S
   }
 }
 
+/**
+ * The phone card's words for the two labels too long for its head: beside
+ * Retry · Edit · Discard a 390px card has room for about "Not sent · retry",
+ * so the full sentence would be cut where it says what happens next. Shown
+ * under 500px in place of the full label, which screen readers still read.
+ */
+export function sendStatusShortLabel(state: SendStatusKind, tr: Translate): string | null {
+  switch (state) {
+    case "failed":
+      return tr("Not sent · offline", "未发送 · 联网后补发");
+    case "refused":
+      return tr("Not sent · refused", "未发送 · 未接受");
+    default:
+      return null;
+  }
+}
+
 /** Only a server refusal carries error tone; offline and retrying stay calm neutral. */
 export function sendStatusTone(state: SendStatusKind): "info" | "error" {
   return state === "refused" ? "error" : "info";
@@ -123,6 +140,8 @@ interface StatusFaceProps {
   surface: SendStatusSurface;
   tone: "info" | "error";
   text: string;
+  /** Card-only: the phone's shorter words, drawn in place of `text` under 500px. */
+  short?: string | null;
   id?: string;
   extraClass?: string;
   ariaHidden?: boolean;
@@ -130,7 +149,7 @@ interface StatusFaceProps {
   faceRef?: React.RefObject<HTMLSpanElement>;
 }
 
-function StatusFace({ state, surface, tone, text, id, extraClass = "", ariaHidden, width, faceRef }: StatusFaceProps) {
+function StatusFace({ state, surface, tone, text, short, id, extraClass = "", ariaHidden, width, faceRef }: StatusFaceProps) {
   const mark =
     state === "sending" ? (
       <Loader2 size={surface === "toast" ? 14 : 11} className="spin send-status-icon" aria-hidden="true" />
@@ -150,12 +169,17 @@ function StatusFace({ state, surface, tone, text, id, extraClass = "", ariaHidde
     <span
       ref={faceRef}
       id={id}
-      className={`${statusClass(state, surface, tone)}${extraClass ? ` ${extraClass}` : ""}`}
+      className={`${statusClass(state, surface, tone)}${short ? " has-short" : ""}${extraClass ? ` ${extraClass}` : ""}`}
       style={width ? { width: `${width}px` } : undefined}
       aria-hidden={ariaHidden || undefined}
     >
       {mark}
       <span className={surface === "toast" ? "send-status-text toast-text" : "memo-send-text send-status-text"}>{text}</span>
+      {short ? (
+        <span className="memo-send-text memo-send-short" aria-hidden="true">
+          {short}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -302,6 +326,7 @@ export function SendStatus({ state, surface, holding = false, id, settled, overr
             surface="card"
             tone={tone}
             text={text}
+            short={sendStatusShortLabel(activeState, tr)}
             id={id}
             extraClass={holding ? "is-holding" : "is-entering"}
           />
@@ -315,6 +340,7 @@ export function SendStatus({ state, surface, holding = false, id, settled, overr
             surface="card"
             tone={leaving.tone}
             text={leaving.text}
+            short={leaving.state ? sendStatusShortLabel(leaving.state, tr) : null}
             extraClass="is-leaving"
             ariaHidden
           />

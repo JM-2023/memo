@@ -4,6 +4,7 @@ import { formatDayLabel, formatTime } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
 import { reviewAge, type ReviewPick, type ReviewReason } from "../lib/review";
 import { RollingText } from "./RollingText";
+import { useTip } from "./Tip";
 
 /*
  * Daily review's pieces around the cards: the line that says why a memo came
@@ -129,6 +130,7 @@ interface ReviewActionsProps {
  */
 export function ReviewActions({ live, createdAt, pinned, busy, onHide, onTogglePin, onEdit, onRelated }: ReviewActionsProps) {
   const { locale, tr } = useI18n();
+  const tip = useTip();
   if (!live) {
     return (
       <div className="review-actions">
@@ -166,7 +168,11 @@ export function ReviewActions({ live, createdAt, pinned, busy, onHide, onToggleP
             className="icon-button review-action"
             aria-label={tr(`Related memos: memo from ${stamp}`, `相关笔记：${stamp} 的笔记`)}
             aria-haspopup="dialog"
-            onClick={onRelated}
+            {...tip.bind({ text: tr("Related memos", "相关笔记") })}
+            onClick={() => {
+              tip.hide();
+              onRelated();
+            }}
           >
             <Waypoints size={15} aria-hidden="true" />
           </button>
@@ -177,11 +183,22 @@ export function ReviewActions({ live, createdAt, pinned, busy, onHide, onToggleP
           aria-label={tr(`Pin memo from ${stamp}`, `置顶 ${stamp} 的笔记`)}
           aria-pressed={pinned}
           disabled={busy}
+          // The glyph alone doesn't say which way a press goes.
+          {...tip.bind(() => ({ text: pinned ? tr("Unpin", "取消置顶") : tr("Pin", "置顶") }))}
           onClick={onTogglePin}
         >
           <Pin size={15} aria-hidden="true" />
         </button>
-        <button type="button" className="icon-button review-action" aria-label={tr(`Edit memo from ${stamp}`, `编辑 ${stamp} 的笔记`)} onClick={onEdit}>
+        <button
+          type="button"
+          className="icon-button review-action"
+          aria-label={tr(`Edit memo from ${stamp}`, `编辑 ${stamp} 的笔记`)}
+          {...tip.bind({ text: tr("Edit", "编辑") })}
+          onClick={() => {
+            tip.hide();
+            onEdit();
+          }}
+        >
           <Pencil size={15} aria-hidden="true" />
         </button>
       </span>

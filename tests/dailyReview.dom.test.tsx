@@ -9,11 +9,16 @@ import { useRef, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { formatReviewAge, ReviewActions, ReviewBanner, ReviewContext, ReviewFinish, ReviewSeenMark } from "../src/components/DailyReview";
 import { REVIEW_SEEN_MAX_MS, REVIEW_SEEN_MS, REVIEW_SEEN_MS_PER_CHAR, reviewReadingMs, useReviewSeen } from "../src/hooks/useReviewSeen";
+import { TipProvider } from "../src/components/Tip";
 import { LanguageProvider } from "../src/lib/i18n";
 import type { ReviewPick } from "../src/lib/review";
 
 function Providers({ children }: { children: ReactNode }) {
-  return <LanguageProvider>{children}</LanguageProvider>;
+  return (
+    <LanguageProvider>
+      <TipProvider>{children}</TipProvider>
+    </LanguageProvider>
+  );
 }
 
 function inChinese() {
