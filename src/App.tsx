@@ -490,6 +490,7 @@ function ToastStack({ toasts, sendStates, dismissLabel, regionLabel, onDismiss, 
                     </span>
                   </>
                 )}
+                {toast.action ? <span className="toast-rule" aria-hidden="true" /> : null}
                 {toast.action ? (
                   <button
                     type="button"
