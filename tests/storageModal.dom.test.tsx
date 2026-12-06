@@ -249,6 +249,28 @@ describe("duplicates", () => {
     expect(within(dialog).getByRole("heading", { level: 2 }).textContent).toBe("Storage");
   });
 
+  it("holds Storage at the panel's height while Duplicates is open, and lets it go on the way back", async () => {
+    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.classList.contains("storage-pages") ? 612 : 0;
+      }
+    });
+    try {
+      renderStorage({ vectors: nearCopies(), semanticStatus: "ready" });
+      fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+      const storagePage = document.querySelector<HTMLElement>(".storage-page.is-away")!;
+      // A bin pressed on Duplicates grows Storage's Trash line out of sight:
+      // held, it can't lift the sheet.
+      expect(storagePage.style.height).toBe("612px");
+      fireEvent.click(screen.getByRole("button", { name: "Back to Storage" }));
+      expect(storagePage.style.height).toBe("");
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeight);
+    }
+  });
+
   it("opens a memo from the Duplicates page once the panel has left", async () => {
     const { onOpenMemo } = renderStorage({ vectors: nearCopies(), semanticStatus: "ready" });
     fireEvent.click(await screen.findByRole("button", { name: "Review" }));

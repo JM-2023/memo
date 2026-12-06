@@ -123,6 +123,7 @@ export function StorageModal({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const reviewRef = useRef<HTMLButtonElement>(null);
+  const pagesRef = useRef<HTMLDivElement>(null);
   const mainPageRef = useRef<HTMLDivElement>(null);
   const dupePageRef = useRef<HTMLDivElement>(null);
   /** The row whose bin was pressed, and where it stood among the bins. */
@@ -196,7 +197,16 @@ export function StorageModal({
   }
   useLayer(page === "dupes", backToStorage, { leaving: closing });
   useLayoutEffect(() => {
-    if (mainPageRef.current) mainPageRef.current.inert = page !== "main";
+    const main = mainPageRef.current;
+    if (!main) return;
+    main.inert = page !== "main";
+    // Under Duplicates, Storage keeps the height the panel had as the page
+    // turned. A memo binned there is in Trash at once, and Storage, growing
+    // its Trash line out of sight, would lift a phone's sheet (sized to its
+    // content, held to the bottom) under the reader's thumb. Back on
+    // Storage it takes its own height again, as the page turns.
+    const held = page === "dupes" ? (pagesRef.current?.offsetHeight ?? 0) : 0;
+    main.style.height = held > 0 ? `${held}px` : "";
   }, [page]);
   useEffect(() => {
     if (turn === null) return;
@@ -561,7 +571,7 @@ export function StorageModal({
           </button>
         </header>
 
-        <div className="storage-pages">
+        <div ref={pagesRef} className="storage-pages">
           <div
             ref={mainPageRef}
             className={`storage-page${page !== "main" ? " is-away" : turn === "back" ? " is-back" : ""}`}
