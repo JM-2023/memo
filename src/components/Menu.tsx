@@ -105,6 +105,11 @@ const PAGE_FOCUSABLE = [
   "[tabindex]:not([tabindex='-1'])"
 ].join(",");
 
+/** The most a panel may be given when it cannot fit: the room, but never a sliver. */
+function fitRoom(room: number): number {
+  return Math.max(120, Math.floor(room));
+}
+
 /**
  * Popover action menu (opaque floating surface). Owns open state, closes on
  * outside pointer-down and Escape, and animates in via .action-menu CSS.
@@ -125,6 +130,11 @@ export function Menu({ trigger, children, align = "right", className, panelClass
   // In-flow (non-portal) panels open downward unless that would run past the
   // viewport bottom while the space above has room — see the flip effect.
   const [flipUp, setFlipUp] = useState(false);
+  // When the panel is taller than the room on either side (a phone held
+  // sideways), it slides up over its trigger to use the screen's full height,
+  // and scrolls if even that is short, instead of running off-screen.
+  // `top` is in-flow only: the panel's offset from its root.
+  const [fit, setFit] = useState<{ top?: number; maxHeight: number | null } | null>(null);
   const reducedMotion = useReducedMotion();
   const baseId = useId();
   const triggerId = `${baseId}-trigger`;
@@ -453,9 +463,11 @@ export function Menu({ trigger, children, align = "right", className, panelClass
       const maxBottom = window.innerHeight - 8;
       const spaceBelow = maxBottom - pointAnchor.y;
       const spaceAbove = pointAnchor.y - minTop;
-      const up = pointAnchor.y + panelHeight > maxBottom && spaceAbove > spaceBelow && panelHeight <= maxBottom - minTop;
+      const room = maxBottom - minTop;
+      const up = pointAnchor.y + panelHeight > maxBottom && spaceAbove > spaceBelow && panelHeight <= room;
       const top = up ? undefined : Math.max(minTop, Math.min(pointAnchor.y, maxBottom - panelHeight));
       const bottom = up ? window.innerHeight - Math.min(maxBottom, Math.max(minTop + panelHeight, pointAnchor.y)) : undefined;
+      setFit(panelHeight > room ? { maxHeight: fitRoom(room) } : null);
       const flipLeft = pointAnchor.x + panelWidth > window.innerWidth - 8 && pointAnchor.x - panelWidth >= 8;
       const rawLeft = flipLeft ? pointAnchor.x - panelWidth : pointAnchor.x;
       setPos({
@@ -468,10 +480,16 @@ export function Menu({ trigger, children, align = "right", className, panelClass
       return;
     }
     const rect = anchor.getBoundingClientRect();
-    const up = rect.bottom + 6 + panelHeight > window.innerHeight - 8 && rect.top - panelHeight - 6 > 8;
+    const below = window.innerHeight - 8 - (rect.bottom + 6);
+    const above = rect.top - 6 - 8;
+    const up = panelHeight > below && panelHeight <= above;
+    // Fits neither side: down, lifted over the trigger as far as it needs.
+    const height = Math.min(panelHeight, window.innerHeight - 16);
+    const top = up ? undefined : panelHeight > below ? Math.max(8, window.innerHeight - 8 - height) : rect.bottom + 6;
+    setFit(height < panelHeight ? { maxHeight: fitRoom(height) } : null);
     const rawLeft = align === "right" ? rect.right - panelWidth : rect.left;
     setPos({
-      top: up ? undefined : rect.bottom + 6,
+      top,
       bottom: up ? window.innerHeight - rect.top + 6 : undefined,
       left: Math.min(Math.max(rawLeft, 8), window.innerWidth - 8 - panelWidth),
       up,
@@ -500,7 +518,17 @@ export function Menu({ trigger, children, align = "right", className, panelClass
     const ceiling = band ? Math.max(0, band.getBoundingClientRect().bottom) : 0;
     const spaceBelow = viewportHeight - 8 - (rect.bottom + 6);
     const spaceAbove = rect.top - 6 - 8 - ceiling;
-    setFlipUp(panelHeight > spaceBelow && (panelHeight <= spaceAbove || spaceAbove > spaceBelow));
+    const up = panelHeight > spaceBelow && panelHeight <= spaceAbove;
+    setFlipUp(up);
+    if (up || panelHeight <= spaceBelow) {
+      setFit(null);
+      return;
+    }
+    // Fits neither side: opens down, lifted over its own trigger far enough
+    // to end at the viewport's bottom, and never above the band.
+    const height = Math.min(panelHeight, viewportHeight - 8 - (ceiling + 8));
+    const panelTop = Math.max(ceiling + 8, viewportHeight - 8 - height);
+    setFit({ top: Math.round(panelTop - rect.top), maxHeight: height < panelHeight ? fitRoom(height) : null });
   }, [open, portaled]);
 
   useEffect(() => {
@@ -519,6 +547,7 @@ export function Menu({ trigger, children, align = "right", className, panelClass
     setPos(null);
     setPointAnchor(null);
     setFlipUp(false);
+    setFit(null);
     if (restoreTriggerRef.current) homeElement()?.focus({ preventScroll: true });
     restoreTriggerRef.current = false;
     openerRef.current = null;
@@ -527,6 +556,12 @@ export function Menu({ trigger, children, align = "right", className, panelClass
   // right: "auto" neutralises the class-based `.align-right { right: 0 }` —
   // combined with the inline fixed `left` it would otherwise double-constrain
   // the panel and stretch it to a viewport-spanning width.
+  const fitStyle: CSSProperties | undefined = fit
+    ? {
+        ...(fit.top !== undefined ? { top: fit.top } : null),
+        ...(fit.maxHeight !== null ? { maxHeight: fit.maxHeight, overflowY: "auto", overscrollBehavior: "contain" } : null)
+      }
+    : undefined;
   const panelStyle: CSSProperties | undefined = portaled
     ? pos
       ? {
@@ -535,10 +570,11 @@ export function Menu({ trigger, children, align = "right", className, panelClass
           bottom: pos.up ? pos.bottom : "auto",
           left: pos.left,
           right: "auto",
-          transformOrigin: `${pos.up ? "bottom" : "top"} ${pos.originX}`
+          transformOrigin: `${pos.up ? "bottom" : "top"} ${pos.originX}`,
+          ...fitStyle
         }
       : { position: "fixed", top: -9999, left: -9999, right: "auto", visibility: "hidden" }
-    : undefined;
+    : fitStyle;
 
   const panel =
     phase !== "closed" ? (

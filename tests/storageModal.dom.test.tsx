@@ -114,7 +114,7 @@ describe("storage overview", () => {
     expect(await screen.findByText("2.0")).toBeTruthy();
     expect(screen.getByText("of 500 MB")).toBeTruthy();
     expect(screen.getByText("Under 1% used · 498 MB free")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "2.0 MB of 500 MB used: Images 1.3 MB, Text 30 B, Trash 270 KB, Other 430 KB" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "2.0\u00a0MB of 500\u00a0MB used: Images 1.3\u00a0MB, Text 30\u00a0B, Trash 270\u00a0KB, Other 430\u00a0KB" })).toBeTruthy();
     const figures = screen.getByRole("dialog", { name: "Storage" }).querySelectorAll(".stats-kpi");
     expect([...figures].map((figure) => figure.textContent)).toEqual([
       "Images1.3 MB2 images",
@@ -143,7 +143,7 @@ describe("storage overview", () => {
     renderStorage({ loadReport });
     expect(await screen.findByText("Couldn’t reach the server. Check your connection and try again.")).toBeTruthy();
     // 900 KB original → 1.2 MB of base64, before its preview is counted.
-    expect(tileNames()).toContain("Open memo: Trip photos, Jun 1, 2025, 1.2 MB");
+    expect(tileNames()).toContain("Open memo: Trip photos, Jun 1, 2025, 1.2\u00a0MB");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("2.0")).toBeTruthy();
     expect(loadReport).toHaveBeenCalledTimes(2);
@@ -155,22 +155,22 @@ describe("image wall", () => {
     renderStorage();
     await screen.findByText("2.0");
     expect(tileNames()).toEqual([
-      "Open memo: Kitchen notes, Nov 1, 2026, 45.0 KB",
-      "Open memo: Trip photos, Jun 1, 2025, 1.3 MB",
-      "Open memo: Old receipt, in Trash, 270 KB"
+      "Open memo: Kitchen notes, Nov 1, 2026, 45.0\u00a0KB",
+      "Open memo: Trip photos, Jun 1, 2025, 1.3\u00a0MB",
+      "Open memo: Old receipt, in Trash, 270\u00a0KB"
     ]);
     expect(screen.getByText("Trashed 40 days ago")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Largest" }));
     expect(tileNames().map((name) => name.split(",")[0])).toEqual(["Open memo: Trip photos", "Open memo: Old receipt", "Open memo: Kitchen notes"]);
     fireEvent.click(screen.getByRole("button", { name: "In Trash" }));
-    expect(tileNames()).toEqual(["Open memo: Old receipt, in Trash, 270 KB"]);
+    expect(tileNames()).toEqual(["Open memo: Old receipt, in Trash, 270\u00a0KB"]);
     expect(screen.getByText("1 image · 270 KB")).toBeTruthy();
   });
 
   it("opens the memo an image belongs to once the panel has left", async () => {
     const { onOpenMemo } = renderStorage();
     await screen.findByText("2.0");
-    fireEvent.click(screen.getByRole("button", { name: "Open memo: Old receipt, in Trash, 270 KB" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open memo: Old receipt, in Trash, 270\u00a0KB" }));
     await waitFor(() => expect(onOpenMemo).toHaveBeenCalledWith("old"));
   });
 });
@@ -182,7 +182,7 @@ describe("old Trash", () => {
     const { onPurge, loadReport } = renderStorage();
     await screen.findByText("2.0");
     const line = screen.getByText((_, element) => element?.classList.contains("storage-trash-line") ?? false);
-    expect(line.textContent).toBe("1 memo has been in Trash for over 30 days, holding 270 KB.");
+    expect(line.textContent).toBe("1 memo has been in Trash for over 30 days, holding 270\u00a0KB.");
 
     fireEvent.click(screen.getByRole("button", { name: "Delete forever" }));
     const armed = screen.getByRole("button", { name: "Delete 1 memo forever?" });

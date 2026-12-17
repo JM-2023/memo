@@ -30,6 +30,7 @@ function numberFormat(locale: string, digits: number): Intl.NumberFormat {
  * Decimal units, as Cloudflare states its limits (500 MB). Three significant
  * figures at most — "860 KB", "12.4 MB", "1.2 GB" — and a figure that
  * rounds up to 1000 steps to the next unit instead of reading "1000 KB".
+ * Figure and unit are joined by a no-break space.
  */
 export function formatBytes(bytes: number, locale: string): string {
   const value = Math.max(0, Number.isFinite(bytes) ? bytes : 0);
@@ -45,7 +46,8 @@ export function formatBytes(bytes: number, locale: string): string {
       index += 1;
       continue;
     }
-    return `${numberFormat(locale, digits).format(rounded)} ${unit}`;
+    // A no-break space: a figure never wraps away from its unit ("116 / B").
+    return `${numberFormat(locale, digits).format(rounded)}\u00a0${unit}`;
   }
 }
 

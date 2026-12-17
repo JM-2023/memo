@@ -38,25 +38,25 @@ function report(overrides: Partial<StorageReport> = {}): StorageReport {
 
 describe("formatBytes", () => {
   it("keeps three significant figures in decimal units", () => {
-    expect(formatBytes(0, "en-US")).toBe("0 B");
-    expect(formatBytes(512, "en-US")).toBe("512 B");
-    expect(formatBytes(1_234, "en-US")).toBe("1.2 KB");
-    expect(formatBytes(860_000, "en-US")).toBe("860 KB");
-    expect(formatBytes(12_400_000, "en-US")).toBe("12.4 MB");
-    expect(formatBytes(500_000_000, "en-US")).toBe("500 MB");
-    expect(formatBytes(1_250_000_000, "en-US")).toBe("1.3 GB");
+    expect(formatBytes(0, "en-US")).toBe("0\u00a0B");
+    expect(formatBytes(512, "en-US")).toBe("512\u00a0B");
+    expect(formatBytes(1_234, "en-US")).toBe("1.2\u00a0KB");
+    expect(formatBytes(860_000, "en-US")).toBe("860\u00a0KB");
+    expect(formatBytes(12_400_000, "en-US")).toBe("12.4\u00a0MB");
+    expect(formatBytes(500_000_000, "en-US")).toBe("500\u00a0MB");
+    expect(formatBytes(1_250_000_000, "en-US")).toBe("1.3\u00a0GB");
   });
 
   it("steps up a unit instead of printing 1000 of the smaller one", () => {
-    expect(formatBytes(999_960, "en-US")).toBe("1.0 MB");
-    expect(formatBytes(999, "en-US")).toBe("999 B");
-    expect(formatBytes(99_960, "en-US")).toBe("100 KB");
+    expect(formatBytes(999_960, "en-US")).toBe("1.0\u00a0MB");
+    expect(formatBytes(999, "en-US")).toBe("999\u00a0B");
+    expect(formatBytes(99_960, "en-US")).toBe("100\u00a0KB");
   });
 
   it("uses the locale's decimal mark and never groups digits", () => {
-    expect(formatBytes(12_400_000, "de-DE")).toBe("12,4 MB");
-    expect(formatBytes(-5, "en-US")).toBe("0 B");
-    expect(formatBytes(Number.NaN, "en-US")).toBe("0 B");
+    expect(formatBytes(12_400_000, "de-DE")).toBe("12,4\u00a0MB");
+    expect(formatBytes(-5, "en-US")).toBe("0\u00a0B");
+    expect(formatBytes(Number.NaN, "en-US")).toBe("0\u00a0B");
   });
 });
 

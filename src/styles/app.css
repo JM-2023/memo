@@ -25,6 +25,18 @@
   font-display: swap;
 }
 
+/* Formulas are native MathML, laid out from the font's OpenType MATH table:
+   limits, radicals, stretchy brackets. A system that ships a math face uses
+   it (.md-math below names them first); one with none (most Linux, some
+   Android) downloads this one, and only once a memo holds a formula. */
+@font-face {
+  font-family: "MEMO Math";
+  src: url("../assets/fonts/STIXTwoMath.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
   /* -----------------------------------------------------------------------
@@ -461,6 +473,11 @@ body {
    — controls would opt themselves out of the tabular figures the page just
    set. Re-inherit it so date fields and counters align like everything else. */
 button, input, select, textarea { font: inherit; font-variant-numeric: inherit; letter-spacing: 0; color: var(--ink); }
+/* Tabular figures are for figures that line up or tick. Running sentences
+   opt back out, as memo prose and the editor do: some faces (Inter, Adwaita
+   Sans) widen a hyphen under tnum too, so "Case-sensitive" read "Case -
+   sensitive". A figure class of its own (.roll, …) still wins over these. */
+p, legend, figcaption, blockquote, .review-context-text { font-variant-numeric: normal; }
 button { cursor: pointer; background: none; border: 0; padding: 0; }
 button:disabled { cursor: default; opacity: 0.5; }
 
@@ -4371,6 +4388,9 @@ button.md-task-box:active { transform: scale(0.88); }
   font-size: var(--fs-sm);
   font-weight: 500;
   line-height: 1.5;
+  /* A tag long enough to wrap reads from the start, like the prose around
+     it: a <button> would centre its lines. */
+  text-align: start;
   box-shadow: inset 0 0 0 1px transparent;
   transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease), color var(--t) var(--ease), opacity var(--t) var(--ease);
 }
@@ -5931,6 +5951,7 @@ button.stats-tag-row:active { scale: 0.992; }
 .storage-wall-head { flex-wrap: wrap; align-items: center; row-gap: 10px; }
 .storage-wall-title { display: grid; gap: 2px; min-width: 0; }
 .storage-wall-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+.storage-wall-empty { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 400; }
 .storage-wall-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .storage-seg { margin-left: 0; }
 .storage-seg[data-on="second"] .lang-seg-thumb { transform: translateX(100%); }
@@ -5958,9 +5979,14 @@ button.stats-tag-row:active { scale: 0.992; }
    their own. */
 .dupe-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
 .dupe-summary-text { display: grid; flex: 1 1 280px; gap: 6px; min-width: 0; }
-.dupe-review { display: inline-flex; align-items: center; gap: 2px; margin-right: -6px; padding-right: 10px; }
-.dupe-review svg { color: var(--muted); transition: transform var(--t) var(--ease); }
-@media (hover: hover) { .dupe-review:hover svg { transform: translateX(2px); } }
+/* A step to another page (Review, Open Trash): the chevron says so, which
+   keeps a lone button from reading as a heading once a phone stacks it. */
+.dupe-review,
+.storage-go { display: inline-flex; align-items: center; gap: 2px; padding-right: 10px; }
+.dupe-review { margin-right: -6px; }
+.dupe-review svg,
+.storage-go svg { color: var(--muted); transition: transform var(--t) var(--ease); }
+@media (hover: hover) { .dupe-review:hover svg, .storage-go:hover svg { transform: translateX(2px); } }
 .dupe-line { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 400; }
 .dupe-line strong { color: var(--ink); font-weight: 600; }
 .dupe-line svg { flex: none; color: var(--muted); }
@@ -6568,6 +6594,17 @@ button.stats-tag-row:active { scale: 0.992; }
   animation: fade-up var(--t-enter) var(--ease-out) 0.14s both;
 }
 .share-actions > button { display: inline-flex; align-items: center; gap: 7px; }
+/* A short screen (a phone held sideways): between the header and the setup
+   and exits, the stage was left a sliver — the date and a line, then the
+   edge fade. There the whole dialog scrolls instead, header and exits
+   pinned, so the sheet scrolls through everything in between. */
+@media (max-height: 520px) {
+  .share-overlay { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+  .share-modal { overflow: hidden auto; overscroll-behavior: contain; }
+  .share-head { position: sticky; top: 0; z-index: 2; background: var(--menu-fill); }
+  .share-stage { flex: none; overflow-y: visible; -webkit-mask-image: none; mask-image: none; }
+  .share-actions { position: sticky; bottom: 0; z-index: 2; background: var(--menu-fill); border-top: 1px solid var(--glass-rim); }
+}
 /* Why the exits are off, when they are: said in weight, not red. */
 .share-actions-note {
   flex-basis: 100%;
@@ -6712,6 +6749,14 @@ button.stats-tag-row:active { scale: 0.992; }
     translate: 0 calc(-1 * var(--toast-lift, 0px));
     pointer-events: auto;
     transition-timing-function: var(--ease-out);
+  }
+  /* A menu or the tag suggestions can open over the corner it holds (a card
+     near the bottom): it fades out while one is open, so a press there lands
+     on the menu, not on New memo. */
+  :root:has(.action-menu:not(.is-closing), .tag-suggest) .compose-fab-slot.is-shown {
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: var(--t-fast);
   }
 }
 .compose-fab {
@@ -8241,7 +8286,7 @@ button.stats-tag-row:active { scale: 0.992; }
     linear-gradient(to right, var(--wash-strong), transparent) left / 10px 100% no-repeat,
     linear-gradient(to left, var(--wash-strong), transparent) right / 10px 100% no-repeat;
 }
-.md-math math { font-family: math; }
+.md-math math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "MEMO Math", math; }
 /* TeX source waiting on KaTeX reads as a placeholder, and the typeset form
    it was standing in for fades in rather than popping (MathFormula marks
    only formulas that were pending on screen). */
