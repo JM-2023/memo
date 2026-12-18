@@ -2778,6 +2778,9 @@ button.crumb:active { background: var(--wash-strong); }
    stacking context behind — without the bump, the tag-suggest popover would
    paint underneath the first memo card. */
 .composer { position: relative; z-index: 30; width: calc(100% - var(--content-inset) * 2); margin: 20px 0 6px; animation: rise-in var(--t-enter) var(--ease-out) both; }
+/* The public demo's one line about where its notebook lives (App). */
+.demo-note { width: calc(100% - var(--content-inset) * 2); margin: 16px 0 -8px; color: var(--muted); font-size: var(--fs-sm); }
+.demo-note strong { color: var(--ink-soft); font-weight: 600; }
 
 /* A flex column, not a grid: a row folding shut (attachments, notes) can
    then hand its gap back with a negative margin, which a grid track would

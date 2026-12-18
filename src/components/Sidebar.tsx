@@ -282,7 +282,7 @@ function SidebarView(props: SidebarProps) {
               </span>
               <span className="user-name">
                 <SwapText id={language} className="locale-swap">
-                  {tr("My MEMO", "我的 MEMO")}
+                  {DEMO_MODE ? tr("MEMO Demo", "MEMO 示例") : tr("My MEMO", "我的 MEMO")}
                 </SwapText>
               </span>
               <ChevronDown size={15} className="user-chevron" aria-hidden="true" />

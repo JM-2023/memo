@@ -3,7 +3,7 @@
 // sql.js WebAssembly it opens the notebook with. Deploy it from demo/pages/
 // (see README, "Public demo"), whose only Function is the demo middleware.
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
@@ -13,6 +13,15 @@ const outDir = resolve(root, "dist-demo");
 
 process.env.VITE_DEMO = "1";
 await viteBuild({ root, mode: "production", build: { outDir, emptyOutDir: true } });
+
+// The tab and a home-screen icon say which MEMO this is.
+const indexPath = resolve(outDir, "index.html");
+writeFileSync(
+  indexPath,
+  readFileSync(indexPath, "utf8")
+    .replace("<title>MEMO</title>", "<title>MEMO Demo</title>")
+    .replace('name="apple-mobile-web-app-title" content="MEMO"', 'name="apple-mobile-web-app-title" content="MEMO Demo"')
+);
 
 const wasmSource = resolve(root, "node_modules/sql.js/dist/sql-wasm-browser.wasm");
 const wasmHash = createHash("sha256").update(readFileSync(wasmSource)).digest("hex").slice(0, 10);

@@ -186,6 +186,7 @@ import type { LightboxItem, Memo, SortKey, TagMeta } from "./lib/types";
 import { useSync } from "./lib/useSync";
 import { createFeedMotion, type Departure, type FeedIntent } from "./lib/feedMotion";
 import { withViewTransition } from "./lib/viewTransition";
+import { DEMO_MODE } from "./lib/demo";
 
 type Phase = "checking" | "error" | "login" | "ready";
 
@@ -3845,7 +3846,8 @@ export default function App() {
             .filter(Boolean)
             .join(" · ");
   useLayoutEffect(() => {
-    document.title = phase === "ready" && lensTitle ? `${lensTitle} · MEMO` : "MEMO";
+    const brand = DEMO_MODE ? "MEMO Demo" : "MEMO";
+    document.title = phase === "ready" && lensTitle ? `${lensTitle} · ${brand}` : brand;
   }, [phase, lensTitle]);
 
   // App's own layers on the stack (lib/layerStack), beside the menus, the
@@ -7350,6 +7352,14 @@ export default function App() {
                 : null
           }
         />
+
+        {/* The public demo says once, above the composer, where its
+            notebook lives (src/lib/demo.ts). */}
+        {DEMO_MODE && view === "memos" ? (
+          <p className="demo-note">
+            <strong>{tr("Guest demo", "免登录试用")}</strong> {tr("Changes stay in this browser only.", "修改仅保存在当前浏览器中。")}
+          </p>
+        ) : null}
 
         {/* data-searching: on phones an empty composer folds away (height
             and fade) while a search is up, so results start under the
