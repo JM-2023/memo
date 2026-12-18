@@ -406,7 +406,12 @@ The demo's only Pages Function is [`demo/pages/functions/_middleware.ts`](demo/p
 It applies the app's own middleware (canonical-host redirect, CSP and security
 headers). It answers an `/api` request that reaches the server, which happens only
 while the worker is not running, with a `503`. Deploy from that folder, so Wrangler
-picks up the demo's `functions/` and not the app's:
+picks up the demo's `functions/` and not the app's. The folder's
+[`wrangler.jsonc`](demo/pages/wrangler.jsonc) keeps Wrangler from reaching up to the
+app's `wrangler.toml` and its D1 binding; Wrangler skips it with a warning, and the
+demo project keeps its dashboard settings. When one Wrangler login reaches both
+projects, set `CLOUDFLARE_ACCOUNT_ID` for each deploy, since Wrangler remembers the
+last account it used:
 
 ```sh
 npm run build:demo
