@@ -80,7 +80,7 @@ function sharedAddress(url: string): string {
 
 /** "123 MB" → figure and unit, so the unit can step down from the figure. */
 function splitSize(text: string): { value: string; unit: string } {
-  const at = text.lastIndexOf(" ");
+  const at = Math.max(text.lastIndexOf(" "), text.lastIndexOf("\u00a0"));
   return at < 0 ? { value: text, unit: "" } : { value: text.slice(0, at), unit: text.slice(at + 1) };
 }
 
@@ -686,8 +686,9 @@ export function StorageModal({
                           <span>{purgeLabel}</span>
                         </button>
                       ) : null}
-                      <button type="button" className="ghost-button" onClick={() => leave(() => callbacksRef.current.onOpenTrash())}>
+                      <button type="button" className="ghost-button storage-go" onClick={() => leave(() => callbacksRef.current.onOpenTrash())}>
                         {tr("Open Trash", "打开回收站")}
+                        <ChevronRight size={15} aria-hidden="true" />
                       </button>
                     </div>
                   ) : null}
@@ -728,12 +729,8 @@ export function StorageModal({
                     <h3 className="stats-section-title">{tr("Images", "图片")}</h3>
                     {/* The count repeats the Images figure above unless the wall
                         holds something else: Trash's images too, or Trash's alone. */}
-                    {entries.length === 0 || scoped || trashImageCount > 0 ? (
-                      <p className="storage-wall-note">
-                        {entries.length === 0
-                          ? tr("No stored images. Linked images aren’t stored and take no space.", "没有存储的图片。图片链接不占用存储空间。")
-                          : `${count(wall.length, "image")}${sized ? ` · ${bytes(wallBytes)}` : ""}`}
-                      </p>
+                    {entries.length > 0 && (scoped || trashImageCount > 0) ? (
+                      <p className="storage-wall-note">{`${count(wall.length, "image")}${sized ? ` · ${bytes(wallBytes)}` : ""}`}</p>
                     ) : null}
                   </div>
                   {entries.length > 0 ? (
@@ -761,6 +758,13 @@ export function StorageModal({
                     </div>
                   ) : null}
                 </div>
+                {/* Said as a sentence, like Trash's and Duplicates', not as the
+                    count's small print under the title. */}
+                {entries.length === 0 ? (
+                  <p className="storage-wall-empty">
+                    {tr("No stored images. Linked images aren’t stored and take no space.", "没有存储的图片。图片链接不占用存储空间。")}
+                  </p>
+                ) : null}
                 {visible.length > 0 ? (
                   <ul key={`${sort}|${scoped}`} className="storage-wall" aria-label={tr("Stored images", "已存储的图片")}>
                     {visible.map((entry) => {

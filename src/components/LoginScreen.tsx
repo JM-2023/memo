@@ -5,6 +5,7 @@ import { useI18n } from "../lib/i18n";
 import { passcodeIssueText, passcodeRuleText } from "../lib/passcodeCopy";
 import { passcodeIssue } from "../lib/passcodeRules";
 import { PasscodeField } from "./PasscodeField";
+import { DEMO_MODE, DEMO_PASSCODE } from "../lib/demo";
 
 interface LoginScreenProps {
   needsSetup: boolean;
@@ -48,7 +49,8 @@ function shakeCard(card: HTMLElement | null, reducedMotion: boolean) {
 export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = false, onLogin, onSetup }: LoginScreenProps) {
   const { errorMessage, tr } = useI18n();
   const reducedMotion = useReducedMotion();
-  const [value, setValue] = useState("");
+  // The public demo's passcode is no secret: it is filled in and said.
+  const [value, setValue] = useState(DEMO_MODE && !needsSetup ? DEMO_PASSCODE : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [capsLock, setCapsLock] = useState(false);
@@ -140,7 +142,9 @@ export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = fal
     ? step === "enter"
       ? passcodeRuleText(tr)
       : tr("Enter the same passcode one more time.", "请再输入一次刚才的密码")
-    : tr("Enter your passcode to unlock your memos.", "输入密码解锁你的笔记");
+    : DEMO_MODE
+      ? tr(`Demo notebook — the passcode is “${DEMO_PASSCODE}”.`, `演示笔记本，密码是“${DEMO_PASSCODE}”。`)
+      : tr("Enter your passcode to unlock your memos.", "输入密码解锁你的笔记");
   const capsLine = capsLock ? tr("Caps Lock is on.", "大写锁定已打开") : null;
   const subtitle = busyLine ?? error ?? capsLine ?? restLine;
   const lineTone = !busyLine && error ? " is-error" : !busyLine && capsLine ? " is-caps" : "";

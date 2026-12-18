@@ -35,6 +35,7 @@ and small enough to live comfortably inside Cloudflare's Free plan.
 - [How it works](#how-it-works)
 - [Getting started](#getting-started)
 - [Deploying to Cloudflare](#deploying-to-cloudflare)
+- [Public demo](#public-demo)
 - [Configuration](#configuration)
 - [Security](#security)
 - [Storage and Free-plan limits](#storage-and-free-plan-limits)
@@ -388,6 +389,40 @@ plaintext memo literally began with those five characters, set only that row's
 encrypted rows.
 </details>
 
+## Public demo
+
+`npm run build:demo` builds a demo of MEMO that anyone can open, into `dist-demo/`. It
+has no database and holds no visitor data on the server. A service worker
+([`demo/sw.ts`](demo/sw.ts)) runs the real handlers in `functions/` in the browser,
+against SQLite compiled to WebAssembly ([sql.js](https://sql.js.org/)) behind a small
+D1 shim ([`demo/d1.ts`](demo/d1.ts)). Each visitor gets a private notebook seeded from
+[`docs/demo/notebook.json`](docs/demo/README.md). Its dates are moved forward so the
+newest memo falls on the visitor's current day. The notebook is kept in that browser's
+IndexedDB. Writing, editing, tags, Trash, Storage, import and export all behave as
+they do on a real deployment. The notebook menu adds **Reset demo**, which lays the
+sample notebook out again. The sign-in screen fills in the demo passcode, `demo`.
+
+The demo's only Pages Function is [`demo/pages/functions/_middleware.ts`](demo/pages/functions/_middleware.ts).
+It applies the app's own middleware (canonical-host redirect, CSP and security
+headers). It answers an `/api` request that reaches the server, which happens only
+while the worker is not running, with a `503`. Deploy from that folder, so Wrangler
+picks up the demo's `functions/` and not the app's. The folder's
+[`wrangler.jsonc`](demo/pages/wrangler.jsonc) keeps Wrangler from reaching up to the
+app's `wrangler.toml` and its D1 binding; Wrangler skips it with a warning, and the
+demo project keeps its dashboard settings. When one Wrangler login reaches both
+projects, set `CLOUDFLARE_ACCOUNT_ID` for each deploy, since Wrangler remembers the
+last account it used:
+
+```sh
+npm run build:demo
+cd demo/pages
+npx wrangler pages deploy ../../dist-demo --project-name <demo-project> --branch main
+```
+
+A demo project needs no D1 binding and no secrets. Set `CANONICAL_HOST` and
+`PRODUCTION_PAGES_HOST` on it, as for the app, to send its `*.pages.dev` address to
+the custom domain.
+
 ## Configuration
 
 | Name | Where | Required | What it does |
@@ -452,6 +487,7 @@ Trash are easy to find and clear.
 | `npm test` | Unit/DOM suite, then the Workers runtime suite. |
 | `npm run test:unit` / `npm run test:workers` | Either suite on its own. |
 | `npm run build` | Type-check, build to `dist/`, verify the Pages output. |
+| `npm run build:demo` | Build the [public demo](#public-demo) to `dist-demo/`. |
 | `npm run db:migrate:local` / `npm run db:migrate:remote` | Apply D1 migrations locally or to the bound remote database. |
 | `npm run hash-password -- "<passcode>"` | Produce an `APP_PASSWORD_HASH` value. |
 | `npm run deploy` | Build and deploy `dist/` to Cloudflare Pages. |

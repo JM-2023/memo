@@ -138,6 +138,11 @@ const sealed = { v: 4, epoch: "tab-epoch", cursor: 7, shards: [], shardRecords: 
 
 beforeEach(() => {
   localStorage.clear();
+  // The lens a test leaves open (Daily review, …) rides in sessionStorage and
+  // history.state, so a reload comes back to it; without these the next test
+  // boots into the last one's view.
+  sessionStorage.clear();
+  history.replaceState(null, "");
   mocks.syncOptions.current = null;
   mocks.semanticEnabled.length = 0;
   mocks.getAuthStatus.mockResolvedValue({ needsSetup: false });

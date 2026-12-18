@@ -1,0 +1,6 @@
+// Deploy the demo from this folder. Wrangler looks for a configuration file here
+// first and then in each parent folder, so without this file it would pick up the
+// app's own wrangler.toml at the repository root, with its D1 binding and flags.
+// Having no "pages_build_output_dir", this file is skipped with a warning, and the
+// deploy keeps the demo project's settings from the Cloudflare dashboard.
+{}

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { loadedKatex, loadKatex, subscribeKatex } from "../lib/katexLoader";
 
 /** Native MathML keeps formulas accessible and self-contained in image
- * exports and replay clones, without downloading external math fonts. */
+ * exports and replay clones. It is laid out with the system's math face;
+ * a device with none gets the bundled one (app.css, "MEMO Math"). */
 export function MathFormula({ text, display = false }: { text: string; display?: boolean }) {
   const katex = useSyncExternalStore(subscribeKatex, loadedKatex, loadedKatex);
   // Only a formula this reader saw as pending source fades into its typeset
