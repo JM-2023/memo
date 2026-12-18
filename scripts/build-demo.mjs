@@ -1,0 +1,40 @@
+// The public demo build: the app with VITE_DEMO=1 in dist-demo/, plus the
+// service worker that runs functions/ in the browser (demo/sw.ts) and the
+// sql.js WebAssembly it opens the notebook with. Deploy it from demo/pages/
+// (see README, "Public demo"), whose only Function is the demo middleware.
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { build as esbuild } from "esbuild";
+import { build as viteBuild } from "vite";
+
+const root = resolve(import.meta.dirname, "..");
+const outDir = resolve(root, "dist-demo");
+
+process.env.VITE_DEMO = "1";
+await viteBuild({ root, mode: "production", build: { outDir, emptyOutDir: true } });
+
+const wasmSource = resolve(root, "node_modules/sql.js/dist/sql-wasm-browser.wasm");
+const wasmHash = createHash("sha256").update(readFileSync(wasmSource)).digest("hex").slice(0, 10);
+const wasmPath = `/assets/sql/sql-wasm-${wasmHash}.wasm`;
+mkdirSync(resolve(outDir, "assets/sql"), { recursive: true });
+copyFileSync(wasmSource, resolve(outDir, `.${wasmPath}`));
+
+await esbuild({
+  entryPoints: [resolve(root, "demo/sw.ts")],
+  outfile: resolve(outDir, "demo-sw.js"),
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: "es2022",
+  minify: true,
+  legalComments: "none",
+  loader: { ".sql": "text" },
+  define: { SQL_WASM_URL: JSON.stringify(wasmPath) },
+  logLevel: "warning"
+});
+
+for (const file of ["index.html", "demo-sw.js", "_headers", "_routes.json", wasmPath.slice(1)]) {
+  if (!existsSync(resolve(outDir, file))) throw new Error(`Demo build is missing ${file}`);
+}
+console.log(`Built the public demo in dist-demo/ (worker + ${wasmPath}).`);

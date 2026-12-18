@@ -1,6 +1,7 @@
-import { Brain, ChevronDown, Download, HardDrive, Inbox, KeyRound, Languages, LogOut, Moon, Monitor, NotebookPen, Sparkles, Sun, SunMoon, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { Brain, ChevronDown, Download, HardDrive, Inbox, KeyRound, Languages, LogOut, Moon, Monitor, NotebookPen, RotateCcw, Sparkles, Sun, SunMoon, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { dateKey } from "../lib/dates";
+import { DEMO_MODE, resetDemo } from "../lib/demo";
 import { useI18n } from "../lib/i18n";
 import { loadPeriod, persistPeriod } from "../lib/sidebarMemory";
 import { dayKeyOf, rangeStats, totalStats, type PeriodKind } from "../lib/stats";
@@ -431,6 +432,23 @@ function SidebarView(props: SidebarProps) {
                   {tr("Import data", "导入数据")}
                 </SwapText>
               </button>
+              {DEMO_MODE ? (
+                // The demo's notebook lives in this browser only; this lays
+                // the sample notebook out again.
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    close();
+                    void resetDemo();
+                  }}
+                >
+                  <RotateCcw size={16} aria-hidden="true" />
+                  <SwapText id={language} className="locale-swap">
+                    {tr("Reset demo", "重置演示")}
+                  </SwapText>
+                </button>
+              ) : null}
               <span className="action-menu__sep" />
               <button
                 type="button"
