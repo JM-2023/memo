@@ -69,9 +69,32 @@ The composer draft is “A small plan for Sunday”, followed by a market plan a
 saved: the page after it shows a working key, so never publish a picture of that one. The
 code in `recovery-code.png` belongs to a throwaway notebook.
 
-The `tile-*.png` images are close-ups for the README, 640 × 440 at scale factor 2: the same
+The `tile-*.png` images are close-ups for the README's folded rows, 640 × 440 at scale factor 2: the same
 views in a 640-pixel window (statistics: 760), cut to the part that matters. `tile-phone.png`
 sets the light and dark mobile captures side by side.
 
-`hero.png` sets memo cards from the app beside the `created_at` and `content` columns of the
-same rows in the local D1 database. `logo.png` is a separate brand asset.
+`logo.png` is a separate brand asset.
+
+## README pictures
+
+The README's own pictures are in [`docs/readme/`](../readme/). Everything in them that looks
+like data came out of a local instance with this notebook in it:
+
+- `hero.svg`: the headline, saved as a memo, beside the `content` its row held afterwards. The
+  folded rows in the README were made the same way: each is a memo with exactly the text it
+  opens to. Change that text and the ciphertext no longer belongs to it.
+- `answers.svg`: what `search_memos` returned for `reading corner` with three access keys (for
+  the write-only key, which has no such tool, a line of `memo_access_info`), and the stored
+  `content` of the memo `demo-table`. The assistants' replies are written by hand.
+- `keys.svg`: one dot per memo, oldest first, filled when the key's rules open it. The counts
+  match those on the access key form: 0, 16, 19 and 84 of 96.
+- `server-view.svg`: `created_at` against the length of `content` for the 96 memos.
+- `receipt.svg`: the bars are the bits of a ciphertext.
+- `tour.webp`: a recording of the app at 1120 × 700 and scale factor 1.5, sped up by an eighth,
+  with a drawn pointer. The clock of the browser and of the local server is set as above.
+
+The SVGs have their lettering as outlines, because GitHub shows them as images and a font inside
+an image may load late or not at all. The faces are
+[Bricolage Grotesque](https://github.com/ateliertriay/bricolage) and
+[JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), both under the SIL Open Font
+License. Their motion stops when the reader's system asks for less of it.
