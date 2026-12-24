@@ -3,7 +3,7 @@
 [`notebook.json`](notebook.json) contains 96 fictional memos and two fictional
 Trash entries. All prose was written for the screenshots; it contains no personal
 notebook data. It uses the app's `memo-backup` version 1 format and can be imported
-through **My MEMO → Import data** in a separate local instance.
+through **My MEMO → Settings → General → Import data** in a separate local instance.
 
 The notes follow a small reading-corner project, cooking, gardening, reading and
 everyday observations. They include a pinned checklist, nested and pinned tags,
@@ -40,9 +40,10 @@ The placeholder database and separate state directory keep this demo isolated.
 
 ## Capture settings
 
-The images use the production build of **v3.0.0**, served through local Pages Functions and
-D1. Chromium renders the actual application without mocked API responses or edited
-interface text.
+The images use the production build of **v3.1.0**, served locally from the Worker or the
+Pages Functions with D1; `hero.png`, `recovery-code.png` and the `tile-*.png` close-ups of
+memos are from v3.0.0, and what they show has not changed. Chromium renders the actual
+application without mocked API responses or edited interface text.
 
 - Before importing, remove the Chinese line from the bilingual entry in a copy of
   `notebook.json`, so that the pictures are in English throughout.
@@ -55,9 +56,10 @@ interface text.
 - Mobile: 390 × 844. Recovery code: 760 × 560.
 - Wait for fonts and entrance animations to settle before each capture. Move the
   pointer into an empty margin; retain editor focus for tag autocomplete.
-- Semantic search stays off. Capture keyword search for `fruit` and the model panel
-  before downloading. No model inference is used for these images.
-- Save as palette PNGs to keep the repository small.
+- Semantic search stays off. Capture keyword search for `fruit`, and the Semantic search
+  section of Settings before downloading. No model inference is used for these images.
+- Save as palette PNGs to keep the repository small, and check that the small coloured
+  icons keep their hue.
 
 The Markdown image selects `work/notebook`; the tag image selects `life/cooking`.
 Daily review uses its default ten-note sample. The share image uses the quote
@@ -65,9 +67,10 @@ beginning “Leave a little space”, with cream paper and the dateline enabled.
 The composer draft is “A small plan for Sunday”, followed by a market plan and
 `#life/` to open tag suggestions.
 
-`ai-access.png` is the form for a new access key, cut to the dialog. It is filled in but not
-saved: the page after it shows a working key, so never publish a picture of that one. The
-code in `recovery-code.png` belongs to a throwaway notebook.
+`ai-access.png` is the form for a new access key, taken in a 540-pixel window tall enough
+to show all of it (1348) and cut below the sheet's handle. It is filled in but not saved:
+the page after it shows a working key, so never publish a picture of that one. The code in
+`recovery-code.png` belongs to a throwaway notebook.
 
 The `tile-*.png` images are close-ups for the README, 640 × 440 at scale factor 2: the same
 views in a 640-pixel window (statistics: 760), cut to the part that matters. `tile-phone.png`
