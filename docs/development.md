@@ -23,6 +23,10 @@ flowchart LR
     mcp -- "ciphertext<br>/api/agent/*" --> fn
 ```
 
+The MCP server can also run inside the Worker, at `/api/mcp`, for assistants that can't start a
+program ([AI access](ai-access.md#where-the-mcp-server-runs)). It calls the same `/api/agent/*`
+handlers in process and decrypts in memory, once per request.
+
 **One sequence for everything.** Every synchronized memo or tag mutation claims a
 globally increasing `seq`. Clients merge responses by entity version and pull
 `GET /api/sync?since=N` after local writes, when the window regains focus, and every
@@ -95,7 +99,9 @@ migration to an isolated D1 binding, so migrations are exercised on every run.
 ```
 functions/api/   The API: auth, memos, images, tags, sync, storage, export/import,
                  e2ee (the upgrade), access (AI keys), agent (what the MCP server calls)
-mcp/             The MCP server: fetches, decrypts and offers tools within a key's rules
+functions/api/mcp/, functions/.well-known/   The MCP server on the site itself, and its sign-in
+mcp/             The MCP server: notebook (fetches, decrypts), tools (within a key's rules),
+                 server (stdio, for this computer), http and signIn (for assistants elsewhere)
 sw/              The service worker that keeps the app's own files for loads without a network
 migrations/      D1 schema history (0001 … 0009)
 src/app/         What App is made of: one hook per concern (session, lens, navigation, editing, sending …)

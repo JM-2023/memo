@@ -82,6 +82,19 @@ describe("the app as a Worker", () => {
     }
   });
 
+  it("answers assistants that connect by address, and says where they sign in", async () => {
+    const refused = await get("/api/mcp", { method: "POST", body: "{}" });
+    expect(refused.status).toBe(401);
+    const described = /resource_metadata="([^"]+)"/.exec(refused.headers.get("WWW-Authenticate") ?? "")?.[1];
+    expect(described).toBe(`${ORIGIN}/.well-known/oauth-protected-resource/api/mcp`);
+    expect(await (await get(new URL(described!).pathname)).json()).toMatchObject({ resource: `${ORIGIN}/api/mcp`, authorization_servers: [ORIGIN] });
+    for (const path of ["/.well-known/oauth-authorization-server", "/.well-known/oauth-authorization-server/api/mcp"]) {
+      expect(await (await get(path)).json(), path).toMatchObject({ issuer: ORIGIN, authorization_endpoint: `${ORIGIN}/api/mcp/authorize`, code_challenge_methods_supported: ["S256"] });
+    }
+    expect((await get("/api/mcp")).status).toBe(405);
+    expect((await get("/api/mcp/authorize")).headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+  });
+
   it("gives the app's page to every path that is not a file", async () => {
     for (const path of ["/", "/memo/some-id", "/memo/some-id/", "/no-such.txt?q=1", "/assets", "/api", "/api/no-such-route"]) {
       for (const headers of [{}, { "Sec-Fetch-Mode": "navigate", Accept: "text/html" }]) {

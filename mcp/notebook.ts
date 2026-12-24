@@ -1,6 +1,6 @@
-// The notebook as one access key sees it. This process holds the key, asks
-// the server for sealed memos and opens them here, in memory: nothing
-// readable goes back to the server and nothing is written to disk.
+// The notebook as one access key sees it. Whoever runs this holds the key,
+// asks MEMO's API for sealed memos and opens them here, in memory: nothing
+// readable goes back through the API and nothing is written to disk.
 
 import {
   accessSecret,
@@ -63,6 +63,8 @@ export interface Session {
   expiresAt: string | null;
   writesLeft: number | null;
   inbox: string;
+  /** The owner's time zone, when their device noted it in the key. */
+  timeZone: string | null;
   /** Set when the key opens every memo; otherwise each memo's key comes with it. */
   everything: ContentKeys | null;
 }
@@ -94,7 +96,12 @@ export class AgentNotebook {
   private rev = "";
   private refreshing: Promise<void> | null = null;
 
-  constructor(key: AccessKeyParts, url = key.url) {
+  /** `ask` replaces fetch where the API is in the same process (functions/api/_utils/remoteMcp.ts). */
+  constructor(
+    key: AccessKeyParts,
+    url = key.url,
+    private readonly ask: (url: string, init: RequestInit) => Promise<Response> = (input, init) => fetch(input, init)
+  ) {
     this.origin = serverUrl(url);
     this.accessId = key.id;
     this.secret = accessSecret(key.secret);
@@ -108,7 +115,7 @@ export class AgentNotebook {
     let response: Response | null = null;
     for (let attempt = 1; response === null; attempt += 1) {
       try {
-        response = await fetch(`${this.origin}${path}`, {
+        response = await this.ask(`${this.origin}${path}`, {
           method,
           headers: { Authorization: `Bearer ${this.accessId}.${token}`, ...(init.body === undefined ? {} : { "Content-Type": "application/json" }) },
           body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -163,7 +170,7 @@ export class AgentNotebook {
       this.bundle = null;
       throw new MemoError("This access key does not open its own settings. Copy the whole key again from MEMO under AI access.");
     });
-    return { name: bundle.name, policy: bundle.policy, inbox: bundle.inbox, everything, expiresAt: answer.expiresAt, writesLeft: answer.writesLeft };
+    return { name: bundle.name, policy: bundle.policy, inbox: bundle.inbox, timeZone: bundle.timeZone ?? null, everything, expiresAt: answer.expiresAt, writesLeft: answer.writesLeft };
   }
 
   // ---- Reading ----
@@ -176,8 +183,11 @@ export class AgentNotebook {
     return key;
   }
 
-  /** Brings what this process holds up to date; an unchanged notebook costs one small request. */
-  private async refresh(session: Session): Promise<void> {
+  /**
+   * Brings what this process holds up to date; an unchanged notebook costs one
+   * small request. With `only`, it settles for those memos.
+   */
+  private async refresh(session: Session, only?: ReadonlySet<string>): Promise<void> {
     const answer = await this.json<{ rev: string; unchanged?: boolean; memos?: [id: string, seq: number][] }>(
       `/api/agent/memos?rev=${encodeURIComponent(this.rev)}`
     );
@@ -187,7 +197,7 @@ export class AgentNotebook {
     const listed = new Map(answer.memos);
     for (const id of held.keys()) if (!listed.has(id)) held.delete(id);
 
-    const wanted = answer.memos.filter(([id, seq]) => held.get(id)?.memo.seq !== seq).map(([id]) => id);
+    const wanted = answer.memos.filter(([id, seq]) => held.get(id)?.memo.seq !== seq && (only?.has(id) ?? true)).map(([id]) => id);
     const batches: string[][] = [];
     for (let start = 0; start < wanted.length; start += FETCH_IDS) batches.push(wanted.slice(start, start + FETCH_IDS));
     const work = async () => {
@@ -206,13 +216,19 @@ export class AgentNotebook {
       }
     };
     await Promise.all(Array.from({ length: PARALLEL }, work));
-    if (held === this.held) this.rev = answer.rev;
+    if (held === this.held && !only) this.rev = answer.rev;
   }
 
-  private async current(session: Session): Promise<Map<string, Held>> {
-    this.refreshing ??= this.refresh(session).finally(() => (this.refreshing = null));
-    await this.refreshing;
+  private async current(session: Session, only?: ReadonlySet<string>): Promise<Map<string, Held>> {
+    if (only && !this.refreshing) await this.refresh(session, only);
+    else await (this.refreshing ??= this.refresh(session).finally(() => (this.refreshing = null)));
     return this.held;
+  }
+
+  /** Some memos by id, those this key can read. */
+  async pick(session: Session, ids: ReadonlySet<string>): Promise<Map<string, OpenedMemo>> {
+    const held = await this.current(session, ids);
+    return new Map([...ids].flatMap((id) => (held.has(id) ? [[id, held.get(id)!.memo]] : [])));
   }
 
   /** Every memo this key can read, newest first. */
@@ -257,7 +273,7 @@ export class AgentNotebook {
   }
 
   private async writable(session: Session, id: string, scope: "edit" | "trash"): Promise<Held> {
-    const found = (await this.current(session)).get(id);
+    const found = (await this.current(session, new Set([id]))).get(id);
     if (!found) throw new MemoError(`There is no memo ${id} that this access key can read.`);
     if (session.policy[scope] === "own" && !found.memo.own) {
       throw new MemoError(`This access key may only ${scope === "edit" ? "edit" : "move to Trash"} memos it wrote itself.`);
@@ -288,7 +304,7 @@ export class AgentNotebook {
         return next;
       } catch (cause) {
         if (lostReply) {
-          const current = await this.current(session).catch(() => null);
+          const current = await this.current(session, new Set([id])).catch(() => null);
           if (current?.get(id)?.memo.content === next) return next;
           throw new MemoError("The edit may already have been saved. Read the memo and check the changes before trying again.", "EDIT_UNCONFIRMED");
         }
@@ -306,7 +322,7 @@ export class AgentNotebook {
       } catch (cause) {
         if (!(cause instanceof MemoError)) throw cause;
         // In Trash already (the answer to an earlier try was lost): that is what was asked for.
-        if (cause.code === "MEMO_NOT_FOUND" && !(await this.current(session)).has(id)) return;
+        if (cause.code === "MEMO_NOT_FOUND" && !(await this.current(session, new Set([id]))).has(id)) return;
         if (cause.code !== "VERSION_CONFLICT" || attempt > 1) throw cause;
       }
     }

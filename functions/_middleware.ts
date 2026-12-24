@@ -1,7 +1,6 @@
 import type { AppContext } from "./api/_utils/types";
 import { renewedSessionCookie } from "./api/_utils/auth";
-import { DecryptionError } from "./api/_utils/crypto";
-import { apiError, isStorageFullError } from "./api/_utils/response";
+import { failureResponse } from "./api/_utils/failure";
 import { SHELL_WORKER_URL } from "../sw/shared";
 
 // The app's own scripts, styles, and fonts stay locked to 'self'.
@@ -51,15 +50,7 @@ export async function onRequest(context: AppContext): Promise<Response> {
   try {
     response = await context.next();
   } catch (error) {
-    console.error("Unhandled request error", error);
-    // A full database is the one write failure the owner can act on, so it
-    // gets its own code instead of the generic 500.
-    response =
-      error instanceof DecryptionError
-        ? apiError(503, "DECRYPTION_FAILED", "Encrypted memo content is unavailable. Check the server encryption key before retrying.")
-        : isStorageFullError(error)
-          ? apiError(507, "STORAGE_FULL", "The D1 database is full. Free space by emptying Trash or permanently deleting memos with images.")
-          : apiError(500, "INTERNAL_ERROR", "An unexpected server error occurred.");
+    response = failureResponse(error);
   }
   const headers = new Headers(response.headers);
   if (requestUrl.pathname.startsWith("/api/") && !headers.has("Cache-Control")) headers.set("Cache-Control", "no-store");

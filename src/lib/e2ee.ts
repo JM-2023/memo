@@ -122,11 +122,11 @@ async function openRaw(key: CryptoKey, purpose: string, sealed: Bytes): Promise<
   }
 }
 
-async function sealText(key: CryptoKey, purpose: string, text: string): Promise<string> {
+export async function sealText(key: CryptoKey, purpose: string, text: string): Promise<string> {
   return SEALED_PREFIX + toBase64(await sealRaw(key, purpose, encoder.encode(text)));
 }
 
-async function openText(key: CryptoKey, purpose: string, sealed: unknown): Promise<string> {
+export async function openText(key: CryptoKey, purpose: string, sealed: unknown): Promise<string> {
   if (typeof sealed !== "string" || !sealed.startsWith(SEALED_PREFIX)) throw new SealError();
   let bytes: Bytes;
   try {
@@ -135,6 +135,11 @@ async function openText(key: CryptoKey, purpose: string, sealed: unknown): Promi
     throw new SealError();
   }
   return decoder.decode(await openRaw(key, purpose, bytes));
+}
+
+/** A key for one purpose from a secret that has others. */
+export async function purposeKey(secret: Bytes, purpose: string): Promise<CryptoKey> {
+  return deriveAes(await hkdfKey(secret), purpose);
 }
 
 /** Device-only settings can include search text and tag names. Bind each to its own slot. */
@@ -486,6 +491,8 @@ export interface AccessBundle<Policy> {
   policy: Policy;
   /** The notebook's inbox: enough to add memos, useless for reading them. */
   inbox: string;
+  /** The owner's IANA time zone, for an assistant that does not run on their computer. Keys from before 3.2.0 lack it. */
+  timeZone?: string;
   /** Only for a key that may read everything: the content root and the inbox's private half. */
   everything?: { root: string; inboxPrivate: string };
 }

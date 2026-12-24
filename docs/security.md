@@ -1,7 +1,9 @@
 # Security
 
 MEMO is end-to-end encrypted. A copy of the database, its backups, the D1 console or the
-Cloudflare account yields no memo text, image or tag name.
+Cloudflare account yields no memo text, image or tag name. The server itself can read a memo
+in one case only, which you have to set up:
+[an assistant connected to the site](#an-assistant-away-from-your-computer).
 
 ## How the encryption works
 
@@ -77,11 +79,39 @@ but the files, which are the same for everybody, may be fetched again right away
 ### An access key is a small notebook key
 
 It carries a token for the server and a secret
-the server never sees. The secret opens a bundle with the key's rules and either the
+the server never sees, unless an assistant is connected to the site itself, as described next.
+The secret opens a bundle with the key's rules and either the
 notebook's content keys (*all memos*) or a keypair to which your devices seal the keys of
 single memos. The server enforces what it can judge without reading: which memos were
 shared, who wrote what, the daily limit, the expiry. A memo written by a key that cannot
 read is sealed to the notebook's public key, so not even its author can open it again.
+
+### An assistant away from your computer
+
+An assistant normally runs MEMO's MCP server on your computer, which decrypts there. Claude or
+ChatGPT in a browser or on a phone can't. They connect
+[to your MEMO site or to a server of yours](ai-access.md#where-the-mcp-server-runs), which gets
+the whole access key with every request and decrypts in your computer's place.
+
+On the MEMO site (`/api/mcp`) this means:
+
+- While it answers, the Worker holds the access key and the memos it needs in memory. It stores
+  and logs neither, and forgets both with the request.
+- It can open what that key opens and no more. A key for some tags gives it those memos. A key for
+  **all memos** carries the notebook's content keys, which open every memo and image, Trash
+  included. To keep the site from ever holding those, give such an assistant a key for tags.
+- Someone who takes over the site can keep the keys that pass through from then on. Revoking a
+  key stops it as a login, but content keys, once taken, still open the data of anyone who also
+  has the database.
+- The assistant's provider holds the access key, because it sends it. Apps that sign in with OAuth
+  get it as their access token. The sign-in page shows which address asks, hands the key only
+  to the address that app registered, and never puts it in a link: what the browser carries back
+  is sealed, works for a minute, and only for the app that started the sign-in (PKCE).
+
+On a server of your own the same is true of that machine, and the MEMO site stays blind.
+
+Without an assistant connected this way, none of this applies. The endpoint is there on every
+site, but the server has nothing it could decrypt with.
 
 ## What the server still sees
 
@@ -129,4 +159,5 @@ read is sealed to the notebook's public key, so not even its author can open it 
   secrets, passcode hashes, or private exported notebook data.
 - For a publicly discoverable or higher-risk deployment, put Cloudflare Access or an
   equivalent layer in front of it. Leave `/api/agent/*` and `/mcp/*` out of it if an
-  assistant connects: it brings an access key, not a browser session.
+  assistant connects: it brings an access key, not a browser session. One that connects to the
+  site itself needs `/api/mcp`, `/api/mcp/*` and `/.well-known/oauth-*`.

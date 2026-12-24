@@ -3,15 +3,22 @@
 // over sql.js.
 
 import { readdirSync, readFileSync } from "node:fs";
+import { get } from "node:http";
 import { resolve } from "node:path";
+import { text as readText } from "node:stream/consumers";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import initSqlJs, { type Database } from "sql.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answer } from "../demo/api";
 import { ShimDatabase } from "../demo/d1";
-import type { AppEnv } from "../functions/api/_utils/types";
+import { remoteMcp } from "../functions/api/_utils/remoteMcp";
+import type { AppContext, AppEnv } from "../functions/api/_utils/types";
+import { listen } from "../mcp/listen";
 import { AgentNotebook, serverUrl } from "../mcp/notebook";
 import { createServer } from "../mcp/server";
 import { accessKeyString, carryTagRename, createAccessKey, forgetAccessKeys, listAccessKeys, pauseAccessKey, revokeAccessKey, syncAccessShares, updateAccessKey, type AccessKey } from "../src/lib/accessKeys";
@@ -42,13 +49,15 @@ beforeEach(async () => {
   intercept = null;
   vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
     const request = new Request(new URL(String(input), ORIGIN), init as RequestInit);
+    const { pathname } = new URL(request.url);
+    if (/^\/(?:api\/mcp|\.well-known)(?:\/|$)/.test(pathname)) return remoteMcp({ request, env, waitUntil: () => undefined } as unknown as AppContext);
     const forward = async () => {
       wire.push(String(init?.body ?? ""));
       const response = await answer(env, request, !request.headers.has("Authorization"), () => undefined);
       wire.push(await response.clone().text());
       return response;
     };
-    return (await intercept?.(new URL(request.url).pathname, request.method, forward)) ?? forward();
+    return (await intercept?.(pathname, request.method, forward)) ?? forward();
   });
   await setupPassword("correct-horse-9", newRecoveryCode());
   connectNotebook({
@@ -101,16 +110,20 @@ interface Assistant {
   listChanged: () => number;
 }
 
-async function connect(key: AccessKey): Promise<Assistant> {
-  const { server, prepare } = createServer(new AgentNotebook(parseAccessKey(accessKeyString(key, ORIGIN)!)!));
-  await prepare().catch(() => undefined);
+/** On the user's computer, unless a transport leads to a server elsewhere. */
+async function connect(key: AccessKey, remote?: StreamableHTTPClientTransport): Promise<Assistant> {
   const client = new Client({ name: "test", version: "1" });
   let changes = 0;
   client.setNotificationHandler((await import("@modelcontextprotocol/sdk/types.js")).ToolListChangedNotificationSchema, () => {
     changes += 1;
   });
-  const [near, far] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(near), client.connect(far)]);
+  if (remote) await client.connect(remote);
+  else {
+    const { server, prepare } = createServer(new AgentNotebook(parseAccessKey(accessKeyString(key, ORIGIN)!)!));
+    await prepare().catch(() => undefined);
+    const [near, far] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(near), client.connect(far)]);
+  }
   return {
     tools: async () => (await client.listTools()).tools.map((tool) => tool.name).sort(),
     listChanged: () => changes,
@@ -531,5 +544,204 @@ describe("where the key is sent", () => {
     expect(serverUrl("http://localhost:8788")).toBe("http://localhost:8788");
     expect(() => serverUrl("http://memo.example")).toThrow("https://");
     expect(() => serverUrl("http://localhost.example")).toThrow("https://");
+  });
+});
+
+describe("away from the user's computer", () => {
+  const ENDPOINT = new URL("/api/mcp", ORIGIN);
+  const bearer = (key: AccessKey) => ({ Authorization: `Bearer ${accessKeyString(key, ORIGIN)}` });
+  const remote = (key: AccessKey, url = ENDPOINT) => connect(key, new StreamableHTTPClientTransport(url, { requestInit: { headers: bearer(key) } }));
+  const post = (headers: Record<string, string>) =>
+    fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream", ...headers },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })
+    });
+
+  it("follows the same rules on the site itself, and leaves nothing behind there", async () => {
+    await write("w", "plan the launch #work");
+    await write("h", "buy oat milk #home");
+    const { key } = await grant({ read: "tags", tags: ["work"], create: true, stampTag: "work", edit: "own" });
+    const ai = await remote(key);
+    expect(await ai.tools()).toEqual(["create_memo", "edit_memo", "get_memos", "list_tags", "memo_access_info", "search_memos"]);
+    expect(await seen(ai)).toEqual(["w"]);
+    expect((await ai.call("get_memos", { ids: ["h"] })).text).toContain("no such memo");
+    expect((await ai.call("create_memo", { content: "written far away" })).isError).toBe(false);
+    expect((await ai.call("search_memos", { query: "far away" })).text).toContain("1 memo found");
+    expect((await appSettles()).map((memo) => memo.content)).toContain("written far away\n#work");
+
+    // One memo costs one memo: a request that starts from nothing doesn't open the notebook for it.
+    const paths: string[] = [];
+    intercept = (path) => {
+      paths.push(path);
+      return null;
+    };
+    const opened = vi.spyOn(crypto.subtle, "decrypt");
+    expect((await ai.call("get_memos", { ids: ["w"] })).text).toContain("plan the launch");
+    // The key's rules, the memo's key, and its text.
+    expect(opened).toHaveBeenCalledTimes(3);
+    opened.mockRestore();
+    expect(paths).toEqual([]);
+
+    // Rules changed meanwhile hold from the next call on.
+    await updateAccessKey(key, "Claude", { ...DEFAULT_POLICY });
+    expect((await ai.call("search_memos")).text).toContain("no longer allows this");
+    expect(await ai.tools()).toEqual(["create_memo", "memo_access_info"]);
+
+    const stored = Buffer.from(sqlite.export()).toString("latin1");
+    expect(stored).toContain(key.id);
+    for (const readable of ["launch", "oat milk", "far away", "memokey1_", key.secret!]) expect(stored).not.toContain(readable);
+  });
+
+  it("tells time where the owner is", async () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockReturnValueOnce({ timeZone: "Pacific/Kiritimati" } as Intl.ResolvedDateTimeFormatOptions);
+    const { key } = await grant({ read: "all" });
+    await write("m", "late thought");
+    sqlite.run("UPDATE memos SET created_at = '2026-03-01T11:30:00.000Z'");
+    const ai = await remote(key);
+    expect((await ai.call("memo_access_info")).text).toContain("time zone Pacific/Kiritimati");
+    expect((await ai.call("search_memos", { from: "2026-03-02", to: "2026-03-02" })).text).toContain("[m] 2026-03-02 01:30");
+    expect((await ai.call("search_memos", { to: "2026-03-01" })).text).toBe("No memo you can read matches.");
+  });
+
+  it("turns away what is not a working key, and says where to sign in", async () => {
+    const { key } = await grant({ create: true });
+    const nobody = await post({});
+    expect(nobody.status).toBe(401);
+    expect(nobody.headers.get("WWW-Authenticate")).toBe(`Bearer resource_metadata="${ORIGIN}/.well-known/oauth-protected-resource/api/mcp"`);
+    expect((await post({ Authorization: "Bearer memokey1_nonsense" })).status).toBe(401);
+    expect((await post({ Authorization: accessKeyString(key, "https://elsewhere.example")! })).status).toBe(200);
+    expect((await fetch(ENDPOINT)).status).toBe(405);
+
+    const paused = await pauseAccessKey(key, true);
+    expect((await (await remote(paused)).call("memo_access_info")).text).toContain("paused this access key");
+    await revokeAccessKey(key.id);
+    const gone = await post(bearer(key));
+    expect(gone.status).toBe(401);
+    expect(gone.headers.get("WWW-Authenticate")).toContain('error="invalid_token"');
+  });
+
+  describe("an app that can only sign in", () => {
+    const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
+
+    function app(redirectUrl = CALLBACK, name = "Claude") {
+      const kept: { client?: OAuthClientInformationMixed; tokens?: OAuthTokens; verifier?: string; page?: URL } = {};
+      const provider: OAuthClientProvider = {
+        redirectUrl,
+        clientMetadata: { client_name: name, redirect_uris: [redirectUrl] },
+        state: () => "the state",
+        clientInformation: () => kept.client,
+        saveClientInformation: (client) => void (kept.client = client),
+        tokens: () => kept.tokens,
+        saveTokens: (tokens) => void (kept.tokens = tokens),
+        redirectToAuthorization: (page) => void (kept.page = page),
+        saveCodeVerifier: (verifier) => void (kept.verifier = verifier),
+        codeVerifier: () => kept.verifier!
+      };
+      return { kept, provider };
+    }
+
+    const submit = (page: URL, key: string, headers: Record<string, string> = {}) =>
+      fetch(page, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", ...headers }, body: new URLSearchParams({ key }).toString() });
+    /** Where the page sends the browser on to. */
+    const onward = (html: string) => new URL(/http-equiv="refresh" content="0;url=([^"]+)"/.exec(html)![1].replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code))));
+
+    async function startSignIn(redirectUrl?: string, name?: string) {
+      const { kept, provider } = app(redirectUrl, name);
+      const transport = new StreamableHTTPClientTransport(ENDPOINT, { authProvider: provider });
+      await expect(new Client({ name: "app", version: "1" }).connect(transport)).rejects.toThrow(/Unauthorized/);
+      return { kept, provider, transport, page: kept.page! };
+    }
+
+    it("gets the key from a page that asks for it, and uses it from then on", async () => {
+      await write("m", "worth finding");
+      const { key } = await grant({ read: "all" });
+      const { kept, provider, transport, page } = await startSignIn();
+      const asked = await fetch(page);
+      expect(asked.headers.get("Content-Type")).toContain("text/html");
+      expect(await asked.text()).toMatch(/<strong>claude\.ai<\/strong>, which calls itself “Claude”/);
+      expect(await (await submit(page, "memokey1_half")).text()).toContain("not a complete access key");
+
+      const next = onward(await (await submit(page, ` ${accessKeyString(key, ORIGIN)}\n`, { Origin: ORIGIN })).text());
+      expect(next.origin + next.pathname).toBe(CALLBACK);
+      expect(Object.fromEntries(next.searchParams)).toMatchObject({ state: "the state", iss: ORIGIN });
+      // The address the browser goes to does not give the key away.
+      expect(next.href).not.toContain(key.secret!);
+      expect(next.href).not.toContain("memokey1_");
+      await transport.finishAuth(next.searchParams.get("code")!);
+      expect(kept.tokens?.access_token).toBe(accessKeyString(key, ORIGIN));
+      const ai = await connect(key, new StreamableHTTPClientTransport(ENDPOINT, { authProvider: provider }));
+      expect(await seen(ai)).toEqual(["m"]);
+    });
+
+    it("gives a code's key only to the app that asked, and only for a minute", async () => {
+      const { key } = await grant({ create: true });
+      const { kept, page } = await startSignIn();
+      const code = onward(await (await submit(page, accessKeyString(key, ORIGIN)!)).text()).searchParams.get("code")!;
+      const redeem = (change: Record<string, string>) =>
+        fetch(new URL("/api/mcp/token", ORIGIN), {
+          method: "POST",
+          body: new URLSearchParams({ grant_type: "authorization_code", code, client_id: kept.client!.client_id, code_verifier: kept.verifier!, redirect_uri: CALLBACK, ...change }).toString()
+        });
+      for (const change of [{ code_verifier: "a".repeat(43) }, { client_id: "someone" }, { redirect_uri: "https://evil.example/" }, { code: `${code.slice(0, -6)}AAAAA=` }, { grant_type: "password" }] as Record<string, string>[]) {
+        expect((await redeem(change)).status, JSON.stringify(change)).toBe(400);
+      }
+      expect((await redeem({})).status).toBe(200);
+      vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+      try {
+        expect((await redeem({})).status).toBe(400);
+      } finally {
+        vi.useRealTimers();
+      }
+
+      const renew = () => fetch(new URL("/api/mcp/token", ORIGIN), { method: "POST", body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: accessKeyString(key, ORIGIN)! }).toString() });
+      expect(await (await renew()).json()).toMatchObject({ access_token: accessKeyString(key, ORIGIN) });
+      await revokeAccessKey(key.id);
+      expect(await (await renew()).json()).toMatchObject({ error: "invalid_grant" });
+    });
+
+    it("sends nothing to an address the app did not register, and points out one it doesn't know", async () => {
+      const { key } = await grant({ create: true });
+      const { page } = await startSignIn("https://notes-helper.example/back", '<img src=x onerror="alert(1)">');
+      const html = await (await fetch(page)).text();
+      expect(html).toContain("<strong>notes-helper.example</strong>");
+      expect(html).toContain("MEMO doesn’t know this address");
+      expect(html).not.toContain("<img");
+      expect((await submit(page, accessKeyString(key, ORIGIN)!, { Origin: "https://evil.example" })).status).toBe(400);
+
+      const moved = new URL(page);
+      moved.searchParams.set("redirect_uri", "https://evil.example/");
+      const refused = await submit(moved, accessKeyString(key, ORIGIN)!);
+      expect(refused.status).toBe(400);
+      expect(await refused.text()).not.toContain("evil");
+
+      const register = (uri: string) => fetch(new URL("/api/mcp/register", ORIGIN), { method: "POST", body: JSON.stringify({ redirect_uris: [uri] }) });
+      for (const uri of ["http://notes.example/", "javascript:alert(1)", "https://claude.ai@evil.example/", "app://back", "nonsense"]) expect((await register(uri)).status, uri).toBe(400);
+      expect((await register("http://localhost:9999/callback")).status).toBe(201);
+    });
+  });
+
+  it("runs on another machine, which holds no key and asks the notebook for sealed memos", async () => {
+    const toNotebook = globalThis.fetch;
+    vi.unstubAllGlobals();
+    const network = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => (/^http:\/\/127\.0\.0\.1:/.test(String(input)) ? network(input, init) : toNotebook(input, init)));
+    await write("w", "plan the launch #work");
+    const { key } = await grant({ read: "tags", tags: ["work"], create: true });
+    const url = new URL(await listen(ORIGIN, "127.0.0.1", 0));
+    const ai = await remote(key, url);
+    wire = [];
+    expect(await seen(ai)).toEqual(["w"]);
+    expect((await ai.call("create_memo", { content: "from the other machine" })).isError).toBe(false);
+    expect(wire.join("\n")).not.toMatch(/launch|other machine/);
+    expect((await appSettles()).map((memo) => memo.content)).toContain("from the other machine");
+
+    // Behind something that adds HTTPS, it names the address the outside uses.
+    const described = await new Promise<string>((resolve, reject) =>
+      get(new URL("/.well-known/oauth-protected-resource/mcp", url), { headers: { Host: "mcp.example" } }, (response) => void readText(response).then(resolve, reject))
+    );
+    expect(JSON.parse(described)).toMatchObject({ resource: "https://mcp.example/mcp", authorization_servers: ["https://mcp.example"] });
+    expect((await network(new URL("/", url))).status).toBe(404);
+    expect((await network(url, { method: "POST", body: "{}" })).status).toBe(401);
   });
 });

@@ -212,6 +212,34 @@ describe("making a key", () => {
     await user.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("heading", { name: "AI access" })).not.toBeNull();
   });
+
+  it("shows how to connect without this computer, and says who can read then", async () => {
+    keys = [accessKey({ policy: { read: "tags", tags: ["work"] } }), accessKey({ id: "key-2", name: "All", policy: { read: "all" } })];
+    const { user } = open();
+    const origin = window.location.origin;
+    const shown = (name: string) => screen.getByRole("group", { name }).textContent;
+    await user.click(await screen.findByRole("button", { name: "Connect with Laptop" }));
+    await user.click(screen.getByRole("button", { name: "Claude Desktop" }));
+    await user.click(screen.getByRole("button", { name: "On this MEMO site" }));
+    expect(screen.getByText(/this site’s server decrypts what the key opens/)).not.toBeNull();
+    expect(screen.queryByText(/opens the whole notebook/)).toBeNull();
+    // Claude Desktop connects like Claude elsewhere: by address, with a sign-in.
+    expect(screen.getByRole("button", { name: "Claude" }).getAttribute("aria-pressed")).toBe("true");
+    expect(shown("server address")).toBe(`${origin}/api/mcp`);
+    await user.click(screen.getByRole("button", { name: "Claude Code" }));
+    expect(shown("setup command")).toBe(`claude mcp add --transport http memo ${origin}/api/mcp --scope user --header "Authorization: Bearer ${shown("access key")}"`);
+
+    await user.click(screen.getByRole("button", { name: "On your own server" }));
+    expect(screen.getByText(/this site’s server still can’t read anything/)).not.toBeNull();
+    expect(shown("start command")).toBe(`MEMO_URL=${origin} node ~/memo-mcp.mjs --http 8787`);
+    await user.click(screen.getByRole("button", { name: "Other apps" }));
+    expect(JSON.parse(shown("MCP settings") ?? "")).toMatchObject({ mcpServers: { memo: { url: "https://your-server.example/mcp" } } });
+
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await user.click(screen.getByRole("button", { name: "Connect with All" }));
+    await user.click(screen.getByRole("button", { name: "On this MEMO site" }));
+    expect(screen.getByText(/opens the whole notebook/)).not.toBeNull();
+  });
 });
 
 describe("the keys there are", () => {

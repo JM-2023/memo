@@ -86,6 +86,7 @@ async function sealRecords(vault: Vault, id: string, secret: Bytes, access: Acce
         name,
         policy: agentPolicy(policy),
         inbox: vault.keys.inboxPublic,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         everything: readsEverything(policy) ? await everythingKeys(vault.keys, vault.sealedInbox) : undefined
       }))()
   ]);
