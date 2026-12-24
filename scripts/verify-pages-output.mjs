@@ -52,6 +52,20 @@ if (/^\s*cache-control\s*:/im.test(headers)) {
   throw new Error("_headers must not override Cloudflare's status-specific Cache-Control defaults.");
 }
 
+// The app-shell worker must list exactly this build's files: one it misses
+// fails offline, and one it has too many keeps it from ever installing.
+const worker = resolve(dist, "sw.js");
+assertFile(worker, "the app-shell worker");
+if (process.env.VITE_OFFLINE !== "0") {
+  const listed = new Set(readFileSync(worker, "utf8").match(/\/assets\/[\w./-]+\.\w+/g));
+  const built = [...readdirSync(resolve(dist, "assets")), ...readdirSync(resolve(dist, "assets/icons")).map((name) => `icons/${name}`)]
+    .filter((name) => /\.\w+$/.test(name) && name !== "404.html")
+    .map((name) => `/assets/${name}`);
+  const wrong = [...built.filter((path) => !listed.has(path)), ...[...listed].filter((path) => !built.includes(path))];
+  if (wrong.length > 0) throw new Error(`The app-shell worker does not match the build: ${wrong.join(", ")}`);
+}
+assertFile(resolve(dist, "manifest.webmanifest"), "the web app manifest");
+
 // What the AI access panel links to.
 for (const file of ["memo-mcp.mjs", "memo.mcpb"]) assertFile(resolve(dist, "mcp", file), "the MCP server");
 
@@ -84,4 +98,4 @@ for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true }))
   }
 }
 
-console.log("Verified the SPA, static-asset fallback, compiled Worker, MCP server, and ONNX runtime output.");
+console.log("Verified the SPA, static-asset fallback, app-shell worker, compiled Worker, MCP server, and ONNX runtime output.");

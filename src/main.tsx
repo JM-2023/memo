@@ -6,6 +6,7 @@ import { TipProvider } from "./components/Tip";
 import { LanguageProvider } from "./lib/i18n";
 import "./styles/app.css";
 
+import { dropForeignWorker, registerAppShell } from "./lib/appShell";
 import { DEMO_MODE, startDemoSandbox } from "./lib/demo";
 
 document.documentElement.dataset.appVersion = appVersion;
@@ -30,5 +31,14 @@ if (DEMO_MODE) {
     root.style.cssText = "padding:24px;font:15px/1.5 system-ui,sans-serif";
   });
 } else {
-  render();
+  void dropForeignWorker().then((dropped) => {
+    if (dropped) {
+      window.location.reload();
+      return;
+    }
+    render();
+    // Only a deployed build has the worker (scripts/build-sw.mjs). One made
+    // with VITE_OFFLINE=0 retires it instead (sw/retire.ts).
+    if (import.meta.env.PROD && import.meta.env.VITE_OFFLINE !== "0") registerAppShell();
+  });
 }

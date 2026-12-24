@@ -8,12 +8,22 @@ import { DEMO_PASSCODE, DEMO_RESET_PATH, DEMO_WORKER_URL } from "../../demo/shar
 export const DEMO_MODE = import.meta.env.VITE_DEMO === "1";
 export { DEMO_PASSCODE };
 
+/**
+ * The app itself keeps a worker at this scope too (sw/worker.ts), and an
+ * origin may have served the app before. One scope holds one worker, so
+ * registering the demo's replaces it; until then its presence says nothing
+ * about who answers /api.
+ */
+function isDemoWorker(worker: ServiceWorker | null): boolean {
+  return worker !== null && new URL(worker.scriptURL).pathname === DEMO_WORKER_URL;
+}
+
 /** Resolves once the demo's worker answers this page's /api requests. */
 export async function startDemoSandbox(): Promise<void> {
   if (!("serviceWorker" in navigator)) throw new Error("This browser cannot run the demo: service workers are unavailable.");
   const container = navigator.serviceWorker;
   const registration = await container.register(DEMO_WORKER_URL, { scope: "/" });
-  if (container.controller) return;
+  if (isDemoWorker(container.controller)) return;
   const claimed = new Promise<void>((resolve) => container.addEventListener("controllerchange", () => resolve(), { once: true }));
   // A first visit is claimed as the worker activates; a hard reload leaves
   // the page uncontrolled under an already active worker, which claims it

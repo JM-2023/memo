@@ -12,7 +12,8 @@
     "test": "npm run test:unit && npm run test:workers",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:workers": "vitest run --config vitest.workers.config.ts",
-    "build": "tsc --noEmit && tsc -p mcp && vite build && npm run build:mcp && npm run build:worker && npm run verify:pages-output",
+    "build": "tsc --noEmit && tsc -p mcp && tsc -p sw && vite build && npm run build:sw && npm run build:mcp && npm run build:worker && npm run verify:pages-output",
+    "build:sw": "node scripts/build-sw.mjs",
     "build:mcp": "node scripts/build-mcp.mjs",
     "build:worker": "wrangler pages functions build --outdir=dist-worker",
     "build:demo": "tsc --noEmit && tsc -p demo && node scripts/build-demo.mjs",
@@ -21,6 +22,7 @@
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "verify:pages-output": "node scripts/verify-pages-output.mjs",
+    "icons": "node scripts/render-icons.mjs",
     "hash-password": "node scripts/hash-password.mjs",
     "deploy": "npm run build && wrangler deploy --autoconfig=false",
     "deploy:pages": "npm run build && wrangler pages deploy dist"
