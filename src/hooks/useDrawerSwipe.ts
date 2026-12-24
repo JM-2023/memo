@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
+import { useLatest } from "./useLatest";
 import { EASE, EASE_OUT, SPRING_MS, T_EXIT, T_FAST } from "../lib/motion";
 
 /** Movement before a touch counts as a gesture at all (a tap stays a tap). */
@@ -55,9 +56,8 @@ function stretched(dx: number): number {
  * drawer open) and the closing one, and cancelling it hands the
  * element straight back to its classes.
  */
-export function useDrawerSwipe(drawerRef: RefObject<HTMLElement>, backdropRef: RefObject<HTMLElement>, open: boolean, onClose: () => void): void {
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+export function useDrawerSwipe(drawerRef: RefObject<HTMLElement | null>, backdropRef: RefObject<HTMLElement | null>, open: boolean, onClose: () => void): void {
+  const onCloseRef = useLatest(onClose);
 
   useEffect(() => {
     const drawer = drawerRef.current;

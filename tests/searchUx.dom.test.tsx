@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 
 import { workspaceSession } from "./workspaceSession";
+import { appCss } from "./appCss";
 import { workspaceStorage } from "../src/lib/workspaceStorage";
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
@@ -954,7 +953,7 @@ describe("search and jump", () => {
       act(() => listeners.get("resize")?.forEach((fn) => fn()));
       await waitFor(() => expect(pop?.style.getPropertyValue("--kb-inset")).toBe("0px"));
 
-      const css = readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8");
+      const css = appCss();
       expect(css).toMatch(/\.search-jump-list \{[^}]*max-height:[^;]*var\(--kb-inset, 0px\)/);
     } finally {
       Object.defineProperty(window, "innerHeight", { configurable: true, value: originalInnerHeight });

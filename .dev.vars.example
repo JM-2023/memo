@@ -1,4 +1,4 @@
-# Copy to .dev.vars for local development (wrangler pages dev).
+# Copy to .dev.vars for local development (npm run worker:dev).
 # SESSION_SECRET is required — any long random string.
 SESSION_SECRET=replace-with-a-long-random-secret
 # Optional: claim the notebook as a public deployment does, with a one-time passcode.

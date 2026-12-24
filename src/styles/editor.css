@@ -1,0 +1,688 @@
+/* =========================================================================
+   Editor (composer + in-card edit)
+   ========================================================================= */
+/* Width comes from the shared column (see .main-column: --content-inset
+   already caps the content at --content-max). The composer is
+   position:relative + z-index because its entrance animation leaves a
+   stacking context behind — without the bump, the tag-suggest popover would
+   paint underneath the first memo card. */
+.composer { position: relative; z-index: 30; width: calc(100% - var(--content-inset) * 2); margin: 20px 0 6px; animation: rise-in var(--t-enter) var(--ease-out) both; }
+/* The public demo's one line about where its notebook lives (App). */
+.demo-note { width: calc(100% - var(--content-inset) * 2); margin: 16px 0 -8px; color: var(--muted); font-size: var(--fs-sm); }
+.demo-note strong { color: var(--ink-soft); font-weight: 600; }
+
+/* A flex column, not a grid: a row folding shut (attachments, notes) can
+   then hand its gap back with a negative margin, which a grid track would
+   floor at zero. */
+.editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  /* Sides 13, not 14: +1 border +2 textarea pad puts the typed text on 16,
+     the memo cards' own text inset — composer text over card text, one seam. */
+  padding: 14px 13px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-sm);
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
+}
+.editor:focus-within { border-color: var(--line-focus); box-shadow: var(--shadow); }
+/* The field is the card itself (.memo-card.is-editing draws the edge), so
+   the text sits on the card's 16px inset — exactly where the text it
+   replaces sat, under the same head (MemoCard's editHead). No box, no inset
+   of its own: double-clicking a memo moves nothing. */
+.editor-edit { padding: 0 0 2px; background: transparent; border: 0; box-shadow: none; }
+.editor-edit:focus-within { box-shadow: none; }
+.editor-edit textarea {
+  padding: 0;
+  transition: height var(--t-fast) var(--ease);
+}
+/* "Editing" after the stamp, parted from it the way the task count is. */
+.memo-edit-state {
+  margin-inline-end: auto;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.memo-edit-state::before { content: "·"; margin-inline-end: 8px; color: var(--line-strong); font-weight: 500; }
+/* Another memo's Edit was refused for this one (Editor, attend): the card's
+   edge beats twice, --line-focus → --primary (2 × --t over --t-morph), then
+   lets go. A ring outside the card's own border. Two names, swapped per
+   call, so a second call replays it. */
+@keyframes edit-attend-a {
+  0%, 50% { box-shadow: 0 0 0 1px var(--line-focus), var(--shadow); }
+  25%, 75% { box-shadow: 0 0 0 1px var(--primary), var(--shadow); }
+  100% { box-shadow: 0 0 0 1px transparent, var(--shadow); }
+}
+@keyframes edit-attend-b {
+  0%, 50% { box-shadow: 0 0 0 1px var(--line-focus), var(--shadow); }
+  25%, 75% { box-shadow: 0 0 0 1px var(--primary), var(--shadow); }
+  100% { box-shadow: 0 0 0 1px transparent, var(--shadow); }
+}
+.memo-card:has(.editor-edit.is-attending-a) { animation: edit-attend-a var(--t-morph) var(--ease); }
+.memo-card:has(.editor-edit.is-attending-b) { animation: edit-attend-b var(--t-morph) var(--ease); }
+
+.editor textarea {
+  width: 100%;
+  resize: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  /* What is typed here becomes .memo-content, so it is set as prose too —
+     with the card's own leading, Han/Latin gap and last-line rule (.memo-card
+     .memo-content), so a paragraph wraps into the same lines on both and a
+     sent memo's text lands where the field drew it. */
+  font-variant-numeric: normal;
+  line-height: 1.7;
+  text-autospace: normal;
+  text-wrap: pretty;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  outline: none;
+  /* The accent marks where typing goes; it reads on both themes' fields
+     (sage on white, pale sage on the dark field). */
+  caret-color: var(--primary);
+  /* autoGrow sets height per input (via its current height, so this really
+     eases): a new line opens smoothly, a sent draft closes the same way. */
+  transition: height var(--t-fast) var(--ease);
+}
+/* Sending: the field keeps focus (so a failed send, or the next memo, goes
+   on in it) but takes no typing until the answer is in. It says so: the
+   caret goes at once, and the text eases back to soft ink after the busy
+   hold, so a quick send never flickers. A failure (or Esc) snaps it back:
+   the resting rule has no colour transition. The edit field's border and
+   ring ride the same list. */
+.editor[aria-busy="true"] textarea {
+  color: var(--ink-soft);
+  caret-color: transparent;
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), height var(--t-fast) var(--ease), color var(--t) var(--ease) var(--t-hold);
+}
+/* Pinned (not UA default) so the over-limit mirror reproduces the exact
+   same line breaks. Create mode only: .editor-edit keeps its own padding,
+   and this rule is source-ordered after it. */
+.editor-create textarea { padding: 2px; }
+.editor textarea::placeholder { color: var(--muted); }
+.editor-context-tag {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  max-width: min(100%, 24rem);
+  padding: 3px 7px;
+  color: var(--primary-dark);
+  background: var(--primary-tint);
+  border-radius: var(--r-xs);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.editor-context-tag span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Over-limit ink: a pointer-transparent mirror of the textarea stacked on
+   top of it. Its text is invisible — only the <mark> background paints, so
+   everything past the cap reads as a red selection over the real glyphs.
+   Box metrics and wrap rules must match the textarea exactly or the tint
+   drifts off the text. */
+.editor-field { position: relative; display: grid; }
+.editor-overflow {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  padding: 2px;
+  color: transparent;
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  letter-spacing: 0;
+  text-autospace: normal;
+  text-wrap: pretty;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  pointer-events: none;
+}
+/* The edit field draws no inset, so neither does its mirror. */
+.editor-edit .editor-overflow { padding: 0; }
+.editor-overflow mark {
+  color: transparent;
+  background: color-mix(in srgb, var(--danger) 26%, transparent);
+  border-radius: 2px;
+}
+
+@keyframes editor-bar-out { to { opacity: 0; transform: translateY(6px); } }
+.editor-count {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  animation: fade-up var(--t-slow) var(--ease) both;
+}
+.editor-count.is-leaving { animation: editor-bar-out var(--t-exit) var(--ease) both; pointer-events: none; }
+/* Over the cap the count turns into words ("1204 over") and steps up a
+   weight; colour only seconds it. */
+.editor-count.is-over { color: var(--danger); font-weight: 600; }
+/* "Preparing image…" while a pressed Send waits for image processing. */
+.editor-status {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  animation: fade-up var(--t-slow) var(--ease) both;
+}
+.editor-status.is-leaving { animation: editor-bar-out var(--t-exit) var(--ease) both; pointer-events: none; }
+/* Create-mode Stop button while a queued send waits on images (phones have no Esc). */
+.editor-stop { animation: fade-up var(--t-slow) var(--ease) both; }
+.editor-stop.is-leaving { animation: editor-bar-out var(--t-exit) var(--ease) both; pointer-events: none; }
+
+.tag-suggest {
+  position: absolute;
+  top: calc(100% - 46px);
+  left: 14px;
+  z-index: 60;
+  display: grid;
+  gap: 2px;
+  min-width: 150px;
+  max-width: 260px;
+  padding: 6px;
+  background: var(--menu-fill);
+  border: 1px solid var(--glass-rim-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--menu-highlight), var(--shadow-lg);
+  /* The menus' own entrance and exit (.action-menu). Filled backwards
+     only, so once in, its opacity is free for the IME pause below. */
+  animation: menu-morph var(--t-slow) var(--ease-spring) backwards;
+  transition: opacity var(--t) var(--ease), visibility 0s;
+}
+/* Opened above the line (Editor, placeSuggest): rises from it instead. */
+.tag-suggest[data-side="up"] { animation-name: menu-morph-up; }
+.tag-suggest.is-closing { animation: menu-out var(--t-fast) var(--ease) both; pointer-events: none; }
+.tag-suggest.is-closing[data-side="up"] { animation-name: menu-out-up; }
+/* An IME is composing (the text is pinyin until it commits): the list
+   steps aside and comes back for the committed word without replaying its
+   entrance. Visibility lands after the fade, so nothing is hit meanwhile. */
+.tag-suggest.is-paused {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+}
+.tag-suggest button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 7px 10px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease);
+}
+/* A finger gets a full row: 31px is a pointer's size. */
+@media (pointer: coarse) { .tag-suggest button { min-height: 40px; } }
+/* One lit row: the pointer moves the active index (Editor, mousemove), so
+   no separate :hover look can light a second row under a resting pointer. */
+.tag-suggest button.is-active { background: var(--wash-strong); color: var(--primary-dark); }
+/* A deep tag gives way from its parent path, never its leaf: the path
+   ellipsizes, the leaf keeps its name (and ellipsizes only past the row). */
+.tag-suggest-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tag-suggest-leaf { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* What matched so far — the run, or a guess's letters — a step up the
+   weight ladder, in the accent's ink. */
+.tag-suggest-hit { font-weight: 600; color: var(--primary-dark); }
+/* Guesses (#wrk → work) under a quiet overline: "Did you mean". */
+.tag-suggest-group { display: grid; gap: 2px; }
+.tag-suggest-overline {
+  padding: 3px 10px 1px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+}
+/* No tag matches: a muted note that writing on makes a new one. Not a
+   row to pick, so it never lights. */
+.tag-suggest-create {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 10px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  cursor: default;
+}
+.tag-suggest-create svg { flex: none; }
+.tag-suggest-create span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* The attachment row folds open with its first tile and shut as its last
+   one leaves (grid-rows 0fr → 1fr, like the link row), handing its gap
+   back while shut so the bar never jumps by a row. The clip lets the
+   tiles' contact shadow through. */
+.editor-attach {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-bottom: -10px;
+  transition: grid-template-rows var(--t) var(--ease), margin-bottom var(--t) var(--ease);
+}
+.editor-attach.is-open {
+  grid-template-rows: 1fr;
+  margin-bottom: 0;
+  transition-duration: var(--t-slow);
+}
+.editor-attach-clip { min-height: 0; overflow: clip; overflow-clip-margin: 3px; }
+/* A lifted tile travels (and casts its shadow) past the row: the clip is
+   only for the fold, and the row stands open while a tile is held. */
+.editor-attach.is-reordering .editor-attach-clip { overflow: visible; }
+.editor-attachments { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
+.attachment {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-xs);
+  animation: pop-in var(--t-slow) var(--ease-pop) both;
+  /* A let-go tile settles back down on the others' glide (REORDER_MS). */
+  transition: scale var(--t-slow) var(--ease-out), box-shadow var(--t-slow) var(--ease-out), border-color var(--t) var(--ease);
+}
+/* The picture is the tile's button: a click opens it in the viewer, a drag
+   (an image not yet sent) moves it. No image callout or native drag on a
+   long press: that press is the lift. */
+.attachment-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: zoom-in;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.attachment-open img { -webkit-user-drag: none; }
+/* The tile clips its overflow, so the ring sits inside its edge. */
+.attachment-open:focus-visible { outline-offset: -2px; }
+/* A finger holding a movable tile presses it in while the 300ms hold builds —
+   after a short beat so a quick tap to view shows nothing — before popping up
+   into .is-lifted with a light buzz. */
+.attachment.is-holding {
+  scale: 0.94;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  transition: scale var(--t-slow) var(--ease) var(--t-fast), border-color var(--t) var(--ease) var(--t-fast), box-shadow var(--t) var(--ease);
+}
+/* Held to reorder: lifted off the row (--t), following the pointer
+   (Editor writes its translate), over the tiles it passes. */
+.attachment.is-lifted {
+  z-index: 2;
+  scale: 1.06;
+  box-shadow: var(--shadow-lg);
+  transition-duration: var(--t);
+}
+.attachment.is-lifted .attachment-open { cursor: grabbing; }
+/* Where letting go would put it: a 2px accent bar in the gap. */
+.attachment-slot {
+  position: absolute;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--primary);
+  pointer-events: none;
+  animation: fade-in var(--t-fast) var(--ease) both;
+  transition: left var(--t-fast) var(--ease), top var(--t-fast) var(--ease);
+}
+/* A file that could not be made into an image: its tile stays a moment
+   (FAILED_TILE_MS), ringed in danger on its tint, then fades. */
+.attachment.is-failed {
+  display: grid;
+  place-items: center;
+  color: var(--danger);
+  background: var(--danger-tint);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+.attachment.is-failed.is-leaving { animation: attach-dissolve var(--t-exit) var(--ease) both; }
+/* Tiles the editor opened with are already on screen in the card: no pop
+   on top of the card stage's cross-fade. */
+.attachment.is-settled { animation: none; }
+/* Exit before unmount: recede, then hand the row the freed width (the
+   trailing negative margin swallows the flex gap so nothing snaps). */
+.attachment.is-removing { animation: attach-out var(--t-slow) var(--ease) both; }
+/* Reduced motion's removal: the tile fades where it stands, then the row
+   closes up at once (the reduce block plays it; Editor settles on either). */
+@keyframes attach-dissolve { to { opacity: 0; } }
+.attachment.is-removing .attachment-remove { pointer-events: none; }
+.attachment img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity var(--t) var(--ease); }
+/* Compressing: the file itself, a shade back, under a small spinner chip;
+   the compressed image takes over the same tile and comes up to full. */
+.attachment.is-busy { display: grid; place-items: center; background: var(--surface-2); }
+.attachment.is-busy > * { grid-area: 1 / 1; }
+.attachment.is-busy img { opacity: 0.6; }
+.attachment-spinner {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: #fff;
+  background: rgba(12, 14, 19, 0.62);
+  border-radius: 50%;
+}
+.attachment-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #fff;
+  background: rgba(12, 14, 19, 0.62);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity var(--t) var(--ease), transform var(--t) var(--ease-spring), background var(--t) var(--ease);
+}
+.attachment:hover .attachment-remove, .attachment-remove:focus-visible { opacity: 1; transform: scale(1); }
+@media (hover: none) { .attachment-remove { opacity: 1; transform: scale(1); } }
+/* Mid-send the × is locked, and the global button:disabled (which outranks
+   the bare class) would show every one at half strength. Where it hides
+   until hovered it stays hidden; hovered or always shown, it dims. */
+.attachment-remove:disabled { opacity: 0; }
+.attachment:hover .attachment-remove:disabled { opacity: 0.5; }
+@media (hover: none) { .attachment-remove:disabled { opacity: 0.5; } }
+/* Fingers get a 32px target anchored in the thumbnail's corner (the coarse
+   hit-area block below): the tile clips anything outside it, so the area
+   grows inward, and 32px keeps the rest of the tile clear. */
+@media (hover: hover) { .attachment-remove:hover { background: var(--danger); } }
+.attachment-remove:active { transform: scale(0.85); }
+/* Sending (App's landCreated): each picture is its own pair, a tile named
+   for the outgoing capture and its cell in the new card for the incoming
+   one, so the tile grows into the cell on the text's beat. Both snapshots
+   fill the moving box and crop as the pictures themselves do, so a square
+   thumbnail opening into a wide cell is never stretched. */
+:root[data-vt-create]::view-transition-group(.sent-img) { animation-duration: var(--t-enter); animation-timing-function: var(--ease-out); }
+:root[data-vt-create]::view-transition-old(.sent-img),
+:root[data-vt-create]::view-transition-new(.sent-img) { block-size: 100%; object-fit: cover; }
+
+/* Under the content, above the bar: the image-link row and the error and
+   conflict lines. Each folds open and shut in place (grid-rows 0fr → 1fr,
+   the inner clipped), and open rows stand 10px apart. The slot's own 2px
+   rim is room for the link field inside the clip; with the gaps either
+   side it leaves the bar 24px under the content while nothing is open, and
+   12px either side of whatever is. */
+.editor-notes { display: grid; padding-block: 2px; }
+.editor-note {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows var(--t) var(--ease), margin-top var(--t) var(--ease), opacity var(--t-fast) var(--ease), visibility 0s var(--t);
+}
+.editor-note.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows var(--t-slow) var(--ease), margin-top var(--t-slow) var(--ease), opacity var(--t) var(--ease), visibility 0s;
+}
+.editor-notes > .is-open ~ .is-open { margin-top: 10px; }
+.editor-note-inner { min-height: 0; overflow: hidden; }
+
+/* The line arrives once: opening, the row's fold and fade are its entrance
+   (a rise inside the fold read as two arrivals, as it did for the sync
+   notice). Only a new complaint replacing one already showing rises in on
+   its own (Editor marks it). A closing line keeps its words while the row
+   folds. */
+.editor-error { margin: 0; color: var(--danger); font-size: var(--fs-sm); font-weight: 500; }
+.editor-error.is-replacing { animation: fade-up var(--t-slow) var(--ease) both; }
+/* A save conflict leaves the draft safe, so it is said calmly, on the sync
+   notice's material: the words and the one way on, no alarm colour. */
+.editor-conflict {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  color: var(--ink-soft);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.editor-conflict p { margin: 0; }
+.editor-conflict .ghost-button { flex: 0 0 auto; }
+
+/* Drag-and-drop target: a dashed veil swells in while a file hovers. */
+.editor-drop {
+  position: absolute;
+  inset: 5px;
+  z-index: 5;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  color: var(--primary-dark);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--primary-tint) 90%, transparent);
+  border: 2px dashed color-mix(in srgb, var(--primary) 55%, transparent);
+  /* 5px inset + the card's 1px border inside its 12px corner: 12 − 6. */
+  border-radius: var(--r-sm);
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.985);
+  pointer-events: none;
+  transition: opacity var(--t) var(--ease), transform var(--t) var(--ease-spring), visibility var(--t);
+}
+.editor.is-dropping .editor-drop { opacity: 1; visibility: visible; transform: none; }
+.editor.is-dropping { border-color: color-mix(in srgb, var(--primary) 50%, var(--line)); }
+/* A drop that would add nothing (not an image, or already 9) says why, in
+   neutral ink: the words carry it, not a warning colour. */
+.editor-drop.is-refusing {
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  border-color: var(--line-strong);
+}
+.editor.is-dropping:has(> .editor-drop.is-refusing) { border-color: var(--line-strong); }
+
+/* Image-link row: the note slot's first row, gliding open under the
+   attachments like the others. Its field's 2px of focus room above and
+   below is the slot's rim, so a shut row is truly 0px tall. */
+.link-pop {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--t) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.link-pop.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows var(--t-slow) var(--ease), opacity var(--t) var(--ease);
+}
+.link-pop-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0 2px;
+  color: var(--muted);
+}
+.link-pop-inner input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 12px;
+  color: var(--ink);
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  outline: none;
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
+}
+.link-pop-inner input::placeholder { color: var(--muted); }
+.link-pop-inner input:focus { border-color: var(--line-focus); }
+.link-pop-add { padding: 7px 13px; color: var(--primary-dark); }
+
+.icon-button.is-active-tool { background: var(--primary-tint); color: var(--primary-dark); }
+
+/* A size container, so the preparing note can leave a bar too narrow for it. */
+.editor-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; container: editor-bar / inline-size; }
+.editor-tools { display: flex; align-items: center; gap: 2px; }
+.editor-actions { display: flex; align-items: center; gap: 8px; }
+/* A send locks the editor at once, but most sends are quicker than a beat:
+   the locked controls dim only if it takes longer, and come back at once.
+   Send's spinner waits the same hold (BUSY_HOLD_MS in Editor), the field's
+   text and the pin pad's keys the same --t-hold. The delay rides each
+   control's opacity, the last entry in its transition list (first for the ×). */
+.editor .ghost-button { transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease); }
+.editor[aria-busy="true"] .icon-button:disabled,
+.editor[aria-busy="true"] .ghost-button:disabled { transition-delay: 0s, 0s, 0s, var(--t-hold); }
+.editor[aria-busy="true"] .attachment-remove:disabled { transition-delay: var(--t-hold), 0s, 0s; }
+/* The preparing note leaves first where it would push Send off the bar
+   (the chip's sending state and a spoken status still say it). */
+@container editor-bar (max-width: 459px) { .editor-status { display: none; } }
+@container editor-bar (max-width: 559px) { .editor-edit .editor-status { display: none; } }
+
+/* Tier A — the one primary action, ported from project-manager's Liquid
+   Glass "download button". The hover swell is physical: padding and radius
+   REALLY grow on the signature spring while the icon eases down to 0.95, so
+   the chip inflates in flow. The negative hover margin lets the right edge
+   (this button is right-anchored) swell outwards too, keeping the growth
+   symmetric. Press tightens the shadow only — no transforms, like the
+   reference. */
+.send-button {
+  --py: 10px;
+  --px: 20px;
+  --py-h: 12px;
+  --px-h: 23px;
+  --rad: var(--r-xl);
+  --rad-h: calc(var(--r-xl) + 4px);
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: var(--py) var(--px);
+  color: var(--ink);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background: var(--dl-fill);
+  -webkit-backdrop-filter: var(--dl-sampling);
+  backdrop-filter: var(--dl-sampling);
+  border: 1.5px solid var(--dl-rim);
+  border-radius: var(--rad);
+  box-shadow: var(--dl-shadow);
+  overflow: hidden;
+  transition:
+    box-shadow var(--t-slow) var(--ease),
+    opacity var(--t-slow) var(--ease),
+    background var(--t-slow) var(--ease),
+    color var(--t-slow) var(--ease),
+    margin-right var(--t-slow) var(--spring),
+    padding var(--t-slow) var(--spring),
+    border-radius var(--t-slow) var(--spring);
+}
+.send-button svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  stroke-width: 2.2;
+  /* The glyph is ink, like the label beside it: the chip is one object. */
+  color: var(--ink);
+  transition: transform var(--t-slow) var(--spring);
+}
+@media (hover: hover) {
+  .send-button:hover:not(:disabled) {
+    margin-right: -3px;
+    padding: var(--py-h) var(--px-h);
+    border-radius: var(--rad-h);
+    box-shadow: var(--dl-hover-shadow);
+  }
+  .send-button:hover:not(:disabled) svg { transform: scale(0.95); }
+}
+.send-button:active:not(:disabled) { box-shadow: var(--dl-active-shadow); }
+/* The plane's own beat, glyph only (EditorActions, SendGlyph): a press draws
+   it back the way it came, and a composer emptied by a send sees it take off
+   and the next one glide in. */
+@media (prefers-reduced-motion: no-preference) {
+  .send-button:active:not(:disabled) .send-glyph { transform: translate(-2px, 2px); transition: transform var(--t-fast) var(--ease-out); }
+  .send-glyph.is-flying { animation: send-glyph-fly 0.52s; }
+}
+/* Off along its own nose, small with distance (190ms ease-in); then up from
+   where it came, on the spring. */
+@keyframes send-glyph-fly {
+  0% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  28% { opacity: 1; }
+  37% { transform: translate(24px, -20px) rotate(10deg) scale(0.7); opacity: 0; animation-timing-function: step-end; }
+  37.1% { transform: translate(-13px, 11px) scale(0.85); opacity: 0; animation-timing-function: var(--ease-spring); }
+  100% { transform: none; opacity: 1; }
+}
+/* Disabled = the resting/inactive state (empty composer): grounded, low. Its
+   shadow mirrors --dl-shadow's three-layer structure — same inset highlight,
+   then two tight, near-flat drops — so that typing the first character (which
+   drops :disabled) INTERPOLATES box-shadow into the full glass shadow: the
+   drops deepen and spread on the transition above and the button reads as
+   lifting up, instead of snapping. (A shadow list only animates when the
+   inset keyword matches per layer; the old --shadow-xs was a lone non-inset
+   drop, which mismatched --dl-shadow's inset first layer and forced a hard,
+   discrete switch.) Opacity — dimmed to 0.5 by the global button:disabled —
+   fades up on the same curve. */
+.send-button:disabled {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 2px 6px rgba(0, 0, 0, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.05);
+}
+/* While the card stage morphs (view ↔ edit) it clips its overflow to tween
+   its height; that same clip slices this button's big glass drop-shadow into
+   a hard-edged rectangle, because the button sits flush against the stage's
+   bottom-right corner. Keep only the inset highlight during the morph — an
+   inset shadow never spills past the border box, so nothing gets clipped —
+   and let the full shadow bloom back through the transition above once the
+   stage settles and .is-morphing drops. */
+.card-stage.is-morphing .send-button:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+/* Saving new images: an accent wash fills the chip from the left as the bytes
+   leave the browser, and the label becomes the percentage. The chip keeps full
+   opacity while it counts — it is reporting work, not refusing a click. */
+.send-button.is-uploading { opacity: 1; }
+/* Sending (or holding a press for a preparing image) is work, not the
+   empty composer's rest: the chip stays lifted at full opacity until its
+   plane has flown, and the spinner crossfades with the send glyph only if the
+   send outlasts the busy hold. */
+.send-button:is(.is-sending, .is-sent) { opacity: 1; box-shadow: var(--dl-shadow); }
+.send-icon-slot { display: inline-grid; place-items: center; }
+.send-icon-slot > * { grid-area: 1 / 1; }
+/* 22px drawn on the spinner's 20: the chip keeps its size. */
+.send-glyph { display: block; margin: -1px; }
+.send-icon-slot .send-glyph { transition: transform var(--t-slow) var(--spring), opacity var(--t) var(--ease); }
+.send-icon-slot.is-spinning .send-glyph {
+  opacity: 0;
+  transform: scale(0.85);
+  transition: transform var(--t-exit) var(--ease), opacity var(--t-exit) var(--ease);
+}
+.send-spinner { display: inline-grid; animation: fade-in var(--t) var(--ease) both; }
+.send-spinner-leaving { display: inline-grid; animation: fade-out var(--t-exit) var(--ease) both; pointer-events: none; }
+.send-progress {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  transform-origin: left center;
+  animation: fade-in var(--t) var(--ease) both;
+  transition: transform var(--t-slow) var(--ease);
+}
+.send-progress.is-leaving { animation: fade-out var(--t-exit) var(--ease) both; pointer-events: none; }
+.send-percent { display: inline-grid; justify-items: center; font-variant-numeric: tabular-nums; }
+.send-percent > span { grid-area: 1 / 1; }
+.send-percent-sizer { visibility: hidden; }
+/* Label and percentage crossfade smoothly instead of hard-cutting. */
+.send-percent-label { transition: opacity var(--t-exit) var(--ease); }
+.send-percent-label.send-percent-sizer { visibility: visible; opacity: 0; }
+.send-percent-value { animation: fade-in var(--t) var(--ease) both; }
+.send-percent-value.is-leaving { animation: fade-out var(--t-exit) var(--ease) both; pointer-events: none; }

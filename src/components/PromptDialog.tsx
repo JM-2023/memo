@@ -2,6 +2,7 @@ import { Check, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { boopCard, useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
+import { useLatest } from "../hooks/useLatest";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { nudgeRefusal, useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import { useReducedMotion } from "../hooks/useReducedMotion";
@@ -91,10 +92,8 @@ export function PromptDialog({
   const bodyId = useId();
   const noteId = useId();
   const mountedRef = useRef(true);
-  const cancelRef = useRef(onCancel);
-  cancelRef.current = onCancel;
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
+  const cancelRef = useLatest(onCancel);
+  const doneRef = useLatest(onDone);
 
   const initial = initialValue.trim();
   function verdict(candidate: string): Verdict {
@@ -119,8 +118,7 @@ export function PromptDialog({
   const busyLook = Boolean(busy) || held;
   // An edited draft isn't thrown away by a stray tap on the backdrop, a
   // sheet pulled down or Back; Esc, Cancel and the explicit close still go.
-  const dirtyRef = useRef(false);
-  dirtyRef.current = value !== initialValue;
+  const dirtyRef = useLatest(value !== initialValue);
 
   const overlayRef = useModalA11y<HTMLDivElement>({
     onEscape: requestClose,

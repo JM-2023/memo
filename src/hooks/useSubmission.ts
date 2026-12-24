@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
+import { useLatest } from "./useLatest";
 import { BUSY_HOLD_MS } from "../lib/motion";
 import type { EditorSubmission } from "../components/Editor";
 import type { NewImagePayload } from "../lib/types";
@@ -175,8 +176,7 @@ export function useSubmission({
   // Synchronous mirror of state.phase and busy so event handlers running
   // before the next commit read the live transition, never a stale closure.
   const phaseRef = useRef<SubmissionPhase>(state.phase);
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
+  const busyRef = useLatest(busy);
   // Stable across ambiguous failures; rotated only when a create lands or
   // hands off to the next draft, keeping retries idempotent.
   const draftIdRef = useRef(crypto.randomUUID());
@@ -191,7 +191,7 @@ export function useSubmission({
   const [spinnerShown, setSpinnerShown] = useState(false);
 
   // Latest render values for async callbacks and effects.
-  const latestRef = useRef({
+  const latestRef = useLatest({
     mode,
     busy,
     compressing,
@@ -210,25 +210,6 @@ export function useSubmission({
     onReturnFocus,
     onError
   });
-  latestRef.current = {
-    mode,
-    busy,
-    compressing,
-    dirty,
-    ready,
-    hasPayload,
-    readDraft,
-    onSubmit,
-    onCloseClean,
-    onBeforeStart,
-    onQueued,
-    onStoppedQueued,
-    onCommitEmpty,
-    onHandoff,
-    onRestoreField,
-    onReturnFocus,
-    onError
-  };
 
   function transition(action: SubmissionAction) {
     const next = submissionReducer({ phase: phaseRef.current, uploadPercent: null, error: null }, action);

@@ -481,7 +481,7 @@ function HeatmapView({ countsByDay, minDay, activeDay, period, onPickDay, onPage
         {leaving ? (
           <div
             key={`leave-${leaving.serial}`}
-            ref={(node) => node?.setAttribute("inert", "")}
+            inert
             className={`heat-leaving${leaving.dir > 0 ? " leave-left" : leaving.dir < 0 ? " leave-right" : " leave-fade"}`}
             aria-hidden="true"
             onAnimationEnd={(event) => {

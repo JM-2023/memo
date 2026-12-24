@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
+import { useLatest } from "./useLatest";
 
 /** A review card counts as seen once this share of it — or of the screen,
     for a card taller than the screen — has shown for its reading time. */
@@ -38,10 +39,8 @@ export function reviewReadingMs(slot: Element): number {
  * outside the review view.
  */
 export function useReviewSeen(feedRef: RefObject<HTMLElement | null>, ids: readonly string[], seen: ReadonlySet<string>, onSeen: (id: string) => void): void {
-  const seenRef = useRef(seen);
-  seenRef.current = seen;
-  const onSeenRef = useRef(onSeen);
-  onSeenRef.current = onSeen;
+  const seenRef = useLatest(seen);
+  const onSeenRef = useLatest(onSeen);
   // The list itself, not what has been seen of it: seeing a card must not
   // restart the clocks of the cards beside it.
   const key = ids.join("\n");

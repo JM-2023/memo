@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useLayer } from "../hooks/useLayer";
 import { afterExit, continueFrom, paintedFrameOf, type PaintedFrame } from "../hooks/useOverlayExit";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import { sheetMode, SHEET_QUERY, useSheet } from "../hooks/useSheet";
 import { EXIT_MS, T_EXIT, T_FAST } from "../lib/motion";
 
 /** ARIA wiring for the trigger button — spread it onto the button. */
@@ -111,10 +112,26 @@ function fitRoom(room: number): number {
 }
 
 /**
+ * The phone's version of the surface: the same panel as a bottom sheet, over
+ * the dialogs' scrim and with their gestures (useSheet) — a tap on the scrim
+ * or a pull down closes it. Its own component so that the touch guard a sheet
+ * needs stands only while one is up, not for every closed menu on the page.
+ */
+function MenuSheet({ closing, onDismiss, children }: { closing: boolean; onDismiss: () => void; children: ReactNode }) {
+  const backdrop = useSheet(onDismiss);
+  return (
+    <div className={`overlay menu-overlay${closing ? " is-closing" : ""}`} {...backdrop}>
+      {children}
+    </div>
+  );
+}
+
+/**
  * Popover action menu (opaque floating surface). Owns open state, closes on
  * outside pointer-down and Escape, and animates in via .action-menu CSS.
  * Closing holds the panel one beat in a "closing" phase so it can play the
- * reverse morph before unmounting.
+ * reverse morph before unmounting. On a phone the panel is a bottom sheet
+ * instead of a popover, wherever it was opened from.
  */
 export function Menu({ trigger, children, align = "right", className, panelClassName, portal = false, kind = "menu", panelLabel, openSignal, openSignalFocus, openSignalAnchor }: MenuProps) {
   const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed");
@@ -126,7 +143,10 @@ export function Menu({ trigger, children, align = "right", className, panelClass
   // Explicit viewport coordinates for a context-menu open: portals the panel
   // away from an off-screen trigger while staying cleared for trigger clicks.
   const [pointAnchor, setPointAnchor] = useState<{ x: number; y: number } | null>(null);
-  const portaled = portal || pointAnchor !== null;
+  // Decided as it opens, not subscribed to: a card per memo holds a menu, and
+  // only the open one has a presentation to choose.
+  const [sheet, setSheet] = useState(false);
+  const portaled = !sheet && (portal || pointAnchor !== null);
   // In-flow (non-portal) panels open downward unless that would run past the
   // viewport bottom while the space above has room — see the flip effect.
   const [flipUp, setFlipUp] = useState(false);
@@ -236,6 +256,7 @@ export function Menu({ trigger, children, align = "right", className, panelClass
     // Re-opened mid-exit: remember the frame on screen, so the entrance
     // carries on from it instead of restarting from transparent.
     framePendingRef.current = paintedFrameOf(panelRef.current);
+    setSheet(sheetMode());
     setPhase("open");
   }
 
@@ -351,6 +372,8 @@ export function Menu({ trigger, children, align = "right", className, panelClass
     if (!open) return;
     const panel = panelRef.current;
     function onPointerDown(event: PointerEvent) {
+      // A sheet's scrim covers the page and closes it itself (MenuSheet).
+      if (sheet) return;
       const target = event.target as Node;
       if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return;
       requestClose(false);
@@ -445,7 +468,7 @@ export function Menu({ trigger, children, align = "right", className, panelClass
       window.clearTimeout(typeaheadRef.current.timer);
       typeaheadRef.current.text = "";
     };
-  }, [open, kind]);
+  }, [open, kind, sheet]);
 
   // Portal mode (explicit `portal` or a context-menu `pointAnchor`): measure,
   // then place before paint so the panel never flashes at a wrong position.
@@ -505,7 +528,7 @@ export function Menu({ trigger, children, align = "right", className, panelClass
   // menu sits under the band (app.css, .memo-slot's lift), so an upward panel
   // measured to the viewport top would open behind it.
   useLayoutEffect(() => {
-    if (!open || portaled) return;
+    if (!open || portaled || sheet) return;
     const anchor = rootRef.current;
     const panel = panelRef.current;
     if (!anchor || !panel) return;
@@ -529,7 +552,17 @@ export function Menu({ trigger, children, align = "right", className, panelClass
     const height = Math.min(panelHeight, viewportHeight - 8 - (ceiling + 8));
     const panelTop = Math.max(ceiling + 8, viewportHeight - 8 - height);
     setFit({ top: Math.round(panelTop - rect.top), maxHeight: height < panelHeight ? fitRoom(height) : null });
-  }, [open, portaled]);
+  }, [open, portaled, sheet]);
+
+  // Turned sideways (or a window widened) past the width sheets are for: the
+  // presentation no longer fits the screen, so the menu lets go of it.
+  useEffect(() => {
+    if (!open || !sheet) return;
+    const phone = window.matchMedia(SHEET_QUERY);
+    const close = () => requestClose(false);
+    phone.addEventListener("change", close);
+    return () => phone.removeEventListener("change", close);
+  }, [open, sheet]);
 
   useEffect(() => {
     if (!open || !portaled) return;
@@ -581,7 +614,7 @@ export function Menu({ trigger, children, align = "right", className, panelClass
       <div
         ref={panelRef}
         id={panelId}
-        className={`action-menu align-${align}${portaled ? " is-portal" : ""}${flipUp ? " is-up" : ""}${instant ? " is-instant" : ""}${phase === "closing" ? " is-closing" : ""}${panelClassName ? ` ${panelClassName}` : ""}`}
+        className={`action-menu align-${align}${sheet ? " is-sheet" : ""}${portaled ? " is-portal" : ""}${flipUp ? " is-up" : ""}${instant ? " is-instant" : ""}${phase === "closing" ? " is-closing" : ""}${panelClassName ? ` ${panelClassName}` : ""}`}
         style={panelStyle}
         role={kind === "panel" ? "dialog" : "menu"}
         aria-label={panelLabel}
@@ -620,7 +653,18 @@ export function Menu({ trigger, children, align = "right", className, panelClass
           "aria-controls": phase !== "closed" ? panelId : undefined
         })}
       </div>
-      {portaled ? (panel ? createPortal(panel, document.body) : null) : panel}
+      {!panel ? null : sheet ? (
+        createPortal(
+          <MenuSheet closing={phase === "closing"} onDismiss={() => requestClose(true)}>
+            {panel}
+          </MenuSheet>,
+          document.body
+        )
+      ) : portaled ? (
+        createPortal(panel, document.body)
+      ) : (
+        panel
+      )}
     </div>
   );
 }

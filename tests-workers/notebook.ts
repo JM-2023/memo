@@ -103,14 +103,22 @@ export function cookieHeader(setCookie: string): string {
   return setCookie.split(";", 1)[0];
 }
 
-export function context(request: Request, params: Record<string, string> = {}, bindings: AppEnv = appEnv): AppContext {
+/** `after` collects what the handler leaves for after its answer. */
+export function context(
+  request: Request,
+  params: Record<string, string> = {},
+  bindings: AppEnv = appEnv,
+  after: Promise<unknown>[] = []
+): AppContext {
   return {
     request,
     env: bindings,
     functionPath: new URL(request.url).pathname,
     params,
     data: {},
-    waitUntil() {},
+    waitUntil(promise: Promise<unknown>) {
+      after.push(promise);
+    },
     passThroughOnException() {},
     async next() {
       return new Response(null, { status: 404 });
@@ -125,17 +133,19 @@ export interface CallOptions {
   body?: unknown;
   params?: Record<string, string>;
   origin?: string;
+  after?: Promise<unknown>[];
 }
 
 /** Run one handler as a browser (cookie, same origin) or an assistant (bearer) would call it. */
 export function call(handler: (context: AppContext) => Promise<Response>, path: string, options: CallOptions = {}): Promise<Response> {
-  const { method = options.body === undefined ? "GET" : "POST", cookie, bearer, body, params, origin = ORIGIN } = options;
+  const { method = options.body === undefined ? "GET" : "POST", cookie, bearer, body, params, origin = ORIGIN, after } = options;
   const headers: Record<string, string> = {};
   if (cookie) headers.Cookie = cookie;
   if (bearer) headers.Authorization = `Bearer ${bearer}`;
   if (method !== "GET" && !bearer) headers.Origin = origin;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  return handler(context(new Request(`${origin}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }), params));
+  const request = new Request(`${origin}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  return handler(context(request, params, appEnv, after));
 }
 
 export async function sealText(keys: NotebookKeys, memoId: string, text: string, sealedKey?: string | null): Promise<string> {
@@ -159,6 +169,14 @@ export async function sealedImage(keys: NotebookKeys, memoId: string, id: string
     meta: await sealImageMeta(key, id, { mime: "image/png", width: 1, height: 1, bytes: bytes.length }),
     ...(thumb ? { thumb: await sealImage(key, id, "thumb", "image/webp", new Uint8Array(thumb)) } : {})
   };
+}
+
+/** Put an uploaded image's row back into the form releases before binary columns wrote. */
+export async function storeAsBase64(image: { id: string; data: string; thumb?: string }): Promise<void> {
+  await env.DB
+    .prepare("UPDATE memo_images SET data_base64 = ?, thumb_base64 = ?, data = NULL, thumb = NULL WHERE id = ?")
+    .bind(image.data, image.thumb ?? null, image.id)
+    .run();
 }
 
 export async function syncCounter(): Promise<number> {

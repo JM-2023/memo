@@ -1,5 +1,6 @@
 import { Check, Copy, ImageOff, ListChecks, MoreHorizontal, Pencil, Pin, PinOff, RotateCcw, Share, Tags, Trash2, Waypoints, X } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { useLatest } from "../hooks/useLatest";
 import { externalImagesOf } from "../lib/content";
 import { formatTime } from "../lib/dates";
 import { isUnfolded, rememberFold } from "../lib/foldMemory";
@@ -354,7 +355,7 @@ const SELECT_RING_MAX_MS = 90;
  * ring land at once on the cap, and a review masthead above the list
  * shifted the count by one. Rendered inside the feed; draws nothing.
  */
-export function SelectRingStagger({ active, feedRef }: { active: boolean; feedRef: RefObject<HTMLElement> }) {
+export function SelectRingStagger({ active, feedRef }: { active: boolean; feedRef: RefObject<HTMLElement | null> }) {
   useLayoutEffect(() => {
     const feed = feedRef.current;
     if (!active || !feed) return;
@@ -476,7 +477,7 @@ function ContentTaskProgress({ content }: { content: string }) {
 const HOLD_MS = 450;
 const HOLD_SLOP_PX = 8;
 /** Pressed here, a hold or a right-click is the platform's (a link's or picture's own menu, a field). */
-const NATIVE_PRESS = "a[href], img, .memo-image, input, textarea, [contenteditable], .action-menu";
+const NATIVE_PRESS = "a[href], img, .memo-image, input, textarea, [contenteditable], .action-menu, .menu-overlay";
 
 /**
  * After a hold has picked a card, the finger is still down: the long press
@@ -529,8 +530,7 @@ interface MemoSelectOverlayProps {
  */
 function MemoSelectOverlay({ content, when, selected, onToggle }: MemoSelectOverlayProps) {
   const { tr } = useI18n();
-  const onToggleRef = useRef(onToggle);
-  onToggleRef.current = onToggle;
+  const onToggleRef = useLatest(onToggle);
   const pressRef = useRef<{ pointer: number; x: number; y: number; timer: number } | null>(null);
   const cancelPress = useCallback(() => {
     const press = pressRef.current;
@@ -621,8 +621,7 @@ export function MemoCard(props: MemoCardProps) {
 
   // A touch held still on the card opens select mode with it picked — the
   // phone's way into selection, where no shift key or ⋯ hover exists.
-  const onSelectRef = useRef(props.onSelect);
-  onSelectRef.current = props.onSelect;
+  const onSelectRef = useLatest(props.onSelect);
   const holdRef = useRef<{ pointer: number; x: number; y: number; timer: number } | null>(null);
   const [holding, setHolding] = useState(false);
   const releaseHold = useCallback(() => {
@@ -731,8 +730,7 @@ export function MemoCard(props: MemoCardProps) {
 
   // One stable task callback for every row (rows pass their own lineKey), so
   // memoized MemoLines don't re-render just because the card did.
-  const onToggleTaskRef = useRef(props.onToggleTask);
-  onToggleTaskRef.current = props.onToggleTask;
+  const onToggleTaskRef = useLatest(props.onToggleTask);
   const toggleTask = useCallback((lineKey: number, checked: boolean) => onToggleTaskRef.current(lineKey, checked), []);
 
   // The select overlay is the card's only control in selection mode. `inert`

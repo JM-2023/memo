@@ -1,16 +1,35 @@
-name = "your-pages-project"
+name = "your-worker"
+# What `npm run build` compiles functions/ into.
+main = "dist-worker/index.js"
 compatibility_date = "2026-06-22"
 compatibility_flags = ["nodejs_compat"]
-pages_build_output_dir = "dist"
+
+# The only public address. Keep these two off: a workers.dev address or a preview
+# URL would be one more door to the same notebook, outside your own zone's rules.
+routes = [{ pattern = "notes.example", custom_domain = true }]
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "dist"
+binding = "ASSETS"
+# A missing /assets/ file gets a real 404, from assets/404.html. Unknown paths of
+# the app get its page all the same, from functions/[[path]].ts.
+not_found_handling = "404-page"
+# The Worker answers everything but the files it has nothing to add to. The same
+# list as "exclude" in public/_routes.json, which is what Pages reads.
+run_worker_first = ["/*", "!/assets/*", "!/mcp/*", "!/favicon.svg", "!/manifest.webmanifest", "!/robots.txt", "!/theme-init.js"]
 
 [[d1_databases]]
 binding = "DB"
 database_name = "your-d1-database"
 database_id = "00000000-0000-0000-0000-000000000000"
 
+# Visits to the second name are redirected to the first. There are none while
+# workers_dev is off.
 [vars]
 CANONICAL_HOST = "notes.example"
-PRODUCTION_PAGES_HOST = "your-pages-project.pages.dev"
+PRODUCTION_PAGES_HOST = "your-worker.your-subdomain.workers.dev"
 
 [observability]
 enabled = true

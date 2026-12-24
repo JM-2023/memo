@@ -1,6 +1,6 @@
 /**
  * The live icons' drawings: parts on a 24 grid, after the Soft Glass kit's
- * set. Most are its own; monitor, todo, contrast, brain, drive, export,
+ * set. Most are its own; monitor, todo, sliders, contrast, brain, drive, export,
  * import, reset, exit and plane are drawn in the same hand.
  * lib/liveIcon.ts paints them.
  *
@@ -41,7 +41,7 @@ export type LiveIconName =
   | "inbox" | "sparkle" | "trash"
   | "monitor" | "sun" | "moon"
   | "tag" | "image" | "link" | "todo" | "bookmark"
-  | "contrast" | "globe" | "brain" | "lock" | "key" | "bot" | "drive" | "export" | "import" | "reset" | "exit"
+  | "sliders" | "contrast" | "globe" | "brain" | "lock" | "key" | "bot" | "drive" | "export" | "import" | "reset" | "exit"
   | "plane";
 
 export const LIVE_ICON_ART: Record<LiveIconName, IconArt> = {
@@ -139,6 +139,18 @@ export const LIVE_ICON_ART: Record<LiveIconName, IconArt> = {
   bookmark: {
     parts: [["f", "M6.5 4.8a2.3 2.3 0 0 1 2.3-2.3h6.4a2.3 2.3 0 0 1 2.3 2.3v15.4a.8.8 0 0 1-1.3.6L12 17.3l-4.2 3.5a.8.8 0 0 1-1.3-.6z"]],
     moves: [[-1, "y", -1.7]]
+  },
+  // Each knob is nudged along its track, one either way.
+  sliders: {
+    parts: [
+      ["s", "M3.6 7.6h6.9M19.7 7.6h.7M3.6 16.4h.7M13.5 16.4h6.9", 2.2],
+      ["f", "M12 7.6a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0 -6.2 0z"],
+      ["f", "M5.8 16.4a3.1 3.1 0 1 0 6.2 0a3.1 3.1 0 1 0 -6.2 0z"]
+    ],
+    moves: [
+      [1, "x", -1.5],
+      [2, "x", 1.5]
+    ]
   },
   // Day and night trade sides, once round.
   contrast: {

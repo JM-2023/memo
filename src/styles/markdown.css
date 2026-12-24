@@ -1,0 +1,432 @@
+/* ---- Markdown ---------------------------------------------------------
+   Per-line grammar: every construct fits one visual line, so rows keep
+   their 1:1 mapping with the diff replay's clones. No vertical margins —
+   a clone measures its row's top and re-renders the same block inside a
+   grid wrapper, so any margin would offset the copy from the original
+   (padding is safe: it stays inside the border box). */
+/* Same proportions the share card sets these at (22/19 against a 17px body),
+   so one note reads with one hierarchy in both media. h2 used to be 1.2px
+   above the body and leaned on a heavier weight to look like a heading; it is
+   a step now, and h3 does what it does on paper — body size, bolder. */
+.memo-content .md-h1 { font-size: 1.3em; line-height: 1.5; font-weight: 700; padding-top: 3px; }
+.memo-content .md-h2 { font-size: 1.12em; line-height: 1.55; font-weight: 700; padding-top: 2px; }
+.memo-content .md-h3 { font-weight: 700; }
+
+/* List rows: marker in ::before, content in one flex body span (min-width
+   keeps overflow-wrap working inside flex). */
+.md-li { display: flex; gap: 9px; padding-inline-start: calc(var(--md-depth, 0) * 18px); }
+.md-li > .md-body { flex: 1 1 auto; min-width: 0; }
+/* line box ≈ 25.8px (0.95rem × 1.7) — margins center the fixed markers. */
+.md-bullet::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: 10px; border-radius: 50%; background: var(--muted); }
+.md-ordered::before { content: attr(data-ord) "."; flex: none; min-width: 1.1em; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* "10." would widen its box and push its text ~6px right of "9.". Each digit
+   past the first hangs into the margin instead (the box grows leftward by the
+   same 1ch it gains), so the periods and the text keep one column. */
+.md-ordered[data-wide]::before { min-width: calc(1.1em + 1ch); margin-inline-start: -1ch; }
+.md-ordered[data-wide="3"]::before { min-width: calc(1.1em + 2ch); margin-inline-start: -2ch; }
+/* The task box is a real element — a button in the live feed, the same-
+   geometry inert span in trash cards, ghosts and replay clones — so the
+   checkbox can be clicked, focused and CSS-transitioned. The tick paints in
+   ::after on its own layer (it fades/scales independently of the box fill);
+   ::before is an invisible hit-area extender around the 15px control. */
+.md-task-box {
+  position: relative;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 5px;
+  padding: 0;
+  border-radius: var(--r-xs);
+  border: 1.5px solid var(--line-strong);
+  background: transparent;
+  transition: border-color var(--t) var(--ease), background-color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.md-task-box::before { content: ""; position: absolute; inset: -6px; }
+/* A finger gets a 35px target around the 15px box. */
+@media (pointer: coarse) { .md-task-box::before { inset: -10px; } }
+/* The tick is a mask over the fill's ink rather than a white glyph: dark's
+   accent is pale, and white on it barely read (1.7:1). --primary-ink is what
+   every other mark on a primary fill already uses. */
+.md-task-box::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--primary-ink);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / 9px 9px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='4.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / 9px 9px no-repeat;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity var(--t) var(--ease), transform var(--t) var(--ease);
+}
+.md-task.is-done .md-task-box { border-color: var(--primary); background-color: var(--primary); }
+/* Checking pops the tick on the overshoot curve, like the select ring's
+   check; unchecking (the base rule's transition) recedes without a bounce. */
+.md-task.is-done .md-task-box::after {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity var(--t) var(--ease), transform var(--t-slow) var(--ease-pop);
+}
+button.md-task-box { cursor: pointer; }
+/* Hover only where there is one: a tap's sticky hover left a sage edge on
+   an open box, which read as half-checked. */
+@media (hover: hover) { button.md-task-box:hover { border-color: var(--primary); } }
+button.md-task-box:active { transform: scale(0.88); }
+/* The done strike draws itself left to right (--t-slow, --ease-out) and,
+   unticked, retracts the way it came without a bounce. It is a 1px line in
+   the text's own colour painted as the inline run's background, not a
+   text decoration: each line of a wrapped task gets its own (clone), and
+   a search-hit highlight, which repaints decorations in its own colour,
+   never conjures one under an open task. */
+.md-task > .md-body { transition: color var(--t) var(--ease); }
+.md-task.is-done > .md-body { color: var(--muted); }
+.md-task-text {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-repeat: no-repeat;
+  background-position: 0 55%;
+  background-size: 0% 1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition: background-size var(--t-slow) var(--ease);
+}
+.md-task.is-done .md-task-text { background-size: 100% 1px; transition: background-size var(--t-slow) var(--ease-out); }
+/* Reduced motion fades the whole line in instead (still.css): its colour rides
+   this registered property, which can ease where a gradient cannot. */
+@property --task-strike { syntax: "<color>"; inherits: false; initial-value: transparent; }
+
+.md-quote { border-inline-start: 2px solid color-mix(in srgb, var(--primary) 42%, var(--line)); padding-inline-start: 12px; color: var(--ink-soft); }
+.md-hr { display: flex; align-items: center; min-height: 1.4em; }
+.md-hr::before { content: ""; width: 100%; height: 1px; background: var(--line-strong); }
+
+/* Table rows. Every "|" line is an independent equal-column grid, so rows
+   align across the card with no shared table box — a lone replay clone lays
+   out exactly like the same row inside the card. The delimiter line renders
+   as the header rule; .is-th (row right above a delimiter) is the header. */
+.md-tr {
+  display: grid;
+  grid-template-columns: repeat(var(--md-cols, 1), minmax(0, 1fr));
+  column-gap: 12px;
+  padding-block: 3px;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.md-tr.is-th { font-weight: 600; border-bottom: none; }
+.md-trule { display: flex; align-items: center; min-height: 9px; }
+.md-trule::before { content: ""; width: 100%; height: 1px; background: var(--line-strong); }
+
+.memo-content strong { font-weight: 700; }
+.memo-content del { color: var(--muted); text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
+.memo-content mark {
+  background: linear-gradient(transparent 58%, var(--mark-stroke) 58%);
+  color: inherit;
+  padding: 0 1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* Selecting inside ==marked== text would otherwise show only the selection
+   tint over half a line; a deeper wash of the accent reads on it in both
+   themes. */
+.memo-content mark::selection { background: color-mix(in srgb, var(--primary) 32%, transparent); }
+@media (forced-colors: active) {
+  .memo-content mark { background: Mark; color: MarkText; forced-color-adjust: none; }
+}
+.memo-content code {
+  font-family: var(--font-mono);
+  font-size: 0.855em;
+  background: var(--surface-3);
+  border-radius: var(--r-xs);
+  padding: 1.5px 5px;
+  margin-inline: 1px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* Trash cards mute everything; sage accents step back to neutrals. */
+.memo-card.is-trash .md-quote { border-color: var(--line-strong); }
+.memo-card.is-trash .md-task.is-done .md-task-box { border-color: var(--muted); background-color: var(--muted); }
+
+.memo-tag {
+  display: inline-block;
+  margin: 0 1px;
+  padding: 1px 8px 2px;
+  color: var(--primary-dark);
+  background: var(--primary-tint);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.5;
+  /* A tag long enough to wrap reads from the start, like the prose around
+     it: a <button> would centre its lines. */
+  text-align: start;
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease), color var(--t) var(--ease), opacity var(--t) var(--ease);
+}
+/* Hover/press feedback only on the clickable form (tint deepens, a hairline
+   ring surfaces — no movement); trash view renders tags as inert spans
+   (.is-static) that must not react. Press sinks the pill inward. */
+@media (hover: hover) {
+  button.memo-tag:hover {
+    background: var(--primary-tint-strong);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent);
+  }
+}
+button.memo-tag:active {
+  background: color-mix(in srgb, var(--primary) 15%, var(--primary-tint));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--primary) 36%, transparent),
+    inset 0 1.5px 3px color-mix(in srgb, var(--primary) 24%, transparent);
+}
+.memo-tag.is-static { opacity: 0.8; }
+/* A nested tag reads by its leaf: the path above it ("#life/") a weight
+   and a shade quieter (memoLines' tagLabel). A colour of its own, not an
+   opacity, so it keeps 4.5:1 on the pill at rest and hovered. */
+.memo-tag-parent { color: var(--tag-parent); font-weight: 400; }
+
+/* One cell cap for every count, so more images never mean bigger cells: two
+   or four images sit two-wide (a pair, a 2×2), every other count three-wide,
+   and cells shrink together on narrow cards. A lone image keeps its own
+   shape (--media-ratio, clamped to 2:3…16:9 from the stored size) inside a
+   --single-box square, reserving its height before any byte arrives. */
+.memo-images {
+  --cell-max: 180px;
+  --single-box: 320px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, var(--cell-max)));
+  gap: 6px;
+  margin-top: 2px;
+}
+.memo-images.cols-2 { grid-template-columns: repeat(2, minmax(0, var(--cell-max))); }
+/* Registered so the box can ease between shapes: a lone link is drawn
+   square until its picture loads and the browser knows its real shape
+   (MemoCard adds .is-reshaping for just that change; any other ratio change
+   — an edit swapping the picture — lands at once, where MemoStage measures
+   it). */
+@property --media-ratio { syntax: "<number>"; inherits: true; initial-value: 1; }
+.memo-images.count-1 { grid-template-columns: minmax(0, calc(var(--single-box) * min(1, var(--media-ratio, 1)))); }
+.memo-images.count-1.is-reshaping { transition: --media-ratio var(--t-slow) var(--ease-out); }
+.memo-images.count-1 > .memo-image { aspect-ratio: var(--media-ratio, 1); }
+.memo-image {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  transition: background-color var(--t) var(--ease);
+}
+/* A tile opens the viewer; a failed one retries instead (pointer). */
+.memo-image:not(.is-failed) { cursor: zoom-in; }
+/* A neutral ground while a stored or linked image loads; it retires once
+   the picture paints so transparent images keep the card behind them —
+   crossfading with the picture's own arrival below. */
+.memo-image.is-loading,
+.memo-image.is-arriving:not([data-developed]) { background: var(--surface-2); }
+/* A wait past a beat (300ms) sweeps a band a step lighter than the ground
+   across it; a load that lands inside the beat shows the flat ground only.
+   The tile has its box already, so nothing here moves the layout. */
+.memo-image:is(.is-loading:not(.is-failed), .is-arriving:not([data-developed]))::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, var(--tile-shimmer) 50%, transparent 80%);
+  translate: -100% 0;
+  pointer-events: none;
+  animation: fade-in var(--t) var(--ease) 0.3s both, tile-shimmer 1.4s var(--ease) 0.3s infinite;
+}
+@keyframes tile-shimmer { to { translate: 100% 0; } }
+/* A picture that had to be waited for develops once it has decoded
+   (StoredImage marks the tile data-developed): out of an 8px blur, over
+   the ground, on --t-slow. One already in memory at mount draws at once,
+   so ghost and replay copies stay pixel-identical. Until then a partly
+   loaded picture stays hidden rather than painting in strips. */
+.memo-image.is-loading img,
+.memo-image.is-arriving:not([data-developed]) img { opacity: 0; }
+.memo-image.is-arriving[data-developed] img { animation: image-develop var(--t-slow) var(--ease-out) backwards; }
+@keyframes image-develop { from { opacity: 0; filter: blur(8px); } }
+.memo-image.is-failed { border-style: dashed; border-color: var(--line-strong); }
+.memo-image-failed {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: center;
+  transition: color var(--t) var(--ease);
+}
+@media (hover: hover) { .memo-image.is-failed:hover .memo-image-failed { color: var(--ink-soft); } }
+/* One hover cue: the photo itself brightens a touch (the hairline border
+   already separates it from the card). Press dims it back down. */
+.memo-image img { width: 100%; height: 100%; object-fit: cover; display: block; transition: filter var(--t) var(--ease); }
+@media (hover: hover) {
+  .memo-image:hover img { filter: brightness(1.06); }
+}
+.memo-image:active img { filter: brightness(0.94); }
+.memo-image:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 78%, transparent); outline-offset: 2px; }
+/* External links wear a small corner badge; the bytes never touch D1. */
+.memo-image .ext-badge {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: #fff;
+  background: rgba(12, 14, 19, 0.55);
+  border-radius: 50%;
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+.memo-image-broken {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  aspect-ratio: 1;
+  padding: 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: center;
+  background: var(--surface-2);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .memo-image-broken:hover { background: var(--surface-3); color: var(--ink-soft); text-decoration: none; } }
+.memo-image-broken:active { transform: scale(0.98); }
+
+.memo-card.is-trash { border-style: dashed; }
+.memo-card.is-trash .memo-content { color: var(--ink-soft); }
+/* The stamp shares the row with Restore and the ⋯; on a 320px phone it
+   truncates instead of wrapping, so the header keeps its one-line height. */
+.memo-card.is-trash .memo-time { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.memo-card.is-trash .memo-head-right { flex-shrink: 0; }
+/* The dashed edge is the trash card's one accent; its stamp says the state
+   in words, the word at 600, in the ordinary meta colour (red stays with
+   the actions that destroy). */
+.memo-time-state { font-weight: 600; }
+
+.feed-empty { display: grid; justify-items: center; gap: 6px; padding: 56px 20px; color: var(--muted); text-align: center; animation: rise-in var(--t-enter) var(--ease-out) both; }
+/* Empty review day: the settings shortcut sits under the explanation. */
+.feed-empty-action { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; border: 1px solid var(--line-strong); }
+.feed-empty-action svg { color: var(--muted); }
+.feed-empty p { margin: 0; }
+.feed-empty-title { color: var(--ink-soft); font-size: var(--fs-lg); font-weight: 600; }
+
+/* The foot of a list that ran out while a cold start still loads older
+   pages (FeedEnd): one quiet line in the sync notice's voice, without its
+   surface — size, weight and the muted ink carry it. It opens and closes its
+   own room the way the notice's slot does (@starting-style and .is-leaving,
+   rows 0fr ↔ 1fr with the fade and -14px offsetting the feed's row gap so
+   nothing below snaps on unmount), and its spinner waits out the busy hold. */
+.feed-end-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--t-slow) var(--ease-out), margin-top var(--t-slow) var(--ease-out), opacity var(--t-slow) var(--ease-out);
+}
+@starting-style {
+  .feed-end-slot { grid-template-rows: 0fr; margin-top: -14px; opacity: 0; }
+}
+.feed-end-slot.is-leaving {
+  grid-template-rows: 0fr;
+  margin-top: -14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows var(--t-exit) var(--ease), margin-top var(--t-exit) var(--ease), opacity var(--t-exit) var(--ease);
+}
+.feed-end-clip { min-height: 0; overflow: hidden; }
+.feed-end {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px 18px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+.feed-end > svg,
+.feed-end-spinner { flex: none; color: var(--muted); }
+.feed-end-spinner { display: inline-grid; animation: fade-in var(--t) var(--ease) var(--t-hold) both; }
+.feed-end-text { min-width: 0; }
+
+/* The foot of a list that has all arrived (FeedFoot): one quiet line
+   between two 24px hairlines, after the feed rather than in it. It waits
+   unseen until it is scrolled to, then rises in once. */
+.feed-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: calc(100% - var(--content-inset) * 2);
+  margin: 0;
+  padding: 28px 0 40px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: center;
+  opacity: 0;
+}
+.feed-foot.is-shown { opacity: 1; animation: rise-in var(--t-enter) var(--ease-out) both; }
+.feed-foot::before,
+.feed-foot::after { content: ""; flex: none; width: 24px; height: 1px; background: var(--line); }
+.feed-foot-text { min-width: 0; overflow-wrap: anywhere; }
+/* The first day: a way back to the start of the notebook. */
+.feed-foot-date {
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  border-radius: var(--r-xs);
+  transition: color var(--t) var(--ease), text-decoration-color var(--t) var(--ease);
+}
+@media (hover: hover) { .feed-foot-date:hover { color: var(--ink); text-decoration-color: currentColor; } }
+
+/* Feed blocks: code preserves diagram spacing; long lines and formulas
+   scroll. The share card sets its own in shareCard.css, where nothing may. */
+/* A sideways swipe that runs past a block's edge stays in the block
+   (overscroll-behavior): chained to the page it became history Back. */
+.md-codeblock { white-space: pre; overflow-x: auto; overscroll-behavior-x: contain; padding: 12px; border-radius: var(--r-md); background: var(--surface-3); tab-size: 4; }
+.md-codeblock code { font-family: var(--font-mono); font-size: .85em; background: none; padding: 0; }
+.md-math-block { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; padding: .5em 0; }
+/* Feed only (the share card never scrolls and sets its own type): code sets
+   its size on the block so the line height is the code's own, a touch
+   tighter than prose; and each edge the content runs past wears a faint
+   neutral shade. The shades are fixed to the box; covers in the block's own
+   ground ride with the content (attachment: local) and hide a shade once
+   its edge is reached. */
+.memo-content .md-codeblock {
+  font-size: .85em;
+  line-height: 1.55;
+  background:
+    linear-gradient(to right, var(--surface-3) 40%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--surface-3) 40%, transparent) right / 24px 100% no-repeat local,
+    linear-gradient(to right, var(--wash-strong), transparent) left / 10px 100% no-repeat,
+    linear-gradient(to left, var(--wash-strong), transparent) right / 10px 100% no-repeat,
+    var(--surface-3);
+}
+.memo-content .md-codeblock code { font-size: 1em; }
+.memo-content .md-math-block {
+  background:
+    linear-gradient(to right, var(--surface) 40%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 40%, transparent) right / 24px 100% no-repeat local,
+    linear-gradient(to right, var(--wash-strong), transparent) left / 10px 100% no-repeat,
+    linear-gradient(to left, var(--wash-strong), transparent) right / 10px 100% no-repeat;
+}
+.md-math math { font-family: "STIX Two Math", "Cambria Math", "Latin Modern Math", "MEMO Math", math; }
+/* TeX source waiting on KaTeX reads as a placeholder, and the typeset form
+   it was standing in for fades in rather than popping (MathFormula marks
+   only formulas that were pending on screen). */
+.md-math-pending { opacity: 0.55; }
+.md-math.is-arriving { animation: fade-in var(--t) var(--ease) both; }
+/* Chromium does not draw MathML menclose boxes natively. */
+.md-math menclose[notation="box"] { border: 1px solid currentColor; padding: .2em .4em; }

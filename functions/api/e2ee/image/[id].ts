@@ -1,11 +1,15 @@
 import { SEALED_FORMAT } from "../../../../src/lib/sealed";
 import { requireSession, verifiedSession } from "../../_utils/auth";
 import { LEGACY_IMAGE_SQL, refuseUpgradeStep, RUN_IS_CURRENT_SQL } from "../../_utils/e2ee";
+import { DATA_FROM_HEX_SQL, dataPieces, THUMB_FROM_HEX_SQL, thumbHex } from "../../_utils/imageBytes";
 import { base64Bytes, parseSealedImages } from "../../_utils/memos";
 import { apiError, json, readJson, requireSameOrigin } from "../../_utils/response";
 import type { AppContext } from "../../_utils/types";
 
-/** One readable image, base64 as stored, for the device to seal or to back up first. */
+/**
+ * One readable image for the device to seal or to back up first. It is base64
+ * as stored: no release that writes bytes writes readable ones.
+ */
 export async function onRequestGet(context: AppContext): Promise<Response> {
   const denied = await requireSession(context);
   if (denied) return denied;
@@ -36,11 +40,12 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
   const result = await context.env.DB
     .prepare(
       `UPDATE memo_images
-       SET data_base64 = ?, thumb_base64 = ?, thumb_mime = NULL, sealed_meta = ?, bytes = ?,
+       SET data = ${DATA_FROM_HEX_SQL}, thumb = ${THUMB_FROM_HEX_SQL}, data_base64 = '', thumb_base64 = NULL,
+           thumb_mime = NULL, sealed_meta = ?, bytes = ?,
            mime = 'application/octet-stream', width = 0, height = 0, format = '${SEALED_FORMAT}'
        WHERE id = ? AND ${LEGACY_IMAGE_SQL} AND ${RUN_IS_CURRENT_SQL}`
     )
-    .bind(image.data, image.thumb, image.meta, base64Bytes(image.data), id, body.inbox)
+    .bind(...dataPieces(image.data), thumbHex(image.thumb), image.meta, base64Bytes(image.data), id, body.inbox)
     .run();
   return json({ sealed: Number(result.meta?.changes ?? 0) });
 }

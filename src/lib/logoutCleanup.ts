@@ -74,13 +74,16 @@ async function clearCacheStorage(): Promise<void> {
  * or in a sibling tab) or a revoked session. Plain session expiry does not
  * come here: it only forgets the snapshot key, like a cold start.
  *
- * The notebook's keys go first, from memory (at once) and from this device.
+ * The notebook's keys go first, from memory (at once) and from this device:
+ * the copy a session opens and the one the passcode opens offline.
  * Snapshot invalidation forgets the in-memory AES key synchronously, then
  * serializes deletion behind any in-flight snapshot write. Web Storage is
  * best-effort because browsers may deny access in private/restricted contexts.
  * The server's logout response remains responsible for the HTTP cache through
- * Clear-Site-Data; this also clears Cache Storage for present or future app
- * shell caches.
+ * Clear-Site-Data; this also clears Cache Storage, which holds the app's own
+ * files (sw/worker.ts). They say nothing about the notebook, and they come
+ * back: with the next sign-in or page load, or at once when the browser was
+ * about to install a newer worker.
  *
  * `memo-index` holds sealed vectors derived from memo content and is deleted.
  * `memo-model` holds only the public, SHA-verified model weights, so it stays:

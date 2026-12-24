@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { addDays, dateKey, formatDayLabel, formatMonthYear, startOfWeek } from "../lib/dates";
+import { useToday } from "../hooks/useToday";
 import { useI18n } from "../lib/i18n";
 import { SwapText } from "./SwapText";
 
@@ -36,7 +37,7 @@ function keyToDate(key: string): Date {
  */
 export function RangeCalendar({ from, to, minDay = null, onStart, onRange }: RangeCalendarProps) {
   const { locale, tr } = useI18n();
-  const today = dateKey(new Date());
+  const today = useToday();
   const [pickingEnd, setPickingEnd] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [focusKey, setFocusKey] = useState(() => to ?? from ?? today);

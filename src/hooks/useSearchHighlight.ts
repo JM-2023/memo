@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, type RefObject } from "react";
+import { useLatest } from "./useLatest";
 import { FOLD_HEIGHT, publishHiddenHits } from "../components/MemoFold";
 import { SEARCH_HIT_HIGHLIGHT, highlightApi, hitRangesIn } from "../lib/searchHighlight";
 
@@ -25,8 +26,7 @@ const FADE_ALLOWANCE = 28;
  * a formula typesetting late), batched to one pass per frame.
  */
 export function useSearchHighlight(feedRef: RefObject<HTMLElement | null>, needles: readonly string[], hitIds: ReadonlySet<string> | null): void {
-  const inputsRef = useRef({ needles, hitIds });
-  inputsRef.current = { needles, hitIds };
+  const inputsRef = useLatest({ needles, hitIds });
 
   useLayoutEffect(() => {
     const api = highlightApi();

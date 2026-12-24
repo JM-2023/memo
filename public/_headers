@@ -1,5 +1,7 @@
 /*
   X-Robots-Tag: noindex, nofollow, noarchive, noimageindex
+  X-Content-Type-Options: nosniff
 
-# Keep Pages' status-specific cache headers. /assets/404.html makes asset
-# misses real 404 responses while preserving the root SPA fallback.
+# Pages sends nosniff with every file by itself, Workers only when told to.
+# Keep Cloudflare's own Cache-Control: it differs by status. /assets/404.html
+# makes asset misses real 404 responses while preserving the SPA fallback.

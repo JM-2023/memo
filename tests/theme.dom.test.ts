@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { sheet } from "./appCss";
 import { applyTheme } from "../src/lib/theme";
 
 const root = resolve(import.meta.dirname, "..");
@@ -93,9 +94,8 @@ describe("stylesheet theming", () => {
     // [data-theme] already carries the OS preference in system mode; a
     // prefers-color-scheme rule would also fire under an explicit light
     // choice on a dark OS.
-    for (const sheet of ["src/styles/app.css", "src/styles/shareCard.css"]) {
-      const css = readFileSync(resolve(root, sheet), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-      expect(css).not.toMatch(/prefers-color-scheme/);
+    for (const name of readdirSync(resolve(root, "src/styles"))) {
+      expect(sheet(name).replace(/\/\*[\s\S]*?\*\//g, ""), name).not.toMatch(/prefers-color-scheme/);
     }
   });
 

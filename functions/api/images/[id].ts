@@ -1,16 +1,9 @@
 import { authRequiredResponse, readSessionClaims, setupRequiredResponse } from "../_utils/auth";
+import { storedImageBytes, storedImageSql, type StoredImage } from "../_utils/imageBytes";
 import { apiError } from "../_utils/response";
 import type { AppContext } from "../_utils/types";
 
-function base64ToBytes(data: string): ArrayBuffer {
-  const binary = atob(data);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
-
-export interface ImageRow {
-  data_base64: string;
+export interface ImageRow extends StoredImage {
   variant: "preview" | "original";
   memo_id: string;
   sealed_key: string | null;
@@ -29,15 +22,15 @@ export function sealedImageResponse(row: ImageRow): Response {
     "Cache-Control": "no-store"
   };
   if (row.sealed_key) headers["X-Memo-Key"] = row.sealed_key;
-  return new Response(base64ToBytes(row.data_base64), { headers });
+  return new Response(storedImageBytes(row), { headers });
 }
 
 /** `thumb` picks the preview, falling back to the original for a row without one. */
 export function imageRowSql(thumb: boolean): string {
   const bytes = thumb
-    ? `COALESCE(i.thumb_base64, i.data_base64) AS data_base64,
-       CASE WHEN i.thumb_base64 IS NULL THEN 'original' ELSE 'preview' END AS variant`
-    : "i.data_base64, 'original' AS variant";
+    ? `${storedImageSql("COALESCE(i.thumb, i.data)", "COALESCE(i.thumb_base64, i.data_base64)")},
+       CASE WHEN COALESCE(i.thumb, i.thumb_base64) IS NULL THEN 'original' ELSE 'preview' END AS variant`
+    : `${storedImageSql("i.data", "i.data_base64")}, 'original' AS variant`;
   return `SELECT ${bytes}, i.memo_id, m.sealed_key FROM memo_images i JOIN memos m ON m.id = i.memo_id WHERE i.id = ?`;
 }
 

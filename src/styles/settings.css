@@ -1,0 +1,365 @@
+/* =========================================================================
+   Settings — one panel: the sections down its side, the one picked beside
+   them. The side is told apart by its ground alone, no line; the panel keeps
+   one height, so going from section to section never resizes it. A narrow
+   window shows the list or the section, one page each (SettingsShell); a
+   phone gets both as one tall sheet.
+   ========================================================================= */
+.settings-panel {
+  --pane-x: 24px;
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / 208px minmax(0, 1fr);
+  width: min(920px, 100%);
+  height: min(680px, 100%);
+  background: var(--menu-fill);
+  border: 1px solid var(--glass-rim-strong);
+  border-radius: var(--r-xl);
+  box-shadow: var(--menu-highlight), var(--shadow-lg);
+  overflow: hidden;
+  animation: modal-in var(--t-enter) var(--ease-out) both;
+}
+.settings-overlay.is-closing .settings-panel { animation: modal-out var(--t-exit) var(--ease) both; }
+/* Every section shares the one ✕, on the title row's line at the panel's corner. */
+.settings-close { position: absolute; top: 13px; right: 14px; z-index: 2; }
+.settings-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 58px;
+  padding: 10px 56px 8px var(--pane-x);
+}
+.settings-head h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Focus lands on the title when a page opens, to be read out; it is not a
+   control, so it wears no ring. */
+.settings-head h2:focus { outline: none; }
+/* The chevron's glyph, not its box, stands on the title's line. */
+.settings-back { flex: none; margin-left: -10px; }
+
+.settings-nav { --pane-x: 20px; min-width: 0; padding-bottom: 14px; background: var(--bg); overflow-y: auto; }
+.settings-sections { display: grid; gap: 2px; margin: 0; padding: 0 10px; list-style: none; }
+.settings-sections button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  text-align: left;
+  border-radius: var(--r-md);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .settings-sections button:hover:not(.is-active, :disabled) { color: var(--ink); background: var(--wash); } }
+.settings-sections button:active:not(:disabled) { transform: scale(0.985); }
+.settings-sections button.is-active { --hue: var(--leaf); color: var(--leaf); font-weight: 600; background: var(--leaf-tint); }
+.settings-sections button:disabled { opacity: 0.5; }
+.settings-chevron { flex: none; margin-left: auto; color: var(--muted); }
+
+.settings-panes { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
+.settings-panes[hidden] { display: none; }
+.settings-pane { container: settings-pane / inline-size; display: flex; flex-direction: column; grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.settings-body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 28px;
+  min-height: 0;
+  padding: 4px var(--pane-x) 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.settings-group { display: grid; min-width: 0; }
+.settings-group-title { margin: 0 0 2px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+/* One thing to set per row: what it is on the left, its control on the right.
+   A hairline between rows, none around them. */
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 0;
+  text-align: left;
+}
+.settings-row + .settings-row { border-top: 1px solid var(--glass-rim); }
+.settings-row > .ghost-button { flex: none; background: var(--seg-track); }
+@media (hover: hover) { .settings-row > .ghost-button:hover { background: var(--wash-strong); } }
+.settings-row-text { display: grid; gap: 3px; min-width: 0; }
+.settings-row-label { color: var(--ink); font-size: var(--fs-md); font-weight: 500; }
+.settings-row-text > p,
+.settings-row-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; text-wrap: pretty; }
+.settings-link { transition: background var(--t) var(--ease); }
+.settings-link .settings-chevron { transition: translate var(--t) var(--ease); }
+@media (hover: hover) { .settings-link:hover .settings-chevron { translate: 3px 0; } }
+
+/* One page at a time: the list, or a section over its place. */
+.settings-panel.is-narrow { --pane-x: 20px; grid-template-columns: minmax(0, 1fr); width: min(560px, 100%); }
+.is-narrow > .settings-nav { background: none; }
+.is-narrow .settings-sections { gap: 0; }
+.is-narrow .settings-sections button { min-height: 48px; font-size: var(--fs-md); }
+.is-narrow .settings-pane.is-forward { animation: page-forward var(--t-enter) var(--ease-out) both; }
+.is-narrow > .settings-nav.is-back { animation: page-back var(--t-enter) var(--ease-out) both; }
+
+/* =========================================================================
+   Daily review settings. Sections rise in with the stats modal's stagger;
+   the tag picker unfolds on an animated 0fr→1fr track; the count wheel
+   reuses the split-flap digits.
+   ========================================================================= */
+/* What a settings section scrolls (its head and foot stay put). */
+.review-body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 22px;
+  min-height: 0;
+  padding: 4px var(--pane-x) 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.review-section { display: grid; gap: 8px; animation: rise-in var(--t-slow) var(--ease-out) both; }
+.review-section-title { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 600; }
+
+/* Scope — a radio column speaking the sidebar nav's active language. */
+.review-scope { display: grid; gap: 2px; }
+.review-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 8px 10px;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  text-align: left;
+  border-radius: var(--r-md);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .review-option:hover { background: var(--wash); color: var(--ink); } }
+.review-option:active { transform: scale(0.99); }
+.review-option.is-active { color: var(--leaf); font-weight: 600; background: var(--leaf-tint); }
+.review-radio {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  transition: border-color var(--t) var(--ease);
+}
+/* The dot pops on the micro-overshoot curve; unpicking shrinks it back. */
+.review-radio::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--leaf);
+  border-radius: 50%;
+  transform: scale(0);
+  transition: transform var(--t-slow) var(--ease-pop);
+}
+.review-option.is-active .review-radio { border-color: var(--leaf); }
+.review-option.is-active .review-radio::after { transform: scale(1); }
+
+/* Tag picker: unfolds under the include/exclude choice on the animated
+   0fr→1fr track, never measuring. */
+.review-tagbox {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--t-slow) var(--ease), opacity var(--t-exit) var(--ease);
+}
+.review-tagbox.is-open { grid-template-rows: 1fr; opacity: 1; }
+.review-tagbox > div { overflow: hidden; min-height: 0; }
+.review-tags {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  max-height: 138px;
+  padding: 4px 2px 2px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+/* One row group per top-level tag: the parent chip leads, its subtags
+   follow as /paths. The saved picks sit above, ruled off. */
+.review-tag-group { display: flex; flex-wrap: wrap; gap: 6px; }
+.review-tag-group.is-pinned { padding-bottom: 7px; border-bottom: 1px solid var(--glass-rim); }
+.review-chip-slash { margin-right: 1px; color: var(--muted); }
+.review-tags-empty { margin: 2px 2px 0; color: var(--muted); font-size: var(--fs-sm); }
+
+/* Choice chips (tags + time range): Tier C chips; picked = sage. */
+.review-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.review-chip {
+  padding: 5px 11px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  background: var(--chip-fill);
+  border: 1px solid var(--chip-rim);
+  border-radius: var(--r-sm);
+  box-shadow: var(--chip-shadow);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) {
+  .review-chip:hover:not(:disabled) { color: var(--ink); background: var(--chip-hover-fill); box-shadow: var(--chip-hover-shadow); }
+}
+.review-chip:active:not(:disabled) { transform: scale(0.95); }
+.review-chip.is-active {
+  color: var(--leaf);
+  background: var(--leaf-tint);
+  border-color: color-mix(in srgb, var(--leaf) 38%, transparent);
+}
+@media (hover: hover) { .review-chip.is-active:hover:not(:disabled) { color: var(--leaf); background: var(--leaf-tint-strong); } }
+/* Already included through a picked parent: the pick's ink, none of its fill. */
+.review-chip.is-covered { color: var(--leaf); border-color: color-mix(in srgb, var(--leaf) 24%, transparent); }
+
+/* Batch-size stepper: inset track, floating step keys, split-flap value. */
+.review-count-row { display: flex; align-items: center; gap: 10px; }
+.review-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--seg-track);
+  border-radius: var(--r-md);
+}
+.review-step {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--ink-soft);
+  background: var(--seg-thumb);
+  border-radius: 5px; /* concentric: --r-md track minus its 3px inset */
+  box-shadow: var(--shadow-xs);
+  transition: color var(--t) var(--ease), background var(--t) var(--ease), box-shadow var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease);
+  touch-action: none; /* press-and-hold must not turn into a scroll */
+}
+@media (hover: hover) { .review-step:hover:not(:disabled) { color: var(--ink); box-shadow: var(--shadow-sm); } }
+.review-step:active:not(:disabled) { transform: scale(0.9); }
+.review-step:disabled { background: transparent; box-shadow: none; }
+.review-count-value {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.review-count-unit { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+
+.review-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px var(--pane-x) 14px;
+  border-top: 1px solid var(--glass-rim);
+}
+/* Live pool figure — rolls as the draft changes; warns when it hits zero. */
+.review-note { flex: 1; min-width: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; transition: color var(--t) var(--ease); }
+.review-note .roll { color: var(--ink-soft); font-weight: 600; }
+.review-note.is-warn, .review-note.is-warn .roll { color: var(--danger); }
+/* Memos set aside with "Not again", and the way to let them back. */
+.review-hidden-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  animation: rise-in var(--t-slow) var(--ease-out) 0.09s both;
+}
+.review-hidden-restore { flex: none; padding: 6px 12px; }
+.ghost-button.review-hidden-restore[aria-disabled="true"] { cursor: default; color: var(--muted); background: transparent; }
+.review-foot-actions { display: flex; flex: none; gap: 8px; }
+
+/* =========================================================================
+   AI access: a list of keys, the form that sets what one may do, and the
+   lines that connect an assistant.
+   ========================================================================= */
+.access-pane { display: contents; }
+/* A long line scrolls inside its own box instead of widening the panel. */
+.access-pane :is(.review-body, .review-section, .access-steps) { grid-template-columns: minmax(0, 1fr); }
+.access-form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.access-lead { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.55; text-wrap: pretty; }
+.access-empty { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 0; color: var(--muted); font-size: var(--fs-sm); }
+.access-failure {
+  margin: 0;
+  padding: 9px 16px;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  border-bottom: 1px solid var(--glass-rim);
+}
+
+.access-keys { display: grid; margin: 0; padding: 0; list-style: none; }
+.access-key { display: flex; align-items: flex-start; gap: 10px; padding: 12px 0; }
+.access-key + .access-key { border-top: 1px solid var(--glass-rim); }
+.access-key-text { flex: 1; min-width: 0; }
+.access-key h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 3px; font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.access-key p { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.access-key .access-facts { margin-top: 3px; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.access-key.is-off :is(h3, p) { color: var(--muted); }
+.access-badge { flex: none; padding: 2px 7px; color: var(--ink-soft); font-size: var(--fs-xs); font-weight: 500; background: var(--wash); border-radius: var(--r-sm); }
+.access-key-actions { display: flex; flex: none; align-items: center; margin-top: -4px; }
+.access-revoke { margin-left: 4px; padding: 6px 12px; font-size: var(--fs-sm); }
+.access-new { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 480px) {
+  .access-key { flex-direction: column; gap: 6px; }
+  .access-key-actions { margin: 0 0 0 -8px; }
+}
+
+.access-input { width: 100%; }
+.access-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.access-row label { min-width: 0; color: var(--ink-soft); font-size: var(--fs-sm); }
+.access-row .access-input { flex: none; width: 150px; padding-block: 7px; }
+.access-subtitle { margin: 4px 0 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 500; }
+.access-fold { display: grid; gap: 8px; padding: 2px 1px 4px; }
+/* A closed fold takes its share of the section's gap with it. */
+.access-form .review-tagbox { transition: grid-template-rows var(--t-slow) var(--ease), margin-top var(--t-slow) var(--ease), opacity var(--t-exit) var(--ease); }
+.access-form .review-tagbox:not(.is-open) { margin-top: -8px; }
+.access-tags { display: grid; gap: 8px; min-width: 0; }
+.access-tags .bulk-tag-field input { font-size: var(--fs-md); }
+.access-chip { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; text-align: left; }
+.access-chip svg { flex: none; opacity: 0.7; }
+.access-check { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--ink-soft); font-size: var(--fs-md); cursor: pointer; }
+.access-check input { flex: none; width: 16px; height: 16px; margin: 0 0 0 1px; accent-color: var(--leaf); }
+.access-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
+.access-note.is-error { color: var(--danger); }
+
+.access-steps { display: grid; gap: 14px; margin: 4px 0 0; padding-left: 1.4em; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.5; }
+.access-steps li { min-width: 0; padding-left: 2px; }
+.access-steps .access-code, .access-download { margin-top: 7px; }
+.access-code { display: flex; align-items: flex-start; gap: 6px; min-width: 0; padding: 4px; background: var(--field-bg); border: 1px solid var(--line); border-radius: var(--r-md); }
+.access-code pre {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  scrollbar-width: thin;
+  user-select: all;
+}
+.access-code pre.is-wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+.access-code code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.access-code .ghost-button, .access-download { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 6px 10px; font-size: var(--fs-xs); }
+.access-download { width: fit-content; text-decoration: none; border: 1px solid var(--line); }

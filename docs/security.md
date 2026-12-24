@@ -41,7 +41,38 @@ up to 180 days after the passcode was entered. When a session merely expires the
 keeps its sealed snapshot and index and warm-starts after the next sign-in; an explicit
 logout, or a session revoked by a passcode change elsewhere, deletes the notebook key, the
 snapshot, the vector index, saved filters and review settings (theme, language, sort and
-the public model weights stay).
+the public model weights stay). The offline copy described next goes with them.
+
+### Opening without a network
+
+The device key comes from the server, so without a network that copy stays shut. For this
+the device keeps a second one: the notebook key sealed under the passcode, with the Argon2id
+settings, exactly as the server stores them. It holds no passcode, no proof and no hash of
+either. It lands when a passcode has been entered successfully (sign-in, setup, recovery, a
+passcode change, any check of the current passcode), so a device that was already signed in
+before this existed has none until then. It opens only the snapshot of the same notebook and
+the same database history. The code is in
+[`src/lib/offlineUnlock.ts`](../src/lib/offlineUnlock.ts).
+
+The copy is deleted on logout, when a passcode change elsewhere revokes the session, when the
+database is replaced, and when the server names a different passcode salt, which a device
+with an expired session also learns as soon as it is online. What this costs:
+
+- **A stolen, locked device can be guessed against.** Whoever copies its disk can try
+  passcodes at their own speed, with no server to slow them down, as someone with a copy of
+  the database already could. Argon2id and the length of the passcode are what stands in the
+  way.
+- **A device that stays offline does not hear of a change.** After you change the passcode
+  elsewhere, the old one still opens the last snapshot there until the device reaches the
+  server. Changing the passcode does not take back what a stolen device already holds.
+- **Logging out needs the server.** Without a network the app refuses, and the copy stays.
+
+Once the network is back, the next sync decides: a valid session carries on, an expired one
+asks for the passcode and keeps the draft, a revoked one clears the device.
+
+A service worker keeps the app's own files so that there is something to open. It never
+handles `/api/*` or `/mcp/*`, and holds nothing from the notebook. Logout empties it as well,
+but the files, which are the same for everybody, may be fetched again right away.
 
 ### An access key is a small notebook key
 
@@ -65,9 +96,13 @@ read is sealed to the notebook's public key, so not even its author can open it 
   data. Whoever controls it can ship JavaScript that steals the passcode the next time you
   type it. This holds for every encrypted web app. Even without that, they could
   delete or withhold memos, bring back an old version, or slip in a memo as if an access
-  key had written it.
-- **A weak passcode.** Someone with the database can guess passcodes offline. Argon2id makes
-  each guess slow; length does the rest.
+  key had written it. The app's offline copy changes little here. It is no protection: an
+  online load always runs what the server sends now, so nothing pins the good version. And a
+  bad version, once loaded, stays on the device and runs offline too, until the browser has
+  fetched a good one.
+- **A weak passcode.** Someone with the database, or with the disk of a device you have
+  signed in on and not logged out of, can guess passcodes offline. Argon2id makes each guess
+  slow; length does the rest.
 - **An unlocked device.** Whoever can use your signed-in browser can read the notebook.
 - **Exports.** Backup files are plain text by design, so that they outlive a lost passcode.
 - **External image links.** They are fetched from wherever they point, which tells that

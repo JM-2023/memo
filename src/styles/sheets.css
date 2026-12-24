@@ -1,0 +1,99 @@
+/* =========================================================================
+   Dialogs as bottom sheets. On a phone a centered card leaves its actions
+   mid-screen and its ✕ in the hardest corner to reach; the same card rises
+   from the bottom edge instead, full width, square at the bottom, its last
+   row lifted clear of the home indicator (or of the keyboard, which then
+   covers the indicator anyway). Material, header and contents are the
+   dialog's own. Menus come the same way (Menu, MenuSheet): there is no room
+   beside a phone's ⋯ for a list a thumb can hit. Placed after every dialog's rules, because it re-presents
+   them — including their closing animations.
+   ========================================================================= */
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes sheet-down { to { transform: translateY(100%); } }
+/* The scrim's own entrance and exit: from-only and to-only, so they meet
+   whatever opacity a pull left it at. */
+@keyframes scrim-in { from { opacity: 0; } }
+@keyframes scrim-out { to { opacity: 0; } }
+/* The share of a sheet dragged off screen (useSheet), which the scrim gives
+   up with it. Not inherited: a pull restyles the scrim, never the sheet. */
+@property --sheet-pull { syntax: "<number>"; inherits: false; initial-value: 0; }
+@media (max-width: 560px) {
+  /* The lightbox is an .overlay too, but a full-bleed image viewer, not a card.
+     The scrim is drawn on the overlay's ::before, so a pull thins it alone
+     and the page is already coming back when the sheet goes. The overlay
+     itself never fades here: the scrim and the card do. */
+  .overlay:not(.lightbox) {
+    --sheet-safe-bottom: max(0px, env(safe-area-inset-bottom) - var(--kb-inset, 0px));
+    place-items: end stretch;
+    padding: max(16px, env(safe-area-inset-top)) 0 var(--kb-inset, 0px);
+    background: none;
+    animation: none;
+  }
+  .overlay:not(.lightbox)::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    --sheet-pull: inherit;
+    background: var(--scrim);
+    opacity: calc(1 - var(--sheet-pull, 0));
+    pointer-events: none;
+    animation: scrim-in var(--t-slow) var(--ease) backwards;
+  }
+  .overlay:not(.lightbox).is-closing { animation: none; }
+  /* --sheet-exit is how long a let-go sheet takes to leave, --sheet-exit-ease
+     the spring it leaves on (useSheet); a plain close takes the standard exit. */
+  .overlay:not(.lightbox).is-closing::before { animation: scrim-out var(--sheet-exit, var(--t-exit)) var(--ease) both; }
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) {
+    width: 100%;
+    max-height: 100%;
+    padding-bottom: var(--sheet-safe-bottom);
+    border-bottom: 0;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    animation: sheet-up var(--t-enter) var(--ease-out) both;
+  }
+  .overlay > .confirm-card { padding-bottom: calc(16px + var(--sheet-safe-bottom)); }
+  .overlay > .settings-panel { height: 100%; }
+  .overlay > .confirm-card:is(.bulk-tag-card, .related-card) { padding-bottom: var(--sheet-safe-bottom); }
+  .overlay.is-closing > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) {
+    animation: sheet-down var(--sheet-exit, var(--t-exit)) var(--sheet-exit-ease, var(--ease)) both;
+  }
+  /* The grabber says the sheet can be pulled down; the header row under it
+     is where a pull starts at once (useSheet; the body joins when it is
+     scrolled to its top). Those rows keep the touch to themselves, so the
+     drag is never taken for a page pan. */
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) { position: relative; }
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu)::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    z-index: 1;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    background: var(--line-strong);
+    border-radius: 2px;
+    pointer-events: none;
+  }
+  /* A menu keeps its list and gives up its corner: rows a thumb can hit,
+     full width, coming up with the sheet instead of one after another. */
+  :root:has(.menu-overlay) body { overflow: hidden; overscroll-behavior: contain; }
+  .overlay > .action-menu {
+    inset: auto;
+    max-width: none;
+    padding: 22px 10px calc(10px + var(--sheet-safe-bottom));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .overlay > .action-menu > * { animation: none; }
+  .overlay > .action-menu > button { min-height: 48px; padding-inline: 14px; gap: 14px; }
+  .overlay > .action-menu > .action-menu__row { min-height: 52px; padding-inline: 14px 10px; gap: 14px; }
+  .overlay > .action-menu > :is(.memo-menu-meta, .action-menu__title, .action-menu__prompt, .action-menu__prompt-detail) { max-width: none; padding-inline: 14px; }
+  .overlay > .action-menu > .action-menu__sep { margin-inline: 14px; }
+  .overlay > .confirm-card > h2,
+  .overlay .bulk-tag-head,
+  .overlay .stats-head,
+  .overlay .settings-head,
+  .overlay .share-head { touch-action: none; }
+}

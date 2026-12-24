@@ -26,9 +26,10 @@ import {
   sealMemoText,
   sealToInbox,
   shareMemoKey,
+  toBase64,
   type AccessSecret
 } from "../src/lib/e2ee";
-import { call, clearDatabase, openText, sealedImage, sealText, signedInNotebook, type CallOptions, type TestNotebook } from "./notebook";
+import { call, clearDatabase, openText, sealedImage, sealText, signedInNotebook, storeAsBase64, type CallOptions, type TestNotebook } from "./notebook";
 
 let cookie = "";
 let notebook: TestNotebook;
@@ -388,7 +389,8 @@ describe("only the memos the owner shared", () => {
 
 describe("everything", () => {
   it("reads and edits any memo outside Trash, images included when allowed", async () => {
-    const memo = await write("a", "a", [await sealedImage(notebook.keys, "a", "photo", [1, 2])]);
+    const photo = await sealedImage(notebook.keys, "a", "photo", [1, 2]);
+    const memo = await write("a", "a", [photo]);
     await write("b", "b");
     const access = await issue({ readScope: "all", canImages: true, editScope: "readable" });
     expect(await readable(access)).toEqual(["a", "b"]);
@@ -396,6 +398,11 @@ describe("everything", () => {
     const image = await call(agentImage, "/api/agent/images/photo", { bearer: access.bearer, params: { id: "photo" } });
     expect(image.status).toBe(200);
     expect(image.headers.get("X-Memo-Id")).toBe("a");
+    expect(toBase64(new Uint8Array(await image.arrayBuffer()))).toBe(photo.data);
+    // The same bytes from a row an earlier release wrote.
+    await storeAsBase64(photo);
+    const older = await call(agentImage, "/api/agent/images/photo", { bearer: access.bearer, params: { id: "photo" } });
+    expect(toBase64(new Uint8Array(await older.arrayBuffer()))).toBe(photo.data);
     expect((await edit(access, "a", { expectedSeq: memo.seq, content: await sealText(notebook.keys, "a", "a+") })).status).toBe(200);
     expect((await create(access, await draft(access, "c", "c"))).body.code).toBe("ACCESS_DENIED");
     await env.DB.prepare("UPDATE memos SET deleted_at = '2026-01-01T00:00:00.000Z' WHERE id = 'b'").run();

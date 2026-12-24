@@ -1,0 +1,771 @@
+/* =========================================================================
+   App shell — sidebar + main column
+   ========================================================================= */
+/* Centered on big displays, and capped at what the two columns actually use:
+   the widest sidebar (392px) + the 880px content cap + the main column's
+   widest gutter (40px) on each side. A looser cap left the feed centred in
+   whatever the sidebar didn't take, so past ~1350px the surplus opened a
+   dead band between the columns that grew with the window; held to this,
+   the surplus becomes symmetric page margin and the pair reads as one unit.
+   Named, because fixed layers (the toast stack) place themselves by them. */
+:root {
+  --sidebar-w: clamp(302px, 25vw, 392px);
+  --shell-max: calc(392px + 880px + 2 * 40px);
+}
+.app-shell { display: flex; min-height: 100vh; max-width: var(--shell-max); margin-inline: auto; }
+/* Off screen until a keyboard reaches it: the first Tab stop, so the
+   sidebar's stats, heatmap and tag tree can be stepped over in one go. */
+.skip-link {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 300;
+  padding: 8px 14px;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow);
+  transform: translateY(calc(-100% - 24px));
+}
+.skip-link:focus-visible { transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .skip-link { transition: transform var(--t) var(--ease); }
+}
+.main-column:focus { outline: none; }
+/* The unlock: one fixed veil in the gate's own ground over the whole app,
+   its hole opening from the passcode pad's centre (App sets --reveal-x/-y)
+   past every corner. One circle for the screen, not one per column — the
+   main column runs the document's height, so its own circle started below
+   the fold. The mask's black is alpha only. */
+.unlock-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 190;
+  pointer-events: none;
+  background: var(--bg);
+  -webkit-mask-image: radial-gradient(circle at var(--reveal-x, 50%) var(--reveal-y, 42%), transparent var(--reveal-r), #000 calc(var(--reveal-r) + 1px));
+  mask-image: radial-gradient(circle at var(--reveal-x, 50%) var(--reveal-y, 42%), transparent var(--reveal-r), #000 calc(var(--reveal-r) + 1px));
+  animation: unlock-reveal var(--t-morph) var(--ease-out) both;
+}
+
+.sidebar {
+  flex: none;
+  width: var(--sidebar-w);
+  background: var(--bg);
+}
+.sidebar-inner {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 100vh;
+  /* The dynamic viewport where supported: 100vh is the toolbar-collapsed
+     height on iOS Safari, taller than the screen while toolbars show. */
+  max-height: 100dvh;
+  /* Side inset as a share of the sidebar's own width, not the viewport's:
+     the sidebar stops shrinking at 302px (1208px viewports) but a vw inset
+     kept shrinking below that, so the content column *widened* as the window
+     narrowed — the heatmap title folded to two lines at 1200px and unfolded
+     again at 1000px. 6.4% is the old inset at both ends of the sidebar's
+     range (19px at 302, 25→24px at 392) and holds still on the floor. */
+  padding: 16px clamp(14px, 6.4%, 24px) 24px;
+  /* Landscape iPhones: the notch / island side (viewport-fit=cover). */
+  padding-left: max(clamp(14px, 6.4%, 24px), env(safe-area-inset-left));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* 32px = the topbar's 12px bottom inset + the composer's 20px top margin:
+   both header rows are 44px tall under a 16px top inset, so this drop puts
+   the stat panel's top edge and the editor card's on one horizon (y = 92). */
+.sidebar-head { display: flex; align-items: center; margin-bottom: 32px; }
+.user-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  /* Left 13 aligns the logo with the stat-panel interior;
+     the right side stays snug around the chevron. */
+  padding: 7px 10px 7px 13px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .user-button:hover { background: var(--wash); } }
+.user-button:active { transform: scale(0.97); }
+.user-logo {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  color: #f3f9f5;
+  background: var(--leaf-logo);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+}
+.user-name { font-size: var(--fs-md); }
+.user-chevron { color: var(--muted); transition: transform var(--t) var(--ease); }
+.user-button.is-open .user-chevron { transform: rotate(180deg); }
+
+/* ---- Stats ---- */
+.stat-panel {
+  display: grid;
+  gap: 12px;
+  padding: 14px 12px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-xs);
+}
+.stat-row { container-type: inline-size; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+/* The stat cells are buttons — they open the detailed statistics modal. */
+.stat-cell {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  gap: 1px;
+  padding: 6px 4px 7px;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .stat-cell:hover { background: var(--wash); } }
+.stat-cell:active { transform: scale(0.94); }
+.stat-number { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.02em; animation: fade-up var(--t-slow) var(--ease-out) both; }
+.stat-label { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; }
+.stat-label-short { display: none; }
+@container (max-width: 260px) {
+  .stat-label { font-size: var(--fs-2xs); }
+}
+
+.period-panel { display: grid; gap: 8px; container-type: inline-size; }
+/* The same neutral track and thumb as the language and theme rows — and
+   the same press and glide (the shared rules beside .lang-seg). */
+.period-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 2px;
+  background: var(--seg-track);
+  border-radius: var(--r-md);
+}
+.period-seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / 3);
+  background: var(--seg-thumb);
+  /* Concentric with the 2px-padded track. */
+  border-radius: calc(var(--r-md) - 2px);
+  box-shadow: var(--shadow-sm);
+}
+.period-seg button {
+  position: relative;
+  z-index: 1;
+  padding: 5px 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  border-radius: calc(var(--r-md) - 2px);
+}
+@media (hover: hover) { .period-seg button:hover:not(.is-active) { color: var(--ink-soft); } }
+.period-seg button.is-active { color: var(--ink); font-weight: 600; }
+.period-figures {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  animation: fade-up var(--t-slow) var(--ease-out) both;
+}
+/* The breakpoint depends only on available space, so changing counts cannot
+   flip the row layout halfway through a drum animation. */
+.compact-number { display: inline-block; white-space: nowrap; }
+.compact-number > span { display: inline-flex; align-items: baseline; }
+.period-figures { width: 100%; min-width: 0; border-radius: var(--r-sm); }
+.period-figures > span:not(.period-sep) { white-space: nowrap; }
+@container (max-width: 290px) {
+  .period-figures { flex-direction: column; gap: 2px; }
+  .period-figures .period-sep { display: none; }
+}
+.period-figures strong { color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.period-sep { width: 1px; height: 12px; background: var(--line-strong); }
+/* A page with no memos: one quiet sentence over the figures, which keep the
+   box (and the panel its height) while they cross-fade out. */
+.period-figures { position: relative; }
+.period-figures > span { transition: opacity var(--t) var(--ease); }
+.period-figures.is-empty > span:not(.period-empty),
+.period-figures:not(.is-empty) > .period-empty { opacity: 0; }
+.period-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  pointer-events: none;
+}
+/* The phone drawer's one-line period summary (Sidebar): hidden beside a
+   desktop, where the panel always shows and its wrappers lay out as if
+   absent. */
+.period-summary { display: none; }
+.period-body,
+.period-body-inner { display: contents; }
+/* Phone drawer: the drawer opens to change views, so the panel gives the
+   navigation the first screen. The three totals take one line (figure and
+   label side by side), and the period panel folds into a one-line summary
+   that opens to it. The fold animates its row (0fr → 1fr); folded, its
+   controls are out of the tab order (visibility). The inner box reaches 4px
+   past the panel so the clip spares the cells' rings. */
+@media (max-width: 700px) {
+  .stat-panel { gap: 6px; padding-block: 8px 6px; }
+  .stat-cell { display: flex; justify-content: center; align-items: baseline; gap: 4px; padding: 5px 4px; }
+  .stat-number { font-size: var(--fs-md); }
+  .stat-label { font-size: var(--fs-xs); }
+  /* The long label stays the cell's name for a screen reader. */
+  .stat-label-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stat-label-short { display: inline; }
+  .period-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 8px;
+    color: var(--ink-soft);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    border-radius: var(--r-sm);
+    transition: background var(--t) var(--ease);
+  }
+  .period-summary:active { background: var(--wash); }
+  .period-summary-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .period-summary-chevron { flex: none; color: var(--muted); transition: transform var(--t) var(--ease); }
+  .period-summary[aria-expanded="true"] .period-summary-chevron { transform: rotate(180deg); }
+  /* minmax(0, …): a bare 0fr keeps an auto minimum, which would hold the
+     inner box's padding open under the folded summary. */
+  .period-body {
+    display: grid;
+    grid-template-rows: minmax(0, 0fr);
+    margin-top: -6px;
+    visibility: hidden;
+    transition: grid-template-rows var(--t) var(--ease), visibility 0s var(--t);
+  }
+  .period-body.is-open {
+    grid-template-rows: minmax(0, 1fr);
+    visibility: visible;
+    transition: grid-template-rows var(--t-slow) var(--ease-out), visibility 0s;
+  }
+  .period-body-inner {
+    display: grid;
+    gap: 12px;
+    min-height: 0;
+    overflow: hidden;
+    margin: 0 -4px -4px;
+    padding: 12px 4px 4px;
+  }
+}
+
+/* ---- Rolling digits (split-flap) ----
+   Each character sits on its own drum column; only columns whose character
+   changed roll over, rippling outward from the units digit. Appearing and
+   vanishing columns tween their track between 0fr and 1fr so the number's
+   width morphs instead of jumping — a transition (not an animation), so an
+   interrupted grow/collapse retargets from wherever the track currently is,
+   and @starting-style routes freshly inserted columns through the same tween. */
+.roll { display: inline-block; font-variant-numeric: tabular-nums; }
+.roll-inner { display: inline-flex; }
+.roll-slot {
+  display: inline-grid;
+  grid-template-columns: 1fr;
+  transition: grid-template-columns var(--t-morph) var(--ease-drum);
+}
+.roll-slot.is-collapse { grid-template-columns: 0fr; }
+@starting-style {
+  .roll-slot.is-grow { grid-template-columns: 0fr; }
+}
+.roll-pane {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  /* Clip sideways while a column melts away; stay open vertically so the
+     drum can poke above/below the line box mid-roll. */
+  overflow: clip visible;
+  /* Em-based so the wheel's depth reads the same at every type size. */
+  perspective: 5.5em;
+}
+.roll-measure { grid-area: 1 / 1; visibility: hidden; white-space: pre; }
+.roll-char { position: absolute; inset: 0; text-align: center; white-space: pre; backface-visibility: hidden; }
+.roll-char-in,
+.roll-char-out { animation: roll-char-in-up var(--t-morph) var(--ease-drum) both; animation-delay: calc(var(--ri) * 0.02s); }
+.roll-char-out { animation-name: roll-char-out-up; pointer-events: none; }
+.roll-char-in.is-down { animation-name: roll-char-in-down; }
+.roll-char-out.is-down { animation-name: roll-char-out-down; }
+
+/* ---- Directional text swap ----
+   The outgoing copy exits on an absolute layer while the incoming one slides
+   in; SwapText tweens the container width between the two sizes. */
+.swap {
+  position: relative;
+  display: inline-grid;
+  justify-items: center;
+  white-space: nowrap;
+  overflow: clip;
+}
+.swap-cur { grid-area: 1 / 1; min-width: 0; }
+.swap-cur.swap-anim { animation: swap-in-fade var(--t-slow) var(--ease-out) both; }
+.swap-cur.swap-anim.dir-fwd { animation-name: swap-in-fwd; }
+.swap-cur.swap-anim.dir-back { animation-name: swap-in-back; }
+.swap-old {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  /* SwapText pins the layer to the width it left with (see there), so its
+     line breaks hold; centred on the box's midline, it stays centred while
+     the box tweens (or jumps) to the new width, clipping evenly at both ends
+     if it is the wider of the two. `translate` composes with the exit
+     keyframes' transform. */
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  pointer-events: none;
+  animation: swap-out-fade var(--t-fast) var(--ease) both;
+}
+.swap-old.dir-fwd { animation-name: swap-out-fwd; }
+.swap-old.dir-back { animation-name: swap-out-back; }
+
+/* Locale labels stay left-anchored while SwapText cross-fades their content
+   and tweens each label's intrinsic width. Because the settings popover is
+   content-sized, those coordinated child tweens also morph the menu itself
+   between its English and Chinese natural widths without hard-coding either. */
+.locale-swap { flex: none; justify-items: start; }
+.locale-swap .swap-cur.swap-anim { animation-duration: var(--t-slow); }
+.locale-swap .swap-old {
+  left: 0;
+  translate: none;
+  justify-content: flex-start;
+  animation-duration: var(--t-fast);
+}
+
+/* ---- Heatmap ----
+   Horizontal in every period: week = one row of seven squares, month = a
+   wall-calendar (weekday columns × week rows), year = a GitHub-style band
+   (week columns × weekday rows, month marks on top). Cells stay square via
+   aspect-ratio and are sized by their column track. */
+.heatmap { display: grid; min-width: 0; gap: 10px; margin-top: 2px; }
+.heatmap-head { display: flex; align-items: center; justify-content: space-between; }
+/* The arrows keep their full hit area; only the title gives way. */
+.heatmap-nav { flex: none; width: 28px; height: 28px; border-radius: var(--r-xs); }
+/* Spent arrows look disabled but stay focusable (aria-disabled): a disabled
+   button would drop the keyboard focus resting on it. */
+.heatmap-nav[aria-disabled="true"] { cursor: default; opacity: 0.5; }
+@media (hover: hover) { .heatmap-nav[aria-disabled="true"]:hover { background: none; color: var(--muted); } }
+.heatmap-nav[aria-disabled="true"]:active { transform: none; }
+/* min-width: 0 lets the button shrink to the row's remaining width when the
+   label outgrows it, rather than pushing the arrows out. 8px side padding is
+   the crumb pill's. The page's counts are the period figures above. */
+.heatmap-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 8px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .heatmap-title:hover:not([aria-disabled="true"]) { background: var(--wash); color: var(--ink); } }
+.heatmap-title:active:not([aria-disabled="true"]) { transform: scale(0.96); }
+/* On the current page the title has nowhere to return to: no hover, no press. */
+.heatmap-title[aria-disabled="true"] { cursor: default; }
+/* The title swaps in step with the grid slide. */
+.heatmap-title-swap { min-width: 0; max-width: 100%; }
+.heatmap-title-swap .swap-cur,
+.heatmap-title-swap .swap-old {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  align-content: start;
+  gap: 0 8px;
+}
+
+.heatmap-grid { display: grid; align-items: stretch; }
+/* Week + month: weekday header on top, weeks flowing as rows. */
+.heatmap-grid.is-cal { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+/* Year band: 7 weekday rows, one column per week of the half-year. */
+.heatmap-grid.is-year { grid-auto-flow: column; grid-template-rows: repeat(7, auto); gap: 2px; }
+/* Paging window: the outgoing grid keeps rendering on an absolute layer that
+   slides away underneath while the incoming one slides in; Heatmap tweens
+   this element's height between the two grids so the sidebar below glides.
+   The clip margin keeps edge-cell hover rings from being cropped. */
+.heat-viewport { position: relative; min-width: 0; max-width: 100%; overflow: clip; overflow-clip-margin: 8px; }
+.heat-current { min-width: 0; max-width: 100%; }
+.heat-leaving { position: absolute; inset: 0 0 auto 0; pointer-events: none; }
+.heat-leaving.leave-left { animation: heat-leave-left var(--t-exit) var(--ease) both; }
+.heat-leaving.leave-right { animation: heat-leave-right var(--t-exit) var(--ease) both; }
+.heat-leaving.leave-fade { animation: heat-leave-fade var(--t-fast) var(--ease) both; }
+.heatmap .slide-left { animation: heat-slide-left var(--t-slow) var(--ease-out) both; }
+.heatmap .slide-right { animation: heat-slide-right var(--t-slow) var(--ease-out) both; }
+.heat-current.heat-arrive { animation: heat-arrive var(--t-slow) var(--ease-out) both; }
+.heat-colhead {
+  display: grid;
+  place-items: center;
+  padding-bottom: 1px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  user-select: none;
+}
+/* Year = two stacked half-year bands; the split doubles the cell size a
+   single 52-week strip would allow, so the year view gains height the same
+   way the month calendar does. */
+.heat-year { display: grid; gap: 12px; }
+.heat-band { display: grid; gap: 4px; }
+.heat-months { display: grid; gap: 2px; }
+.heat-months span {
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: visible;
+  user-select: none;
+}
+/* Small year cells: crisper corners, thinner rings, subtler hover halo. */
+.heatmap-grid.is-year .heat-cell { border-radius: 2.5px; outline-width: 2px; outline-offset: 0.5px; }
+.heatmap-grid.is-year .heat-cell.is-today { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--heat-4) 85%, var(--ink)); }
+.heatmap-grid.is-year .heat-cell.is-active {
+  box-shadow:
+    0 0 0 1.5px color-mix(in srgb, var(--heat-3) 55%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--heat-4) 85%, var(--ink));
+}
+.heatmap-grid.is-year .heat-cell.placeholder.future { background: radial-gradient(circle, var(--line-strong) 0 1.5px, transparent 2px); }
+.heat-cell {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  padding: 0;
+  background: var(--surface-3);
+  border-radius: var(--r-sm);
+  /* Hover = a soft halo ring (outline, so the today/active box-shadow rings
+     stay untouched) + a slight saturation lift. No scaling. */
+  outline: 3px solid transparent;
+  outline-offset: 1px;
+  transition: outline-color var(--t) var(--ease), box-shadow var(--t) var(--ease), background var(--t) var(--ease), filter var(--t) var(--ease);
+}
+.heat-cell.placeholder { visibility: hidden; }
+/* A day still to come: a quiet dot where its cell will be, not a dashed box
+   that reads as a missing entry. The month calendar's carries its date
+   instead (below). */
+.heat-cell.placeholder.future {
+  visibility: visible;
+  background: radial-gradient(circle, var(--line-strong) 0 3px, transparent 3.5px);
+}
+.heatmap-grid.is-month .heat-cell.placeholder.future { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.heat-cell.level-1 { background: var(--heat-1); }
+.heat-cell.level-2 { background: var(--heat-2); }
+.heat-cell.level-3 { background: var(--heat-3); }
+.heat-cell.level-4 { background: var(--heat-4); }
+.heat-cell.is-today { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--heat-4) 85%, var(--ink)); }
+.heat-cell.is-active {
+  box-shadow:
+    0 0 0 2.5px color-mix(in srgb, var(--heat-3) 55%, transparent),
+    inset 0 0 0 2px color-mix(in srgb, var(--heat-4) 85%, var(--ink));
+}
+@media (hover: hover) { button.heat-cell:hover { outline-color: color-mix(in srgb, var(--heat-3) 38%, transparent); filter: saturate(1.16) brightness(1.05); } }
+button.heat-cell:active { filter: saturate(1.05) brightness(0.9); }
+/* A day without memos is no pick (Heatmap.tsx): it keeps its bubble and
+   its arrow-key stop, and drops the halo that offered a press. */
+button.heat-cell[aria-disabled="true"] { cursor: default; }
+@media (hover: hover) { button.heat-cell[aria-disabled="true"]:hover { outline-color: transparent; filter: none; } }
+button.heat-cell[aria-disabled="true"]:active { filter: none; }
+/* Month: the cells are a wall calendar's, each carrying its date in the
+   ink its green needs (--heat-day-*); today's in the accent where its cell
+   is pale enough to hold it, heavier everywhere. Future days keep a
+   hairline outline with a muted date. Year cells are too small for one. */
+.heatmap-grid.is-month .heat-cell { position: relative; }
+.heat-day {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  color: var(--heat-day-empty);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+.heat-cell:is(.level-1, .level-2) .heat-day { color: var(--heat-day-soft); }
+.heat-cell.level-3 .heat-day { color: var(--heat-day-3); }
+.heat-cell.level-4 .heat-day { color: var(--heat-day-4); }
+.heat-cell.is-today .heat-day { font-weight: 700; }
+.heat-cell.is-today:is(.level-0, .level-1) .heat-day { color: var(--primary-dark); }
+.heat-cell.placeholder.future .heat-day { color: var(--muted); }
+
+/* ---- Live icons ---- */
+/* The canvas icons that name a subject (lib/liveIcon.ts): an outline over a
+   pale wash of itself, filled from its centre when its choice is the current
+   one (or, in the account menu, while its row is pointed at) — data-on. The
+   canvas is painted in its own `color`: the subject's hue either way, a step
+   deeper as an outline. */
+.live-icon { display: block; flex: none; color: var(--hue-line, var(--muted)); transition: color var(--t) var(--ease); }
+.live-icon[data-on] { color: var(--hue, var(--ink)); }
+[data-hue="leaf"] { --hue: var(--leaf); --hue-line: var(--leaf); --hue-text: var(--leaf); --hue-tint: var(--leaf-tint); }
+[data-hue="amber"] { --hue: var(--hue-amber); --hue-line: var(--hue-amber-line); --hue-text: var(--hue-amber-text); --hue-tint: color-mix(in srgb, var(--hue-amber) 15%, var(--surface)); }
+[data-hue="violet"] { --hue: var(--hue-violet); --hue-line: var(--hue-violet); --hue-text: var(--hue-violet-text); --hue-tint: color-mix(in srgb, var(--hue-violet) 13%, var(--surface)); }
+[data-hue="sky"] { --hue: var(--hue-sky); --hue-line: var(--hue-sky-line); }
+[data-hue="indigo"] { --hue: var(--hue-indigo); --hue-line: var(--hue-indigo); }
+[data-hue="cyan"] { --hue: var(--hue-cyan); --hue-line: var(--hue-cyan-line); }
+[data-hue="coral"] { --hue: var(--hue-coral); --hue-line: var(--hue-coral-line); }
+[data-hue="rose"] { --hue: var(--hue-rose); --hue-line: var(--hue-rose-line); }
+
+/* ---- Sidebar nav + tags ---- */
+/* Full-width rows share a left text baseline; their backgrounds are inset. */
+/* Nav rows and tag rows are one kind of row: one height per input (36px
+   for a pointer, 44px for a finger — see "Coarse pointers"), one radius, so
+   the selection mark keeps its corners as it glides between them. */
+.sidebar-nav,
+.tag-section {
+  --count-gap: 12px;
+  --row-background-inset: 6px;
+  --side-row-h: 36px;
+  --side-row-r: var(--r-md);
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.sidebar-nav { display: grid; margin: 14px 0 4px; }
+/* Rows don't isolate: their washes and the selection mark (.sel-glow) paint
+   in the sidebar's own stacking context, beneath every row's text, so the
+   mark gliding across other rows never covers their names. The press scale
+   below does isolate a row for a moment, so Sidebar's useSelectionGlide
+   sinks the row the mark is gliding into to z-index -1 until it lands. */
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--side-row-h);
+  padding: 6px 13px;
+  color: var(--ink-soft);
+  /* Undeclared, this row fell to the 16px default and outsized .tag-label,
+     the list directly beneath it doing the same job. They are peers now. */
+  font-size: var(--fs-md);
+  font-weight: 500;
+  border-radius: var(--side-row-r);
+  transition: color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.nav-item::after,
+.tag-row::after {
+  content: "";
+  position: absolute;
+  inset: 0 var(--row-background-inset);
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: background var(--t) var(--ease);
+}
+/* One focus ring for both kinds of row, traced on the row's own inset
+   shape (::after, the selection mark's corners) — not a detached outline
+   around the whole nav button, nor one around the tag's label alone. */
+.nav-item:focus-visible { outline: none; }
+.nav-item:focus-visible::after { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 78%, transparent); }
+@supports selector(:has(*)) {
+  .tag-label:focus-visible { outline: none; }
+  .tag-row:has(> .tag-label:focus-visible)::after { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 78%, transparent); }
+}
+/* 18px drawn on 16: a pixel off either side keeps the labels' column. */
+.nav-item > .live-icon { margin: 0 9px 0 -1px; }
+:is(.action-menu, .saved-row) > button > .live-icon,
+.action-menu__row > .live-icon { margin: 0 -1px; }
+@media (hover: hover) {
+  .nav-item:hover { color: var(--ink); }
+  .nav-item:hover::after { background: var(--wash); }
+}
+.nav-item:active { transform: scale(0.98); }
+.nav-item.is-active { color: var(--hue-text); font-weight: 600; }
+/* The current place's tint is one mark for the whole sidebar, nav rows and
+   tag rows alike: Sidebar's useSelectionGlide slides it from the row it
+   leaves to the row it lands on, taking on that row's hue on the way (a tag
+   has none of its own: sage). The row's own wash stands down under it. */
+.sel-glow {
+  position: absolute;
+  inset: 0 var(--row-background-inset);
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--hue-tint, var(--leaf-tint));
+  pointer-events: none;
+}
+.nav-item.is-active::after { background: transparent; }
+/* Keep counts at the column's right edge with a minimum gap after labels. */
+.nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-count {
+  flex: none;
+  margin-left: auto;
+  padding-left: var(--count-gap);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.nav-item.is-active .nav-count { color: var(--hue-text); }
+/* Daily review's row: a dot while today's set has cards still to see, gone
+   once it is done; open, the count slot reads how far it has got ("3/10"). */
+.review-nav-count { font-variant-numeric: tabular-nums; }
+.nav-review-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 0 auto;
+  /* Toward the text twin: the dot stands alone, so it holds 3:1 itself. */
+  background: color-mix(in srgb, var(--hue) 50%, var(--hue-text));
+  border-radius: 50%;
+  animation: pop-in var(--t) var(--ease-pop) both;
+}
+
+.tag-section { margin: 8px 0 0; }
+.tag-section-head {
+  display: flex;
+  align-items: center;
+  /* 13px inset + 13px icon + 13px gap matches the 39px text baseline. */
+  gap: 13px;
+  padding: 6px 13px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.tag-empty { margin: 4px 13px 4px 39px; color: var(--muted); font-size: var(--fs-sm); }
+.tag-list, .tag-children ul { margin: 0; padding: 0; list-style: none; }
+.tag-item { display: grid; }
+.tag-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  /* 10px lead (inline in TagTree) + 22px chevron + this 3px + the label's 4px
+     pad = 39px, the nav rows' 13 + 16 + 10 — tag names and nav labels share
+     one text column. */
+  gap: 3px;
+  width: 100%;
+  /* Let long tag names ellipsize within the shared column. */
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--side-row-h);
+  padding-right: 10px;
+  border-radius: var(--side-row-r);
+  transition: transform var(--t-fast) var(--ease);
+}
+.tag-row:has(.tag-label:active, .tag-expand:active, .tag-more:active) { transform: scale(0.98); }
+@media (hover: hover) { .tag-row:hover::after { background: var(--wash); } }
+/* Pinned: an accent tick in the row's own margin, not a glyph among the name,
+   count and ⋯. Pinning lifts a tag above its siblings at every level, so a
+   nested pin never gathers into a visible group and the state has to read per
+   row — but drawn out here it costs no content width, leaving pinned and
+   unpinned rows identical in layout so the count column holds, and it lands at
+   one x whatever the depth or name length, so the marks scan as a column of
+   their own. Same idea as .memo-card.is-pinned tinting a card's edge. */
+.tag-row.is-pinned::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 3px;
+  height: 16px;
+  background: var(--leaf);
+  border-radius: 999px;
+  transform: translateY(-50%);
+  animation: tick-in var(--t-slow) var(--ease-pop) both;
+}
+.tag-row.is-active::after { background: transparent; }
+.tag-row.is-active .tag-label { color: var(--leaf); font-weight: 600; }
+.tag-expand {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+  border-radius: var(--r-xs);
+  /* The chevron turns on its subtree's own beat (TagTree): --t-slow
+     unfolding, --t-exit folding, both on --ease-out. */
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-exit) var(--ease-out);
+}
+.tag-expand.is-expanded { transform: rotate(90deg); transition-duration: var(--t), var(--t), var(--t-slow); }
+@media (hover: hover) { .tag-expand:hover { background: var(--wash-strong); color: var(--ink); } }
+.tag-expand-spacer { display: grid; place-items: center; width: 22px; height: 22px; color: var(--muted); opacity: 0.75; }
+/* The label fills the space between the chevron and row actions. */
+.tag-label {
+  display: flex;
+  flex: auto;
+  align-items: center;
+  min-width: 0;
+  padding: 6px 4px;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  text-align: left;
+  border-radius: var(--r-xs);
+  transition: color var(--t) var(--ease);
+}
+@media (hover: hover) { .tag-label:hover { color: var(--ink); } }
+/* Only the name gives way: a long tag ellipsizes instead of pushing its own
+   count off the row, so pin mark and count survive at any sidebar width. */
+.tag-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag-count { flex: none; margin-left: auto; padding-left: var(--count-gap); color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+/* Row action menu trigger — surfaces on row hover / focus / touch. */
+.tag-more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  color: var(--muted);
+  border-radius: var(--r-xs);
+  opacity: 0;
+  transition: opacity var(--t) var(--ease), background var(--t) var(--ease), color var(--t) var(--ease);
+}
+.tag-row:hover .tag-more,
+.tag-row:focus-within .tag-more,
+.tag-more.is-open { opacity: 1; }
+@media (hover: hover) { .tag-more:hover { background: var(--wash-strong); color: var(--ink); } }
+@media (hover: none) { .tag-more { opacity: 1; } }
+.tag-more.is-open { background: var(--wash-strong); color: var(--ink); }
+/* One count column for the whole sidebar. Where rows can be hovered, the ⋯
+   no longer reserves a lane of its own beside the count (which pushed tag
+   counts ~30px left of the nav counts above them); it sits over the count
+   and the two trade places on hover / focus / open. The row's 9px + the
+   label's 4px pad = the nav row's 13px, so both counts end on one edge. */
+@media (hover: hover) {
+  .tag-row { padding-right: 9px; }
+  /* The menu's root leaves the flow (it would still take the row's 3px gap
+     as an empty flex item) and centres the ⋯ over a two-digit count. */
+  .tag-row > .menu-root { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); }
+  .tag-more { margin-left: 0; }
+  .tag-count { transition: opacity var(--t) var(--ease); }
+  .tag-row:hover .tag-count,
+  .tag-row:focus-within .tag-count,
+  .tag-row:has(.tag-more.is-open) .tag-count { opacity: 0; }
+}
+/* Touch keeps the ⋯ on screen, so there the nav rows reserve the same lane
+   to hold the column: a tag count ends 10px row pad + 24px ⋯ + its 4px
+   margin + the row's 3px gap + the label's 4px pad = 45px from the edge. */
+@media (hover: none) { .nav-item { padding-right: 45px; } }
+/* A subtree's track unfolds from 0 to its height and folds back (TagTree
+   animates the height; the rows below ride the layout). A folding track
+   stays mounted, inert, until it has shut. */
+.tag-children { display: grid; }
+.tag-children > ul { min-height: 0; }
+.tag-children.is-closing { pointer-events: none; }

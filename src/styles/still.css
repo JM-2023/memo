@@ -1,0 +1,355 @@
+/* =========================================================================
+   Reduced motion — everything still works, nothing moves but status.
+
+   app.css loads this file under (prefers-reduced-motion: reduce) and in the
+   layer after the app's own, so a rule here wins over any rule there however
+   specific, without !important. It is kept to what has to differ: every
+   animation and transition is cut by the reset, and the ones below come back
+   as a fade where they stand.
+   ========================================================================= */
+
+/* A layer inside this one, so it loses to everything after it.
+
+   Animations keep a sliver of a duration, so their end events still fire
+   (afterExit and the exits wait on them). Transitions get none: nothing
+   waits on transitionend, and a 0.01ms transition on every property (the
+   default transition-property is all) kept visibility a frame behind its
+   class — a drawer just opened was still hidden when its first item took
+   focus, and one just closed still visible when React handed focus back
+   into it. */
+@layer reset {
+  *, *::before, *::after {
+    animation-duration: 0.01ms;
+    animation-delay: 0ms;
+    animation-iteration-count: 1;
+    transition-duration: 0s;
+    transition-delay: 0s;
+    scroll-behavior: auto;
+  }
+}
+/* A stagger is written on the element (style={{ animationDelay }}), which no
+   layer outranks. Everything that fades fades together. */
+[style*="animation-delay"] { animation-delay: 0ms !important; }
+
+/* ---- Sidebar ---- */
+/* A phone's period panel dissolves in place instead of unfolding. */
+@media (max-width: 700px) {
+  .period-body { transition: visibility 0s var(--t-fast); }
+  .period-body.is-open { transition: visibility 0s; }
+  .period-body-inner { opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+  .period-body.is-open .period-body-inner { opacity: 1; transition: opacity var(--t) var(--ease); }
+}
+
+/* A page turn or period switch is a dissolve — the old grid
+   fades out where it is (--t-fast) over the new one fading in (--t); nothing
+   slides or scales. Heatmap holds a shrinking viewport's height until the
+   old grid is gone, then closes up at once. */
+.heatmap .slide-left,
+.heatmap .slide-right,
+.heat-current.heat-arrive { animation: fade-in var(--t) var(--ease) both; }
+.heat-leaving.leave-left,
+.heat-leaving.leave-right,
+.heat-leaving.leave-fade { animation: fade-out var(--t-fast) var(--ease) both; }
+
+/* ---- Topbar ---- */
+/* The date picker's new month fades in where it stands. */
+.range-cal-days.slide-left,
+.range-cal-days.slide-right { animation: fade-in var(--t) var(--ease) both; }
+
+/* ---- Editor + feed ---- */
+/* The plane sent is swapped for the next where it stands; the
+   end of this is also what tells SendGlyph the flight is over. */
+.send-glyph.is-flying { animation: fade-in var(--t) var(--ease); }
+
+/* The sync line keeps both phases as a dissolve: it fades in and out
+   where it stands, its room opening at once on arrival and closing at once
+   once the fade is done (step-end, as a toast's slot), so nothing glides. */
+.sync-notice-slot { transition: opacity var(--t) var(--ease); }
+.sync-notice-slot.is-leaving { transition: opacity var(--t-fast) var(--ease), grid-template-rows var(--t-fast) step-end, margin-top var(--t-fast) step-end; }
+.sync-notice-slot.is-leaving + .composer { transition: margin-top var(--t-fast) step-end; }
+
+/* The reading surface dissolves in place — nothing pops, scales or folds
+   open. The holds are timing, not motion, and stay. */
+.memo-pin-mark.is-new { animation: fade-in var(--t) var(--ease) both; }
+.memo-pin-mark.is-leaving { animation: fade-out var(--t-fast) var(--ease) both; }
+/* Select mode: the ring and the ⋯ trade places as a cross-fade, the tick
+   fades in rather than popping, and the card's border, tint and ring
+   dissolve with them instead of hard-cutting. */
+.memo-slot { transition: box-shadow var(--t) var(--ease), opacity var(--t) var(--ease); }
+.memo-card { transition: border-color var(--t) var(--ease), background var(--t) var(--ease); }
+.memo-select-box,
+.memo-card.is-selecting .memo-menu-trigger { transform: none; }
+.memo-select-box { transition: opacity var(--t) var(--ease), background var(--t) var(--ease), border-color var(--t) var(--ease); }
+.memo-card.is-selecting .memo-select-box { animation: none; }
+.memo-select-box svg { opacity: 0; transform: none; transition: opacity var(--t) var(--ease); }
+.memo-card.is-selected .memo-select-box svg { opacity: 1; }
+.memo-card.is-selecting .memo-menu-trigger { transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast); }
+.feed-empty { animation: fade-in var(--t) var(--ease) both; }
+.feed-end-slot { transition: opacity var(--t) var(--ease); }
+.feed-end-slot.is-leaving { transition: opacity var(--t-fast) var(--ease), grid-template-rows var(--t-fast) step-end, margin-top var(--t-fast) step-end; }
+.feed-end-spinner { animation: fade-in var(--t) var(--ease) var(--t-hold) both; }
+/* Shared <SendStatus> (card header and hidden-view toast): dissolve cleanly
+   on every transition; the 150ms hold is timing, not motion, and stays in JS. */
+.send-status-face.is-entering,
+.memo-send-actions.is-entering,
+.memo-time.is-arriving,
+.memo-card.is-settling .memo-tool-slot { animation: fade-in var(--t) var(--ease) both; }
+.send-status-face.is-leaving,
+.memo-send-actions.is-leaving { animation: fade-out var(--t-fast) var(--ease) both; }
+.feed-foot.is-shown { animation: fade-in var(--t) var(--ease) both; }
+/* The pin and the ⋯ trade the cell as a cross-fade. */
+@media (hover: hover) {
+  .memo-head-right > .memo-pin-mark,
+  .memo-card:not(.is-selecting) .memo-menu-trigger { transition: opacity var(--t) var(--ease); }
+}
+/* A held card says so in its edge, not by pressing in. */
+.memo-card.is-holding { scale: none; border-color: color-mix(in srgb, var(--primary) 30%, var(--line)); transition: border-color var(--t) var(--ease); }
+.memo-progress { transition: color var(--t) var(--ease); }
+.memo-progress-check.is-new { animation: fade-in var(--t) var(--ease) both; }
+.memo-progress-check.is-leaving { animation: fade-out var(--t-fast) var(--ease) both; }
+/* A done task's line fades in whole instead of drawing across. */
+.md-task-text {
+  --task-strike: transparent;
+  background-image: linear-gradient(var(--task-strike), var(--task-strike));
+  background-size: 100% 1px;
+  transition: --task-strike var(--t) var(--ease);
+}
+/* (The done text's own colour, named: a registered colour eases from
+   transparent to a colour, not reliably to currentColor.) */
+.md-task.is-done .md-task-text { --task-strike: var(--muted); }
+/* A loading tile's band holds still; a waited-for picture fades in, unblurred. */
+.memo-image:is(.is-loading:not(.is-failed), .is-arriving:not([data-developed]))::after {
+  translate: none;
+  animation: fade-in var(--t) var(--ease) 0.3s both;
+}
+.memo-image.is-arriving[data-developed] img { animation: fade-in var(--t-slow) var(--ease-out) backwards; }
+
+/* ---- Overlays ---- */
+/* Scroll-linked, not motion: the reset must not squash it into a 0.01ms
+   time-based run. */
+:is(.scroll-edges, .review-body) { animation-duration: auto; }
+
+.lightbox-status.is-loading { animation: fade-in var(--t) var(--ease) var(--t-hold) both; }
+
+/* The viewer fades in and out where it stands and pages cross-fade; nothing
+   zooms, slides or flies home (the morph never starts). */
+.lightbox { animation-duration: var(--t); }
+.lightbox.is-closing { animation-duration: var(--t-fast); }
+.lightbox-image:not(.is-pending, .is-leaving) { animation-name: fade-in; animation-duration: var(--t); }
+.lightbox-image.is-leaving:is(.out-fwd, .out-back) { animation-name: fade-out; animation-duration: var(--t-fast); }
+/* Closing, the picture goes with the overlay's fade — not a fade-in again. */
+.lightbox.is-closing .lightbox-image:not(.is-leaving) { animation-name: none; }
+
+/* ---- Statistics, Storage, Settings ---- */
+.stats-pick-pill { animation: fade-in var(--t) var(--ease) both; }
+.storage-page.is-forward,
+.storage-page.is-back { animation: fade-in var(--t) var(--ease) both; }
+.is-narrow .settings-pane.is-forward,
+.is-narrow > .settings-nav.is-back { animation: fade-in var(--t) var(--ease) both; }
+
+/* ---- Back-to-top, toasts, drawer ---- */
+/* The disc dissolves where it rests — in on --t, out on
+   --t-fast — with no drop and no swell. */
+.scroll-top-slot { translate: none; scale: none; transition: opacity var(--t-fast) var(--ease); }
+.scroll-top-slot.is-shown { transition: opacity var(--t) var(--ease); }
+
+/* Nothing travels, so the stack never shifts with the disc;
+   it keeps the cleared line all the time instead. */
+@media (min-width: 561px) {
+  .toast-stack {
+    --toast-top-clearance: 54px;
+  }
+}
+
+/* The drawer and its scrim dissolve in place — in on --t,
+   out on --t-fast (closeDrawer and the swipe wait T_FAST for it) — and the
+   drawer never slides. */
+@media (max-width: 900px) {
+  .sidebar.is-open { animation: fade-in var(--t) var(--ease) both; }
+  .sidebar.is-open.is-closing { transform: none; animation: fade-out var(--t-fast) var(--ease) both; }
+  .drawer-backdrop { animation: fade-in var(--t) var(--ease) both; }
+  .drawer-backdrop.is-closing { animation: fade-out var(--t-fast) var(--ease) both; }
+}
+
+/* ---- Everywhere ---- */
+/* Spinners are status, not decoration: the reset would run the rotation out in 0.01ms and leave a dead icon exactly where the only
+   "still working" signal should be (the boot splash has nothing else).
+   Kept, slowed — the shorthand re-arms the three longhands the reset sets. */
+.spin { animation: spin 1.4s linear infinite; }
+/* A swapped label (Show more / less, the heatmap title, the language row)
+   dissolves instead of cutting: the old copy fades where it stands over
+   the new one fading in. The shorthand replaces the directional names, so
+   nothing slides; the box still takes its new width at once (SwapText
+   skips the tween), and the old layer's animationend still removes it. */
+.swap-cur.swap-anim { animation: fade-in var(--t) var(--ease) both; }
+.swap-old { animation: fade-out var(--t-fast) var(--ease) both; }
+/* Rolling figures (sidebar totals, selection count, review progress,
+   pinned heading) dissolve in place instead of tipping on the 3D drum:
+   changed characters cross-fade at once with no stagger; a vanishing
+   column holds its width while its face fades, then closes at once. */
+.roll-slot.is-collapse { transition: grid-template-columns var(--t-fast) step-end; }
+.roll-char-in,
+.roll-char-in.is-down { animation: fade-in var(--t) var(--ease) both; }
+.roll-char-out,
+.roll-char-out.is-down { animation: fade-out var(--t-fast) var(--ease) both; }
+/* The sheen loop rides .auth-card's animation list (see glass material). */
+.auth-card,
+.auth-card.shake { animation: none; }
+/* The gate dissolves rather than cutting: the splash's mark and the login
+   card (its list replaced, so the sheen stays off; the shake swaps to the
+   same name and doesn't restart it) fade in where they stand, and the
+   unlock's veil fades away whole instead of opening. A refusal does not
+   shake at all (LoginScreen adds no class), and a setup step's words
+   fade in where they stand. */
+.splash-logo,
+.login-screen .auth-card,
+.login-screen .auth-card.shake { animation: fade-in var(--t) var(--ease) both; }
+.auth-step.dir-fwd,
+.auth-step.dir-back { animation: fade-in var(--t) var(--ease) both; }
+.unlock-reveal { -webkit-mask-image: none; mask-image: none; animation: fade-out var(--t) var(--ease) both; }
+/* A failure and its line said again swap by fading alone. */
+.splash-line > span,
+.splash-retry { animation: fade-in var(--t) var(--ease) both; }
+/* So do the Semantic Search panel's words as its state moves on; the
+   attend wash is colour, not motion, and keeps its beat. */
+.model-headline,
+.model-subline,
+.model-progress-box,
+.model-progress-label,
+.model-cancel-download,
+.model-stage-list,
+.model-rebuild-row { animation: fade-in var(--t) var(--ease) both; }
+.model-progress-box.is-attend { animation: model-attend 1.7s var(--ease) both, fade-in var(--t) var(--ease) both; }
+.model-headline-prev { animation: fade-out var(--t-fast) var(--ease) both; }
+/* Surfaces dissolve instead of moving: a dialog, a
+   menu, a toast fade in (150ms) and out (100ms) in place, and nothing they
+   carry travels or scales. Their scripts wait on these same animations
+   (useOverlayExit, Menu), so the hand-over lines up with the last frame. */
+.overlay:not(.lightbox) { animation: fade-in var(--t) var(--ease) both; }
+.overlay:not(.lightbox).is-closing { animation: fade-out var(--t-fast) var(--ease) both; }
+.overlay:not(.lightbox) > * { animation: none; }
+.action-menu { animation: fade-in var(--t) var(--ease) both; }
+/* Backwards fill only so once open, opacity is free to dissolve when
+   .is-paused yields to Chinese/CJK IME composition instead of hard-cutting. */
+.tag-suggest {
+  animation: fade-in var(--t) var(--ease) backwards;
+  transition: opacity var(--t) var(--ease), visibility 0s;
+}
+.tag-suggest.is-paused {
+  transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+}
+.action-menu.is-closing,
+.tag-suggest.is-closing { animation: fade-out var(--t-fast) var(--ease) both; }
+.toast { animation: fade-in var(--t) var(--ease) both; transition: border-color var(--t) var(--ease); }
+.toast.is-leaving { animation: fade-out var(--t-fast) var(--ease) both; }
+/* A leaving toast keeps its slot while it fades, then the stack closes up
+   at once rather than sliding. */
+.toast-slot { transition: grid-template-rows var(--t-fast) step-end, padding-top var(--t-fast) step-end, padding-bottom var(--t-fast) step-end; }
+/* A tip fades where it is needed instead of gliding between anchors. */
+.tip { transition: opacity var(--t) var(--ease); }
+/* The busy hold is timing, not motion: it stays. */
+:is(.overlay, .auth-card, .splash)[aria-busy="true"] :is(.busy-swap, .busy-icon) > *,
+:is(.overlay, .splash)[aria-busy="true"] :is(.ghost-button, .accent-button, .danger-button, .icon-button):disabled { transition-delay: var(--t-hold); }
+/* A done state shows at once and fades in where it stands, no pop. */
+:is(.overlay, .auth-card, .splash) :is(.busy-swap, .busy-icon)[data-done] > * { transition-delay: 0s; }
+.busy-icon[data-done] > :nth-child(3),
+.busy-swap[data-done] > :not([aria-hidden="true"]) { animation: fade-in var(--t) var(--ease) both; }
+.editor[aria-busy="true"] .icon-button:disabled,
+.editor[aria-busy="true"] .ghost-button:disabled { transition-delay: 0s, 0s, 0s, var(--t-hold); }
+.editor[aria-busy="true"] .attachment-remove:disabled { transition-delay: var(--t-hold), 0s, 0s; }
+/* The busy field's soft ink is colour, not motion: it keeps its ease. */
+.editor[aria-busy="true"] textarea { transition: color var(--t) var(--ease) var(--t-hold); }
+/* The editor's own surfaces dissolve too. The drop veil fades in place
+   (150ms in, 100ms out), never swelling; the note and link rows cut open
+   and shut but their contents still fade; a tile, the counter, the
+   preparing note, a replacing error line and Send's spinner fade in where
+   they stand, and a removed tile fades before the row closes up. */
+.composer { animation: fade-in var(--t) var(--ease) both; }
+.editor-drop { transform: none; transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast); }
+.editor.is-dropping .editor-drop { transition: opacity var(--t) var(--ease), visibility 0s; }
+.editor-note { transition: opacity var(--t) var(--ease), visibility 0s var(--t); }
+.editor-note.is-open { transition: opacity var(--t) var(--ease), visibility 0s; }
+.link-pop { transition: opacity var(--t) var(--ease); }
+.attachment:not(.is-settled, .is-removing),
+.editor-count,
+.editor-status,
+.editor-stop,
+.editor-error.is-replacing,
+.send-spinner,
+.send-progress { animation: fade-in var(--t) var(--ease) both; }
+.editor-count.is-leaving,
+.editor-status.is-leaving,
+.editor-stop.is-leaving,
+.send-spinner-leaving,
+.send-progress.is-leaving,
+.send-percent-value.is-leaving { animation: fade-out var(--t-fast) var(--ease) both; }
+.send-button { transition: opacity var(--t) var(--ease), background var(--t) var(--ease), color var(--t) var(--ease); }
+.send-icon-slot .send-glyph { transition: opacity var(--t) var(--ease); }
+.send-icon-slot.is-spinning .send-glyph { transform: none; transition: opacity var(--t-fast) var(--ease); }
+.send-percent-label { transition: opacity var(--t) var(--ease); }
+.send-percent-value { animation: fade-in var(--t) var(--ease) both; }
+.attachment.is-holding {
+  scale: none;
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--line));
+  transition: border-color var(--t) var(--ease) var(--t-fast);
+}
+.attachment.is-removing { animation: attach-dissolve var(--t-fast) var(--ease) both; }
+/* A failed tile fades as it would anyway; the open edit's attending beat
+   is colour, not motion, and keeps its time. */
+.attachment.is-failed.is-leaving { animation: attach-dissolve var(--t-exit) var(--ease) both; }
+.memo-card:has(.editor-edit.is-attending-a) { animation: edit-attend-a var(--t-morph) var(--ease); }
+.memo-card:has(.editor-edit.is-attending-b) { animation: edit-attend-b var(--t-morph) var(--ease); }
+/* The chrome dissolves the same way. Crumbs, filter chips and the
+   selection toolbar fade in where they stand instead of sliding in from
+   the left (a crumb folding back fades out), as the composer does when a
+   view brings it back; their moves and hand-overs are the feed's motion
+   layer's, opacity alone here too (lib/chromeMotion.ts). */
+.crumb,
+.crumb-sep,
+.filter-chip,
+.filter-clear,
+.select-pill,
+.select-delete,
+.select-lens,
+.trash-select-button { animation: fade-in var(--t) var(--ease) both; }
+/* The search box's list and its "/" fade where they are; the box takes
+   its new width at once. The phone's new-memo button fades in place
+   (still riding above a toast). */
+.search-jump-pop { translate: none; transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast); }
+.search-jump-pop.is-open { transition: opacity var(--t) var(--ease), visibility 0s; }
+.searchbox-key { transition: opacity var(--t-fast) var(--ease); }
+.compose-fab-slot,
+.compose-fab-slot.is-shown { translate: 0 calc(-1 * var(--toast-lift, 0px)); transition: opacity var(--t-slow) var(--ease); }
+.crumb.is-leaving,
+.crumb-sep.is-leaving { animation: fade-out var(--t-fast) var(--ease) both; }
+/* Daily review's marks dissolve where they stand: the seen check, the
+   finished word and its leaf, the sidebar's dot. */
+.review-seen-mark.is-new,
+.review-finish,
+.review-finish-leaf,
+.nav-review-dot { animation: fade-in var(--t) var(--ease) both; }
+/* The one morph that still runs here — checking → login, whose brand
+   mark carries no name under reduce — dissolves with the page: the root
+   is captured, for once, and the two states cross-fade in 150ms, summed
+   with plus-lighter so whatever did not change holds steady. (A send and
+   the photo viewer skip their morphs; the feed dissolves through its
+   motion layer.) */
+:root { view-transition-name: root; }
+::view-transition-group(*) { animation: none; }
+::view-transition-old(*) { animation: fade-out var(--t) var(--ease) both; }
+::view-transition-new(*) { animation: fade-in var(--t) var(--ease) both; }
+::view-transition-old(*):not(:only-child),
+::view-transition-new(*):not(:only-child) { mix-blend-mode: plus-lighter; }
+
+/* ---- Dialogs as sheets ---- */
+/* The sheet's dissolve is carried by the scrim and the card rather than the
+   overlay (sheets.css): each fades in (150ms) and out (100ms) where it
+   stands, and the exit still ends on the card's own fade (useOverlayExit). */
+@media (max-width: 560px) {
+  .overlay:not(.lightbox),
+  .overlay:not(.lightbox).is-closing { animation: none; }
+  .overlay:not(.lightbox)::before { animation: scrim-in var(--t) var(--ease) backwards; }
+  .overlay:not(.lightbox).is-closing::before { animation: scrim-out var(--t-fast) var(--ease) both; }
+  .overlay:not(.lightbox) > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) { animation: fade-in var(--t) var(--ease) both; }
+  .overlay:not(.lightbox).is-closing > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) { animation: fade-out var(--t-fast) var(--ease) both; }
+}

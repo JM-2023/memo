@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useLatest } from "./useLatest";
 import { LIVE_REGION_ATTR } from "../lib/liveAnnouncer";
 import { SHEET_QUERY } from "./useSheet";
 
@@ -174,7 +175,7 @@ interface ModalA11yOptions {
   enabled?: boolean;
   onEscape?: () => void;
   escapeDisabled?: boolean;
-  initialFocusRef?: RefObject<HTMLElement>;
+  initialFocusRef?: RefObject<HTMLElement | null>;
   /** Permit focus in a body portal owned by this surface, such as a menu. */
   allowOutsideSelector?: string;
   /** Keep an outside branch interactive, such as a drawer backdrop. */
@@ -191,14 +192,10 @@ export function useModalA11y<T extends HTMLElement>({
   isolateExemptSelector
 }: ModalA11yOptions = {}) {
   const containerRef = useRef<T>(null);
-  const onEscapeRef = useRef(onEscape);
-  const escapeDisabledRef = useRef(escapeDisabled);
-  const allowOutsideSelectorRef = useRef(allowOutsideSelector);
-  const isolateExemptSelectorRef = useRef(isolateExemptSelector);
-  onEscapeRef.current = onEscape;
-  escapeDisabledRef.current = escapeDisabled;
-  allowOutsideSelectorRef.current = allowOutsideSelector;
-  isolateExemptSelectorRef.current = isolateExemptSelector;
+  const onEscapeRef = useLatest(onEscape);
+  const escapeDisabledRef = useLatest(escapeDisabled);
+  const allowOutsideSelectorRef = useLatest(allowOutsideSelector);
+  const isolateExemptSelectorRef = useLatest(isolateExemptSelector);
 
   useLayoutEffect(() => {
     if (!enabled) return;

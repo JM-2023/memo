@@ -24,6 +24,9 @@ writeFileSync(
     .replace('name="apple-mobile-web-app-title" content="MEMO"', 'name="apple-mobile-web-app-title" content="MEMO Demo"')
 );
 
+const manifestPath = resolve(outDir, "manifest.webmanifest");
+writeFileSync(manifestPath, JSON.stringify({ ...JSON.parse(readFileSync(manifestPath, "utf8")), name: "MEMO Demo", short_name: "MEMO Demo" }));
+
 const wasmSource = resolve(root, "node_modules/sql.js/dist/sql-wasm-browser.wasm");
 const wasmHash = createHash("sha256").update(readFileSync(wasmSource)).digest("hex").slice(0, 10);
 const wasmPath = `/assets/sql/sql-wasm-${wasmHash}.wasm`;

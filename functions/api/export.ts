@@ -1,14 +1,14 @@
 import { requireAuth } from "./_utils/auth";
+import { storedImageBase64, storedImageSql, type StoredImage } from "./_utils/imageBytes";
 import { MEMO_COLUMNS, shapeTagMeta, TAG_COLUMNS, type MemoRow, type TagMetaRow } from "./_utils/memos";
 import { apiError, nowIso } from "./_utils/response";
 import type { AppContext } from "./_utils/types";
 
-interface ImageDataRow {
+interface ImageDataRow extends StoredImage {
   id: string;
   memo_id: string;
   ord: number;
   sealed_meta: string;
-  data_base64: string;
 }
 
 interface ExportCursor {
@@ -90,14 +90,18 @@ function counterOf(row: CounterRow | null | undefined): { seq: number; epoch: st
   return Number.isSafeInteger(seq) && seq >= 0 && typeof epoch === "string" ? { seq, epoch } : null;
 }
 
-/** Serialize one bounded page with backpressure instead of one giant string. */
-function streamedPage(head: string, memos: ExportMemo[], tail: string): ReadableStream<Uint8Array> {
+/**
+ * Serialize one bounded page with backpressure instead of one giant string.
+ * Each memo is shaped as its turn comes, so only one memo's images are held
+ * as base64 at a time.
+ */
+function streamedPage(head: string, memos: (() => ExportMemo)[], tail: string): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   let memoIndex = -1;
   return new ReadableStream<Uint8Array>({
     pull(controller) {
       if (memoIndex < 0) controller.enqueue(encoder.encode(head));
-      else if (memoIndex < memos.length) controller.enqueue(encoder.encode(`${memoIndex > 0 ? "," : ""}${JSON.stringify(memos[memoIndex])}`));
+      else if (memoIndex < memos.length) controller.enqueue(encoder.encode(`${memoIndex > 0 ? "," : ""}${JSON.stringify(memos[memoIndex]())}`));
       else {
         controller.enqueue(encoder.encode(tail));
         controller.close();
@@ -181,7 +185,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
       db.prepare(`SELECT ${MEMO_COLUMNS} FROM memos WHERE id IN (${placeholders}) ORDER BY id COLLATE BINARY`).bind(...ids),
       db
         .prepare(
-          `SELECT id, memo_id, ord, sealed_meta, data_base64
+          `SELECT id, memo_id, ord, sealed_meta, ${storedImageSql("data", "data_base64")}
            FROM memo_images WHERE memo_id IN (${placeholders})
            ORDER BY memo_id COLLATE BINARY, ord`
         )
@@ -211,7 +215,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
     list.push(row);
     imagesByMemo.set(row.memo_id, list);
   }
-  const memos: ExportMemo[] = memoRows.map((memo) => ({
+  const memos = memoRows.map((memo) => (): ExportMemo => ({
     id: memo.id,
     content: memo.content,
     sealedKey: memo.sealed_key,
@@ -222,7 +226,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
     images: (imagesByMemo.get(memo.id) ?? []).map((image) => ({
       id: image.id,
       meta: image.sealed_meta,
-      data: image.data_base64
+      data: storedImageBase64(image)
     }))
   }));
   const page = {

@@ -523,10 +523,9 @@ async function sealAndWrite(snapshot: Snapshot, forceFull = false): Promise<void
 
 const writeQueue = new MonotonicWriteQueue<Snapshot>((snapshot) => sealAndWrite(snapshot), idbResetEpoch);
 
-/** Read one exact sealed record set; callers retain it across the warm-sync RTT. */
-export async function readSealedSnapshot(): Promise<SealedSnapshotHandle | null> {
+async function readUsableSnapshot(withShards: boolean): Promise<SealedSnapshotHandle | null> {
   try {
-    const { record, epoch } = await idbReadState(true);
+    const { record, epoch } = await idbReadState(withShards);
     cacheEpoch = epoch;
     if (
       !record ||
@@ -543,6 +542,16 @@ export async function readSealedSnapshot(): Promise<SealedSnapshotHandle | null>
   } catch {
     return null;
   }
+}
+
+/** Read one exact sealed record set; callers retain it across the warm-sync RTT. */
+export function readSealedSnapshot(): Promise<SealedSnapshotHandle | null> {
+  return readUsableSnapshot(true);
+}
+
+/** Whether there is one, without reading the notebook to find out. */
+export async function hasSealedSnapshot(): Promise<boolean> {
+  return (await readUsableSnapshot(false)) !== null;
 }
 
 /** Decrypt the exact record set previously read by readSealedSnapshot. */
