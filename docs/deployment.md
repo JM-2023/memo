@@ -82,6 +82,25 @@ externally forced cache policy safe.
 </details>
 
 <details>
+<summary><strong>Removing the offline copy of the app from every device</strong></summary>
+
+Each build ships a service worker, `/sw.js`, that keeps the app's files for loads without a
+network. Online loads do not depend on it: the page is always asked from the server first.
+Should it ever misbehave, deploy a build that takes it away again:
+
+```bash
+VITE_OFFLINE=0 npm run deploy
+```
+
+This puts a worker in its place that deletes the kept files and unregisters itself. A device
+picks it up the next time it opens MEMO online. Leave it deployed for as long as devices may
+still have the old one; a normal `npm run deploy` turns the offline copy back on. Deleting
+`/sw.js` instead would not work: Pages answers a missing path with the app's page, which the
+browser refuses as a worker, and keeps the one it has. The notebook's sealed snapshot is not
+touched either way.
+</details>
+
+<details>
 <summary><strong>Restoring a backup into the same D1 database</strong></summary>
 
 Migration `0004_sync_integrity.sql` creates a random `sync_epoch` for the database

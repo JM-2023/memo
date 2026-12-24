@@ -145,6 +145,9 @@ Write a thought, add a `#tag`, send. There are no folders to plan and no titles 
 There is more in the [guide](docs/guide.md): saved filters, batch edits with undo, duplicate
 clean-up, keyboard shortcuts, and export to one readable file whenever you want to leave.
 
+It installs like an app on a phone or a computer, and opens without a network: your passcode
+unlocks the memos that device last synced. [More →](docs/guide.md#install-it-and-open-it-offline)
+
 ## How private is it, really?
 
 ```mermaid
@@ -182,8 +185,9 @@ And the parts a privacy page usually leaves out:
   notebook stays shut.
 - **It is a web app.** Whoever controls the Cloudflare account serves the code, and could
   serve a dishonest version. That is why the account should be yours.
-- **A short passcode can be guessed** by someone who has copied the database. Argon2id makes
-  each guess slow. A long passcode does the rest.
+- **A short passcode can be guessed** by someone who has copied the database, or the disk of
+  a device that opens MEMO offline. Argon2id makes each guess slow. A long passcode does the
+  rest.
 - **It is made for one person.** There are no shared notebooks and no team accounts.
 
 [Read the full security notes →](docs/security.md)

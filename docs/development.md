@@ -59,7 +59,9 @@ How the notebook is encrypted is described in [Security](security.md).
 | `npm run pages:dev` | The same through `wrangler pages dev`, with a [Pages config](deployment.md#staying-on-cloudflare-pages). |
 | `npm test` | Unit/DOM suite, then the Workers runtime suite. |
 | `npm run test:unit` / `npm run test:workers` | Either suite on its own. |
-| `npm run build` | Type-check, build to `dist/` with the MCP server in `dist/mcp/`, compile `functions/` to `dist-worker/`, verify the output. |
+| `npm run build` | Type-check, build to `dist/` with the offline worker and the MCP server in `dist/mcp/`, compile `functions/` to `dist-worker/`, verify the output. |
+| `npm run build:sw` | Build only `dist/sw.js`, from the files already in `dist/`. |
+| `npm run icons` | Draw the home-screen and install icons again (needs Playwright with Chromium). |
 | `npm run build:mcp` | Build only the MCP server and its Claude Desktop extension. |
 | `npm run build:worker` | Compile only `functions/`, to `dist-worker/index.js`. |
 | `npm run build:demo` | Build the [public demo](#public-demo) to `dist-demo/`. |
@@ -82,7 +84,9 @@ migration to an isolated D1 binding, so migrations are exercised on every run.
 functions/api/   The API: auth, memos, images, tags, sync, storage, export/import,
                  e2ee (the upgrade), access (AI keys), agent (what the MCP server calls)
 mcp/             The MCP server: fetches, decrypts and offers tools within a key's rules
+sw/              The service worker that keeps the app's own files for loads without a network
 migrations/      D1 schema history (0001 … 0009)
+src/app/         What App is made of: one hook per concern (session, lens, navigation, editing, sending …)
 src/components/  Feed, composer, sidebar, dialogs, share card, semantic panel
 src/hooks/       Outbox, semantic search, sheets, drawers, modal a11y, reduced motion
 src/lib/         Encryption, access rules, sync, cache, outbox, search, tags, Markdown, stats, motion, model loader/runtime

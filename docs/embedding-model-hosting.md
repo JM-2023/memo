@@ -470,4 +470,5 @@ large indexes cannot monopolize the main thread.
 - No automatic model updates; new models are deliberate manifest + release
   changes.
 - No encryption of model files; they are public artifacts.
-- No service worker; IndexedDB plus the custom cache adapter covers offline.
+- No service worker for the model; IndexedDB plus the custom cache adapter covers offline.
+  The app's own worker (`sw/`) leaves the runtime under `/assets/ort/` alone.

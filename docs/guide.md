@@ -177,6 +177,16 @@ a cue. Dialogs trap focus and return it, and results are announced to screen rea
   <img src="screenshots/mobile.png" width="22%" alt="The notebook on a phone">
 </p>
 
+## Install it, and open it offline
+
+MEMO installs like an app: *Install* in the address bar of Chrome or Edge, *Add to Dock* in
+Safari on a Mac, *Share → Add to Home Screen* on an iPhone, where the installed app signs in
+separately from Safari. Installed or not, a browser you have entered the passcode in also
+opens without a network: the passcode unlocks the memos it last synced. What you write
+offline waits in the open page and is sent when the connection returns, so keep the page open
+until then. Logging out removes the offline copy, and needs a connection itself.
+[What that means for a lost device →](security.md#opening-without-a-network)
+
 ## Trash, export and import
 
 Deleting a memo moves it to Trash with its attachments intact; permanent deletion
