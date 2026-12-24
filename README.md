@@ -6,8 +6,8 @@
 leaves your device, so the server has the ciphertext and nothing to open it with. The green
 text up there is not decoration. It is what the app stored when we saved that sentence.
 
-There is an [MCP](https://modelcontextprotocol.io/) server built in, too. Claude, or any other
-assistant that speaks MCP, can work with the notes you choose and with no others.
+There is an [MCP](https://modelcontextprotocol.io/) server built in, too. Claude, ChatGPT, or any
+other assistant that speaks MCP can work with the notes you choose and with no others.
 
 <p align="center">
   <b><a href="#one-question-four-answers">Four answers</a></b> ·
@@ -52,14 +52,27 @@ of your conversation.
 
 ### Hand it over
 
-In the notebook menu, **AI access** makes the key and fills in both lines for Claude Code:
+In the notebook menu, **AI access** makes the key. The MCP server is one file that runs on your
+own computer with Node.js 20 or later, whichever assistant you use:
 
 ```bash
 curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs
+```
+
+**Claude Code**
+
+```bash
 claude mcp add memo --scope user --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
 ```
 
-Claude Desktop installs it as an extension, and other MCP clients run the same file.
+**ChatGPT’s desktop app and Codex**, which share their MCP settings
+
+```bash
+codex mcp add memo --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
+```
+
+You can also add it inside the ChatGPT app, under **Settings → MCP servers**. Claude Desktop
+installs it as an extension, and other MCP clients run the same file.
 [All the rules, and the tools they turn on →](docs/ai-access.md)
 
 ## The notebook itself
