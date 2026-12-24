@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 
 import { useI18n } from "../lib/i18n";
 import { MAX_CONTENT_CHARS } from "../lib/memoRules";
 import { EXIT_MS } from "../lib/motion";
+import { LiveIcon } from "./LiveIcon";
 import { SwapText } from "./SwapText";
 import { useTip } from "./Tip";
 
@@ -26,18 +27,18 @@ function usePresence(present: boolean): { mounted: boolean; leaving: boolean; on
 }
 
 /**
- * The Send/Save glyph: a solid paper dart, level with the label so the two
- * read as one direction. Drawn here rather than taken from lucide — the
- * outline plane sat at 45° in the accent green and read as a second, lighter
- * object beside the 600-weight label. The stroke only rounds the corners.
+ * The Send/Save glyph: a folded paper plane with its wake behind it, live like
+ * the sidebar's icons (LiveIcon) and in the app's own sage. It is an outline
+ * while there is nothing to send and fills with the first character.
  */
-function SendGlyph({ flying = false, onFlown }: { flying?: boolean; onFlown?: () => void }) {
-  // `flying`: the composer just cleared after a send, and the dart flies
-  // off and comes back round (app.css, .send-glyph.is-flying).
+function SendGlyph({ ready, flying, onFlown }: { ready: boolean; flying: boolean; onFlown: () => void }) {
+  // `flying`: the composer just cleared after a send. The plane takes off full
+  // and the next one glides in, to empty once it has landed (app.css,
+  // .send-glyph.is-flying).
   return (
-    <svg className={`send-glyph${flying ? " is-flying" : ""}`} width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" onAnimationEnd={onFlown}>
-      <path fill="currentColor" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" d="M3.6 3.7 20.9 12 3.6 20.3 6.7 13.25 13.4 12 6.7 10.75Z" />
-    </svg>
+    <span className={`send-glyph${flying ? " is-flying" : ""}`} data-hue="leaf" onAnimationEnd={onFlown}>
+      <LiveIcon name="plane" on={ready || flying} size={22} />
+    </span>
   );
 }
 
@@ -102,6 +103,7 @@ export function EditorActions({
   const tip = useTip();
   // Sends whose cleared composer the glyph has already flown for.
   const [flown, setFlown] = useState(0);
+  const flying = clears > flown;
   const counterText = overLimit
     ? tr(`${formatNumber(effectiveContentLength - MAX_CONTENT_CHARS)} over`, `超出 ${formatNumber(effectiveContentLength - MAX_CONTENT_CHARS)} 字`)
     : `${formatNumber(effectiveContentLength)} / ${formatNumber(MAX_CONTENT_CHARS)}`;
@@ -191,7 +193,7 @@ export function EditorActions({
       ) : null}
       <button
         type="button"
-        className={`send-button${uploadPercent !== null ? " is-uploading" : ""}${sending ? " is-sending" : ""}`}
+        className={`send-button${uploadPercent !== null ? " is-uploading" : ""}${sending ? " is-sending" : ""}${flying ? " is-sent" : ""}`}
         onMouseDown={keepSendFocus}
         onClick={onSubmit}
         disabled={!canSubmit && !canQueue}
@@ -215,8 +217,7 @@ export function EditorActions({
         {/* Glyph and spinner share one grid cell so the spinner crossfades
             smoothly back into the send icon instead of hard-cutting. */}
         <span className={`send-icon-slot${spinnerActive ? " is-spinning" : ""}`} aria-hidden="true">
-          {/* Keyed by the clears, so each emptied composer replays the flight. */}
-          <SendGlyph key={clears} flying={clears > flown} onFlown={() => setFlown(clears)} />
+          <SendGlyph ready={canSubmit || canQueue || sending} flying={flying} onFlown={() => setFlown(clears)} />
           {spinnerActive ? (
             <span className="send-spinner">
               <Loader2 size={17} className="spin" aria-hidden="true" />

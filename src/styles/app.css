@@ -102,9 +102,12 @@
   --tag-parent: #456d59;
 
   /* Hues name a subject, never a grade: a place in the sidebar, a theme, a
-     filter facet, each the same wherever it turns up ([data-hue], under
-     "Live icons"). The plain hue is for marks; its -text twin holds 4.5:1
-     on the hue's own tint. Sage stays the app's: notes, tags, every control. */
+     filter facet, a row of the account menu, each the same wherever it turns
+     up ([data-hue], under "Live icons"). The plain hue is for solid marks;
+     its -line twin is for the outlines icons rest as, at least 3:1 on white
+     and on the theme switch's track (dark needs no twins: its hues are light
+     already); its -text twin holds 4.5:1 on the hue's own tint. Sage stays
+     the app's: notes, tags, every control. */
   --hue-amber: #f59e1b;
   --hue-amber-text: #8f5b00;
   --hue-violet: #9a63ea;
@@ -113,6 +116,12 @@
   --hue-indigo: #6a5df0;
   --hue-cyan: #0fabcb;
   --hue-coral: #fa7a64;
+  --hue-rose: #f0559a;
+  --hue-amber-line: #c97700;
+  --hue-sky-line: #2b83e6;
+  --hue-cyan-line: #0890ad;
+  --hue-coral-line: #e4543a;
+  --hue-rose-line: #e3468c;
 
   /* Neutrals / surfaces */
   --bg: #f3f4f7;
@@ -335,6 +344,12 @@
   --hue-indigo: #9a90ff;
   --hue-cyan: #3cc6e2;
   --hue-coral: #ff917d;
+  --hue-rose: #ff86bb;
+  --hue-amber-line: var(--hue-amber);
+  --hue-sky-line: var(--hue-sky);
+  --hue-cyan-line: var(--hue-cyan);
+  --hue-coral-line: var(--hue-coral);
+  --hue-rose-line: var(--hue-rose);
 
   --bg: #0c0e13;
   --surface: #16191f;
@@ -891,7 +906,6 @@ a:hover { text-decoration: underline; }
   font-weight: 500;
   white-space: nowrap;
 }
-.action-menu__row > svg { flex: none; color: var(--muted); stroke-width: 1.75; }
 
 /* One segmented control, three homes: the language and theme rows here, the
    sidebar's period switch (.period-seg) and the share sheet's setup strip
@@ -1696,24 +1710,21 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
 .heat-cell.placeholder.future .heat-day { color: var(--muted); }
 
 /* ---- Live icons ---- */
-/* The canvas icons of the controls that are a choice (lib/liveIcon.ts): an
-   outline that fills from its centre when the choice is the current one.
-   The canvas is painted in its own `color`, so what follows — at rest muted,
-   the subject's hue once current or under a pointer — is all plain CSS. */
-.live-icon { display: block; flex: none; color: var(--muted); transition: color var(--t) var(--ease); }
-[data-hue="leaf"] { --hue: var(--leaf); --hue-text: var(--leaf); --hue-tint: var(--leaf-tint); }
-[data-hue="amber"] { --hue: var(--hue-amber); --hue-text: var(--hue-amber-text); --hue-tint: color-mix(in srgb, var(--hue-amber) 15%, var(--surface)); }
-[data-hue="violet"] { --hue: var(--hue-violet); --hue-text: var(--hue-violet-text); --hue-tint: color-mix(in srgb, var(--hue-violet) 13%, var(--surface)); }
-[data-hue="sky"] { --hue: var(--hue-sky); }
-[data-hue="indigo"] { --hue: var(--hue-indigo); }
-[data-hue="cyan"] { --hue: var(--hue-cyan); }
-[data-hue="coral"] { --hue: var(--hue-coral); }
-[data-hue]:is([aria-current], [aria-pressed="true"], [aria-checked="true"]) .live-icon,
-:is(.filter-chip, .review-banner)[data-hue] .live-icon { color: var(--hue); }
-@media (hover: hover) {
-  button[data-hue]:hover:not(:disabled) .live-icon { color: var(--hue); }
-}
-button[data-hue]:focus-visible .live-icon { color: var(--hue); }
+/* The canvas icons that name a subject (lib/liveIcon.ts): an outline over a
+   pale wash of itself, filled from its centre when its choice is the current
+   one (or, in the account menu, while its row is pointed at) — data-on. The
+   canvas is painted in its own `color`: the subject's hue either way, a step
+   deeper as an outline. */
+.live-icon { display: block; flex: none; color: var(--hue-line, var(--muted)); transition: color var(--t) var(--ease); }
+.live-icon[data-on] { color: var(--hue, var(--ink)); }
+[data-hue="leaf"] { --hue: var(--leaf); --hue-line: var(--leaf); --hue-text: var(--leaf); --hue-tint: var(--leaf-tint); }
+[data-hue="amber"] { --hue: var(--hue-amber); --hue-line: var(--hue-amber-line); --hue-text: var(--hue-amber-text); --hue-tint: color-mix(in srgb, var(--hue-amber) 15%, var(--surface)); }
+[data-hue="violet"] { --hue: var(--hue-violet); --hue-line: var(--hue-violet); --hue-text: var(--hue-violet-text); --hue-tint: color-mix(in srgb, var(--hue-violet) 13%, var(--surface)); }
+[data-hue="sky"] { --hue: var(--hue-sky); --hue-line: var(--hue-sky-line); }
+[data-hue="indigo"] { --hue: var(--hue-indigo); --hue-line: var(--hue-indigo); }
+[data-hue="cyan"] { --hue: var(--hue-cyan); --hue-line: var(--hue-cyan-line); }
+[data-hue="coral"] { --hue: var(--hue-coral); --hue-line: var(--hue-coral-line); }
+[data-hue="rose"] { --hue: var(--hue-rose); --hue-line: var(--hue-rose-line); }
 
 /* ---- Sidebar nav + tags ---- */
 /* Full-width rows share a left text baseline; their backgrounds are inset. */
@@ -1775,7 +1786,8 @@ button[data-hue]:focus-visible .live-icon { color: var(--hue); }
 }
 /* 18px drawn on 16: a pixel off either side keeps the labels' column. */
 .nav-item > .live-icon { margin: 0 9px 0 -1px; }
-:is(.action-menu, .saved-row) > button > .live-icon { margin: 0 -1px; }
+:is(.action-menu, .saved-row) > button > .live-icon,
+.action-menu__row > .live-icon { margin: 0 -1px; }
 @media (hover: hover) {
   .nav-item:hover { color: var(--ink); }
   .nav-item:hover::after { background: var(--wash); }
@@ -3440,21 +3452,25 @@ button.crumb:active { background: var(--wash-strong); }
   .send-button:hover:not(:disabled) svg { transform: scale(0.95); }
 }
 .send-button:active:not(:disabled) { box-shadow: var(--dl-active-shadow); }
-/* The dart's own beat, glyph only (Editor, SendGlyph): a press nudges it
-   forward (it springs back on release), and a composer emptied by a send
-   sees it fly off and come back round. Off under reduced motion. */
+/* The plane's own beat, glyph only (EditorActions, SendGlyph): a press draws
+   it back the way it came, and a composer emptied by a send sees it take off
+   and the next one glide in. */
 @media (prefers-reduced-motion: no-preference) {
-  .send-button:active:not(:disabled) .send-glyph { transform: translateX(3px); transition: transform var(--t-fast) var(--ease-out); }
-  .send-glyph.is-flying { animation: send-glyph-fly var(--t-morph); }
+  .send-button:active:not(:disabled) .send-glyph { transform: translate(-2px, 2px); transition: transform var(--t-fast) var(--ease-out); }
+  .send-glyph.is-flying { animation: send-glyph-fly 0.52s; }
 }
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .send-button:hover:active:not(:disabled) .send-glyph { transform: translateX(3px) scale(0.95); }
+/* Without motion the plane sent is swapped for the next where it stands; the
+   end of this is also what tells SendGlyph the flight is over. */
+@media (prefers-reduced-motion: reduce) {
+  .send-glyph.is-flying { animation: fade-in var(--t) var(--ease) !important; }
 }
-/* Out +18px fading (140ms ease-in), then in from −10px on the spring (220ms). */
+/* Off along its own nose, small with distance (190ms ease-in); then up from
+   where it came, on the spring. */
 @keyframes send-glyph-fly {
-  0% { transform: none; opacity: 1; animation-timing-function: ease-in; }
-  38.8% { transform: translateX(18px); opacity: 0; animation-timing-function: step-end; }
-  38.9% { transform: translateX(-10px); opacity: 0; animation-timing-function: var(--ease-spring); }
+  0% { transform: none; opacity: 1; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  28% { opacity: 1; }
+  37% { transform: translate(24px, -20px) rotate(10deg) scale(0.7); opacity: 0; animation-timing-function: step-end; }
+  37.1% { transform: translate(-13px, 11px) scale(0.85); opacity: 0; animation-timing-function: var(--ease-spring); }
   100% { transform: none; opacity: 1; }
 }
 /* Disabled = the resting/inactive state (empty composer): grounded, low. Its
@@ -3486,11 +3502,14 @@ button.crumb:active { background: var(--wash-strong); }
    opacity while it counts — it is reporting work, not refusing a click. */
 .send-button.is-uploading { opacity: 1; }
 /* Sending (or holding a press for a preparing image) is work, not the
-   empty composer's rest: the chip stays lifted at full opacity, and the
-   spinner crossfades with the send glyph only if the send outlasts the busy hold. */
-.send-button.is-sending { opacity: 1; box-shadow: var(--dl-shadow); }
+   empty composer's rest: the chip stays lifted at full opacity until its
+   plane has flown, and the spinner crossfades with the send glyph only if the
+   send outlasts the busy hold. */
+.send-button:is(.is-sending, .is-sent) { opacity: 1; box-shadow: var(--dl-shadow); }
 .send-icon-slot { display: inline-grid; place-items: center; }
 .send-icon-slot > * { grid-area: 1 / 1; }
+/* 22px drawn on the spinner's 20: the chip keeps its size. */
+.send-glyph { display: block; margin: -1px; }
 .send-icon-slot .send-glyph { transition: transform var(--t-slow) var(--spring), opacity var(--t) var(--ease); }
 .send-icon-slot.is-spinning .send-glyph {
   opacity: 0;

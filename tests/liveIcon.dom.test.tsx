@@ -2,8 +2,12 @@
 
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorActions } from "../src/components/EditorActions";
 import { LiveIcon } from "../src/components/LiveIcon";
+import { TipProvider } from "../src/components/Tip";
 import { captureChrome } from "../src/lib/chromeMotion";
+import { LanguageProvider } from "../src/lib/i18n";
+import type { LiveOn } from "../src/lib/liveIcon";
 import { LIVE_ICON_ART } from "../src/lib/liveIconArt";
 
 /** Records what a frame draws: the colour, the fill's disc, and how the art was turned. */
@@ -14,6 +18,9 @@ class FakeContext {
   color = "";
   disc = 0;
   moved = false;
+  /** Strongest fill laid down short of full: the wash of an icon at rest. */
+  wash = 0;
+  globalAlpha = 1;
   lineWidth = 0;
   setTransform() {}
   getTransform() {
@@ -23,6 +30,7 @@ class FakeContext {
     this.frames += 1;
     this.disc = 0;
     this.moved = false;
+    this.wash = 0;
   }
   arc(_x: number, _y: number, radius: number) {
     this.disc = radius;
@@ -35,7 +43,9 @@ class FakeContext {
   save() {}
   restore() {}
   clip() {}
-  fill() {}
+  fill() {
+    if (this.globalAlpha < 1) this.wash = Math.max(this.wash, this.globalAlpha);
+  }
   stroke() {
     this.color = this.strokeStyle;
   }
@@ -63,9 +73,12 @@ function advance(ms: number): void {
   });
 }
 
-function Host({ on, name = "trash" }: { on: boolean; name?: "trash" | "inbox" }) {
+/** A pointer event with the kind of pointer jsdom leaves out. */
+const pointer = (type: string, pointerType: string) => Object.assign(new MouseEvent(type), { pointerType });
+
+function Host({ on, name = "trash" }: { on: LiveOn; name?: "trash" | "inbox" }) {
   return (
-    <button type="button" aria-pressed={on}>
+    <button type="button">
       <LiveIcon name={name} on={on} />
     </button>
   );
@@ -103,6 +116,55 @@ describe("live icons", () => {
     const on = render(<Host on />);
     expect(contextOf(on.container).disc).toBeCloseTo(17.5);
     expect(queue).toHaveLength(0);
+    // The stylesheet's cue for the solid shade of the hue.
+    expect(off.container.querySelector("canvas")!.hasAttribute("data-on")).toBe(false);
+    expect(on.container.querySelector("canvas")!.hasAttribute("data-on")).toBe(true);
+  });
+
+  it("rests on a pale wash of its own colour", () => {
+    const view = render(<Host on={false} />);
+    expect(contextOf(view.container).wash).toBeGreaterThan(0);
+    expect(contextOf(view.container).wash).toBeLessThan(0.3);
+  });
+
+  it("with no choice to mark, fills for as long as its row is pointed at", () => {
+    const view = render(<Host on="pointed" />);
+    const context = contextOf(view.container);
+    const button = view.container.querySelector("button")!;
+    const canvas = view.container.querySelector("canvas")!;
+    expect(context.disc).toBe(0);
+    // A finger too: the press is all the pointing a phone has.
+    for (const kind of ["mouse", "touch"]) {
+      fireEvent(button, pointer("pointerenter", kind));
+      advance(1500);
+      expect(context.disc).toBeCloseTo(17.5);
+      expect(canvas.hasAttribute("data-on")).toBe(true);
+      fireEvent(button, pointer("pointerleave", kind));
+      advance(1500);
+      expect(context.disc).toBe(0);
+      expect(canvas.hasAttribute("data-on")).toBe(false);
+      expect(queue).toHaveLength(0);
+    }
+  });
+
+  it("answers for a menu row that is not itself a button", () => {
+    const view = render(
+      <div className="action-menu__row">
+        <LiveIcon name="contrast" on="pointed" />
+      </div>
+    );
+    fireEvent(view.container.querySelector(".action-menu__row")!, pointer("pointerenter", "mouse"));
+    advance(1500);
+    expect(contextOf(view.container).disc).toBeCloseTo(17.5);
+  });
+
+  it("keeps still over a disabled control", () => {
+    const view = render(<Host on={false} />);
+    const button = view.container.querySelector("button")!;
+    button.disabled = true;
+    button.dispatchEvent(pointer("pointerenter", "mouse"));
+    advance(200);
+    expect(contextOf(view.container).moved).toBe(false);
   });
 
   it("fills from the centre when its choice becomes current, then rests", () => {
@@ -124,7 +186,7 @@ describe("live icons", () => {
     view.rerender(<Host on />);
     advance(16);
     expect(context.disc).toBeCloseTo(17.5);
-    fireEvent(view.container.querySelector("button")!, new MouseEvent("pointerenter"));
+    fireEvent(view.container.querySelector("button")!, pointer("pointerenter", "mouse"));
     advance(100);
     expect(context.moved).toBe(false);
   });
@@ -133,7 +195,7 @@ describe("live icons", () => {
     const view = render(<Host on={false} />);
     const context = contextOf(view.container);
     const button = view.container.querySelector("button")!;
-    const enter = (pointerType: string) => fireEvent(button, Object.assign(new MouseEvent("pointerenter"), { pointerType }));
+    const enter = (pointerType: string) => fireEvent(button, pointer("pointerenter", pointerType));
     enter("touch");
     advance(200);
     expect(context.moved).toBe(false);
@@ -163,6 +225,47 @@ describe("live icons", () => {
     for (const [name, { parts, moves }] of Object.entries(LIVE_ICON_ART)) {
       for (const [part] of moves) expect(part === -1 || part in parts, name).toBe(true);
     }
+  });
+
+  it("Send's plane is full while there is something to send, and until it has flown", () => {
+    const actions = (canSubmit: boolean, clears: number) => (
+      <LanguageProvider>
+        <TipProvider>
+          <EditorActions
+            mode="create"
+            preparing={false}
+            sending={false}
+            locked={false}
+            showStopButton={false}
+            spinnerShown={false}
+            canSubmit={canSubmit}
+            canQueue={false}
+            uploadPercent={null}
+            showCounter={false}
+            overLimit={false}
+            effectiveContentLength={0}
+            countId="count"
+            clears={clears}
+            hasCancel={false}
+            onCancel={() => {}}
+            onStop={() => {}}
+            onSubmit={() => {}}
+          />
+        </TipProvider>
+      </LanguageProvider>
+    );
+    const view = render(actions(false, 0));
+    const plane = view.container.querySelector("canvas")!;
+    expect(plane.hasAttribute("data-on")).toBe(false);
+    view.rerender(actions(true, 0));
+    expect(plane.hasAttribute("data-on")).toBe(true);
+    // Sent: the field is empty again, but the plane that leaves is the full one.
+    view.rerender(actions(false, 1));
+    expect(plane.hasAttribute("data-on")).toBe(true);
+    const ended = new Event("webkitAnimationEnd", { bubbles: true });
+    act(() => void plane.parentElement!.dispatchEvent(ended));
+    expect(plane.isConnected).toBe(true);
+    expect(plane.hasAttribute("data-on")).toBe(false);
   });
 
   it("leaves with its ink: a chrome part's parting copy has the canvas painted", () => {

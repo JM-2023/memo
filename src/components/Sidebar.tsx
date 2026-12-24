@@ -1,4 +1,4 @@
-import { Brain, ChevronDown, Download, HardDrive, KeyRound, Languages, LogOut, NotebookPen, RotateCcw, Sparkles, SunMoon, Upload } from "lucide-react";
+import { ChevronDown, NotebookPen } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { dateKey } from "../lib/dates";
 import { DEMO_MODE, resetDemo } from "../lib/demo";
@@ -299,8 +299,8 @@ function SidebarView(props: SidebarProps) {
               {/* Theme is a choice among three, so it is shown as one — the
                   same track the language row uses — instead of a button that
                   named the current theme and quietly stepped to the next. */}
-              <div className="action-menu__row" role="group" aria-label={tr("Theme", "主题")}>
-                <SunMoon size={16} aria-hidden="true" />
+              <div className="action-menu__row" data-hue="coral" role="group" aria-label={tr("Theme", "主题")}>
+                <LiveIcon name="contrast" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Theme", "主题")}
                 </SwapText>
@@ -326,8 +326,8 @@ function SidebarView(props: SidebarProps) {
                   })}
                 </span>
               </div>
-              <div className="action-menu__row" role="group" aria-label={tr("Language", "语言")}>
-                <Languages size={16} aria-hidden="true" />
+              <div className="action-menu__row" data-hue="sky" role="group" aria-label={tr("Language", "语言")}>
+                <LiveIcon name="globe" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Language", "语言")}
                 </SwapText>
@@ -360,12 +360,13 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="amber"
                 onClick={() => {
                   close();
                   props.onOpenReviewSettings();
                 }}
               >
-                <Sparkles size={16} aria-hidden="true" />
+                <LiveIcon name="sparkle" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {/* The same name as everywhere else, in this menu's Title Case. */}
                   {tr("Daily review settings", "每日回顾设置")}
@@ -374,12 +375,13 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="rose"
                 onClick={() => {
                   close();
                   props.onOpenModelSettings();
                 }}
               >
-                <Brain size={16} aria-hidden="true" />
+                <LiveIcon name="brain" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Semantic search", "语义搜索")}
                 </SwapText>
@@ -387,12 +389,13 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="violet"
                 onClick={() => {
                   close();
                   props.onChangePasscode();
                 }}
               >
-                <KeyRound size={16} aria-hidden="true" />
+                <LiveIcon name="lock" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Change passcode", "修改密码")}
                 </SwapText>
@@ -401,12 +404,13 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="indigo"
                 onClick={() => {
                   close();
                   props.onOpenStorage();
                 }}
               >
-                <HardDrive size={16} aria-hidden="true" />
+                <LiveIcon name="drive" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Storage", "存储空间")}
                 </SwapText>
@@ -414,12 +418,13 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="leaf"
                 onClick={() => {
                   close();
                   props.onExportData();
                 }}
               >
-                <Download size={16} aria-hidden="true" />
+                <LiveIcon name="export" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Export data", "导出数据")}
                 </SwapText>
@@ -427,12 +432,13 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="cyan"
                 onClick={() => {
                   close();
                   props.onImportData();
                 }}
               >
-                <Upload size={16} aria-hidden="true" />
+                <LiveIcon name="import" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Import data", "导入数据")}
                 </SwapText>
@@ -443,12 +449,13 @@ function SidebarView(props: SidebarProps) {
                 <button
                   type="button"
                   role="menuitem"
+                  data-hue="sky"
                   onClick={() => {
                     close();
                     void resetDemo();
                   }}
                 >
-                  <RotateCcw size={16} aria-hidden="true" />
+                  <LiveIcon name="reset" on="pointed" />
                   <SwapText id={language} className="locale-swap">
                     {tr("Reset demo", "重置演示")}
                   </SwapText>
@@ -458,12 +465,13 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="coral"
                 onClick={() => {
                   close();
                   props.onLogout();
                 }}
               >
-                <LogOut size={16} aria-hidden="true" />
+                <LiveIcon name="exit" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Log out", "退出登录")}
                 </SwapText>

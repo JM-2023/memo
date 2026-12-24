@@ -1,16 +1,21 @@
 import { LIVE_ICON_ART, type IconMove, type IconPart, type LiveIconName } from "./liveIconArt";
 
 /**
- * Live icons: small canvases that stand where an icon marks a choice (a place
- * in the sidebar, a theme, a filter). After the Soft Glass kit's own.
+ * Live icons: small canvases that stand for a subject — a place in the
+ * sidebar, a theme, a filter, a row of the account menu. After the Soft Glass
+ * kit's own.
  *
- *  - Off, an icon is an outline. On, it is filled: a disc grows from the
- *    centre on a spring and the shape fills inside it, its detail lines left
- *    as cut-outs. Turning off runs the same thing backwards.
+ *  - Off, an icon is an outline around a pale wash of itself. On, it is
+ *    filled: a disc grows from the centre on a spring and the shape fills
+ *    inside it, its detail lines left as cut-outs. Turning off runs the same
+ *    thing backwards.
+ *  - On is the current choice. Where there is no choice to mark (a menu row
+ *    that opens something), it is "pointed": filled while a pointer or the
+ *    keyboard is on its row.
  *  - A mouse over its control plays the icon's one gesture and lifts it 6%.
  *    Touch and pen don't: there the press is the choice, and the fill answers.
- *  - It is painted in the canvas's own CSS `color`, so hue, theme and hover
- *    stay the stylesheet's business.
+ *  - It is painted in the canvas's own CSS `color`, and carries data-on while
+ *    filled, so hue and theme stay the stylesheet's business.
  *
  * Reduced motion switches between the two looks at once, with no gesture.
  * The frame loop runs only while something is still moving.
@@ -28,9 +33,16 @@ const COLOR_EASE_MS = 320;
 const FULL_DISC = 17.5;
 /** Width of the outline at rest; half of it falls outside the shape and is clipped off. */
 const OUTLINE = 3.6;
+/** How strong the wash inside the outline is. */
+const WASH = 0.17;
+/** How much of a facet's fill is taken away. */
+const SHADE = 0.45;
+
+/** Whether an icon is filled: a choice's state, or "pointed" for as long as its row is pointed at. */
+export type LiveOn = boolean | "pointed";
 
 export interface LiveIconHandle {
-  setOn(on: boolean): void;
+  setOn(on: LiveOn): void;
   destroy(): void;
 }
 
@@ -118,14 +130,17 @@ function startWatching(): () => void {
 }
 
 /** Bring a canvas `size` CSS px wide to life; null where there is no canvas to draw on. */
-export function mountLiveIcon(canvas: HTMLCanvasElement, name: LiveIconName, size: number, startOn: boolean): LiveIconHandle | null {
+export function mountLiveIcon(canvas: HTMLCanvasElement, name: LiveIconName, size: number, startOn: LiveOn): LiveIconHandle | null {
   if (typeof Path2D === "undefined") return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const { parts, moves } = LIVE_ICON_ART[name];
-  const host = canvas.closest("button, a");
+  const host = canvas.closest("button, a, .action-menu__row");
 
-  let to = startOn ? 1 : 0;
+  let on = startOn;
+  let hovered = false;
+  let focused = false;
+  let to = startOn === true ? 1 : 0;
   let fill = to;
   let speed = 0;
   let liftTo = 0;
@@ -196,8 +211,15 @@ export function mountLiveIcon(canvas: HTMLCanvasElement, name: LiveIconName, siz
     ctx!.setTransform(scale, 0, 0, scale, inset, inset);
     ctx!.fillStyle = ctx!.strokeStyle = getComputedStyle(canvas).color;
     ctx!.lineCap = ctx!.lineJoin = "round";
+    const body = silhouette();
 
-    // Off: the shape's outline, drawn just inside its edge, and its details.
+    // Off: the shape's outline, drawn just inside its edge, its details, and
+    // the wash they stand on.
+    if (body) {
+      ctx!.globalAlpha = WASH;
+      ctx!.fill(body);
+      ctx!.globalAlpha = 1;
+    }
     each((part, path) => {
       if (part[0] !== "f") return;
       if ((part[2] ?? 0) >= 1.4) line(part, path, part[2]!);
@@ -207,7 +229,6 @@ export function mountLiveIcon(canvas: HTMLCanvasElement, name: LiveIconName, siz
       }
     });
     ctx!.save();
-    const body = silhouette();
     if (body) ctx!.clip(body);
     each((part, path, drawn) => {
       if (part[0] === "k") line(part, path, part[2] ?? 1.8, drawn);
@@ -230,6 +251,11 @@ export function mountLiveIcon(canvas: HTMLCanvasElement, name: LiveIconName, siz
       if (part[2]) line(part, path, part[2]);
     });
     ctx!.globalCompositeOperation = "destination-out";
+    ctx!.globalAlpha = SHADE;
+    each((part, path) => {
+      if (part[0] === "h") ctx!.fill(path);
+    });
+    ctx!.globalAlpha = 1;
     each((part, path, drawn) => {
       if (part[0] === "k") line(part, path, part[2] ?? 1.8, drawn);
       else if (part[0] === "kf") ctx!.fill(path);
@@ -276,50 +302,72 @@ export function mountLiveIcon(canvas: HTMLCanvasElement, name: LiveIconName, siz
     run();
   }
 
+  /** Head for the look of the state as it now is. */
+  function settle(): void {
+    const next = on === true || (on === "pointed" && (hovered || focused)) ? 1 : 0;
+    if (next === to) return;
+    to = next;
+    canvas.toggleAttribute("data-on", to === 1);
+    if (reducedMotion()) {
+      fill = to;
+      speed = 0;
+    }
+    follow();
+  }
+
   function onEnter(event: Event): void {
-    if ((event as PointerEvent).pointerType === "mouse" && !reducedMotion()) {
+    hovered = true;
+    if ((event as PointerEvent).pointerType === "mouse" && !host!.matches(":disabled") && !reducedMotion()) {
       liftTo = 1;
       if (gesture === null) {
         gesture = 0;
         gestureAt = performance.now();
       }
+      run();
     }
-    follow();
+    settle();
   }
   function onLeave(): void {
+    hovered = false;
     liftTo = 0;
-    follow();
+    run();
+    settle();
+  }
+  function onFocus(): void {
+    // A click focuses too, and a menu moves focus along with the pointer.
+    focused = host!.matches(":focus-visible");
+    settle();
+  }
+  function onBlur(): void {
+    focused = false;
+    settle();
   }
 
-  // The stylesheet recolours an icon on hover and focus, and any rule that
-  // eases its colour announces itself with a transition.
   host?.addEventListener("pointerenter", onEnter);
   host?.addEventListener("pointerleave", onLeave);
-  host?.addEventListener("focus", follow);
-  host?.addEventListener("blur", follow);
+  host?.addEventListener("pointercancel", onLeave);
+  host?.addEventListener("focus", onFocus);
+  host?.addEventListener("blur", onBlur);
+  // Any rule that eases an icon's colour announces itself with a transition.
   canvas.addEventListener("transitionrun", follow);
+  canvas.toggleAttribute("data-on", to === 1);
   // Painted in the same task as a theme flip, which is one frame for everything.
   const unwatch = watch(paint);
   paint();
 
   return {
-    setOn(on) {
-      const next = on ? 1 : 0;
-      if (next === to) return;
-      to = next;
-      if (reducedMotion()) {
-        fill = to;
-        speed = 0;
-      }
-      follow();
+    setOn(next) {
+      on = next;
+      settle();
     },
     destroy() {
       cancelAnimationFrame(raf);
       raf = 0;
       host?.removeEventListener("pointerenter", onEnter);
       host?.removeEventListener("pointerleave", onLeave);
-      host?.removeEventListener("focus", follow);
-      host?.removeEventListener("blur", follow);
+      host?.removeEventListener("pointercancel", onLeave);
+      host?.removeEventListener("focus", onFocus);
+      host?.removeEventListener("blur", onBlur);
       canvas.removeEventListener("transitionrun", follow);
       unwatch();
     }

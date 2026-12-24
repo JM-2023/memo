@@ -1,7 +1,8 @@
 /**
  * The live icons' drawings: parts on a 24 grid, after the Soft Glass kit's
- * set (inbox … bookmark are its own; monitor and todo are drawn in the same
- * hand). lib/liveIcon.ts paints them.
+ * set. Most are its own; monitor, todo, contrast, brain, drive, export,
+ * import, reset, exit and plane are drawn in the same hand.
+ * lib/liveIcon.ts paints them.
  *
  * A part is [type, path, width]:
  *   f   a filled shape — outlined at rest, filled when the icon is on. A
@@ -11,6 +12,7 @@
  *   s   a line, `width` wide
  *   k   a line cut out of the fill (at rest, a line drawn inside the shape)
  *   kf  a shape cut out of the fill
+ *   h   a facet of the fill, half as strong: a face turned from the light
  *
  * A move is one part's share of the hover gesture:
  *   [part (-1 for all), kind, amount, originX, originY, from, to]
@@ -19,7 +21,7 @@
  * for shapes that look the same turned) · s sx swell and return · d draw the
  * line from nothing.
  */
-export type IconPart = readonly [type: "f" | "s" | "k" | "kf", path: string, width?: number];
+export type IconPart = readonly [type: "f" | "s" | "k" | "kf" | "h", path: string, width?: number];
 export type IconMove = readonly [
   part: number,
   kind: "x" | "y" | "r" | "q" | "R" | "s" | "sx" | "d",
@@ -35,7 +37,12 @@ export interface IconArt {
   moves: readonly IconMove[];
 }
 
-export type LiveIconName = "inbox" | "sparkle" | "trash" | "monitor" | "sun" | "moon" | "tag" | "image" | "link" | "todo" | "bookmark";
+export type LiveIconName =
+  | "inbox" | "sparkle" | "trash"
+  | "monitor" | "sun" | "moon"
+  | "tag" | "image" | "link" | "todo" | "bookmark"
+  | "contrast" | "globe" | "brain" | "lock" | "drive" | "export" | "import" | "reset" | "exit"
+  | "plane";
 
 export const LIVE_ICON_ART: Record<LiveIconName, IconArt> = {
   // The tray's lip dips, as if something landed in it.
@@ -132,5 +139,111 @@ export const LIVE_ICON_ART: Record<LiveIconName, IconArt> = {
   bookmark: {
     parts: [["f", "M6.5 4.8a2.3 2.3 0 0 1 2.3-2.3h6.4a2.3 2.3 0 0 1 2.3 2.3v15.4a.8.8 0 0 1-1.3.6L12 17.3l-4.2 3.5a.8.8 0 0 1-1.3-.6z"]],
     moves: [[-1, "y", -1.7]]
+  },
+  // Day and night trade sides, once round.
+  contrast: {
+    parts: [
+      ["f", "M2.8 12a9.2 9.2 0 1 0 18.4 0a9.2 9.2 0 1 0 -18.4 0z"],
+      ["kf", "M12 6.6a5.4 5.4 0 0 1 0 10.8z"]
+    ],
+    moves: [[1, "R", 360, 12, 12]]
+  },
+  // The meridian swings across: the globe turns.
+  globe: {
+    parts: [
+      ["f", "M2.6 12a9.4 9.4 0 1 0 18.8 0a9.4 9.4 0 1 0 -18.8 0z"],
+      ["k", "M3 12h18", 1.6],
+      ["k", "M12 2.8c2.6 2.5 3.9 5.6 3.9 9.2s-1.3 6.7-3.9 9.2c-2.6-2.5-3.9-5.6-3.9-9.2S9.4 5.3 12 2.8z", 1.6]
+    ],
+    moves: [[2, "sx", -1.7, 12, 0]]
+  },
+  // A thought: the folds are drawn again and the whole swells a little.
+  brain: {
+    parts: [
+      ["f", "M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18a4 4 0 1 0 7.967-.517 4 4 0 0 0 .556-6.588 4 4 0 0 0-2.526-5.77A3 3 0 1 0 12 5z", 0.8],
+      ["k", "M12 4.6v14", 1.5],
+      ["k", "M6 11.4c1.7-.4 3 .5 3.2 2.2", 1.5],
+      ["k", "M18 11.4c-1.7-.4-3 .5-3.2 2.2", 1.5]
+    ],
+    moves: [
+      [-1, "s", 0.05, 12, 12],
+      [2, "d", 1, 0, 0, 0.1, 0.9],
+      [3, "d", 1, 0, 0, 0.1, 0.9]
+    ]
+  },
+  // The shackle springs open and shuts.
+  lock: {
+    parts: [
+      ["f", "M8.2 10.3h7.6a3.2 3.2 0 0 1 3.2 3.2v4.3a3.2 3.2 0 0 1-3.2 3.2H8.2a3.2 3.2 0 0 1-3.2-3.2v-4.3a3.2 3.2 0 0 1 3.2-3.2z"],
+      ["s", "M8.3 10.5V8a3.7 3.7 0 0 1 7.4 0v2.5", 2.3],
+      ["kf", "M10.5 15.6a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z"]
+    ],
+    moves: [[1, "y", -1.8]]
+  },
+  // Two drives; their lights blink one after the other.
+  drive: {
+    parts: [
+      ["f", "M5.9 3.8h12.2a2.7 2.7 0 0 1 2.7 2.7v1.9a2.7 2.7 0 0 1-2.7 2.7H5.9a2.7 2.7 0 0 1-2.7-2.7V6.5a2.7 2.7 0 0 1 2.7-2.7z"],
+      ["f", "M5.9 12.9h12.2a2.7 2.7 0 0 1 2.7 2.7v1.9a2.7 2.7 0 0 1-2.7 2.7H5.9a2.7 2.7 0 0 1-2.7-2.7v-1.9a2.7 2.7 0 0 1 2.7-2.7z"],
+      ["kf", "M6.2 7.45a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z"],
+      ["kf", "M6.2 16.55a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z"]
+    ],
+    moves: [
+      [2, "s", 0.8, 7.4, 7.45, 0, 0.55],
+      [3, "s", 0.8, 7.4, 16.55, 0.35, 0.95]
+    ]
+  },
+  // Down into the tray.
+  export: {
+    parts: [
+      ["f", "M9.8 3.8h4.4v5.7h3.3L12 15.3 6.5 9.5h3.3z", 1.7],
+      ["s", "M4 15.8v1.9a2.6 2.6 0 0 0 2.6 2.6h10.8a2.6 2.6 0 0 0 2.6-2.6v-1.9", 2.1]
+    ],
+    moves: [[0, "y", 1.6]]
+  },
+  // Up out of it: the same arrow turned over.
+  import: {
+    parts: [
+      ["f", "M9.8 15.2h4.4V9.5h3.3L12 3.7 6.5 9.5h3.3z", 1.7],
+      ["s", "M4 15.8v1.9a2.6 2.6 0 0 0 2.6 2.6h10.8a2.6 2.6 0 0 0 2.6-2.6v-1.9", 2.1]
+    ],
+    moves: [[0, "y", -1.6]]
+  },
+  // The arrow runs back once round.
+  reset: {
+    parts: [
+      ["s", "M6.3 7A7.8 7.8 0 1 1 4.2 12.8", 2.3],
+      ["f", "M5 4.9v4h4z", 2.2]
+    ],
+    moves: [[-1, "R", -360, 12, 12]]
+  },
+  // Out through the door.
+  exit: {
+    parts: [
+      ["f", "M6.3 3.4h3.4a2.7 2.7 0 0 1 2.7 2.7v11.8a2.7 2.7 0 0 1-2.7 2.7H6.3a2.7 2.7 0 0 1-2.7-2.7V6.1a2.7 2.7 0 0 1 2.7-2.7z"],
+      ["kf", "M8 12a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z"],
+      ["s", "M14.9 12h4.9M16.9 8.9 20 12l-3.1 3.1", 2.1]
+    ],
+    moves: [[2, "x", 1.4]]
+  },
+  // A folded paper plane, one wing in its own shade, with its wake behind it.
+  // It leans into the wind and the wake is drawn again.
+  plane: {
+    parts: [
+      ["f", "M20.8 3.2 3.6 9.9l6.7 3.8 3.8 6.7z", 1.6],
+      ["h", "M20.8 3.2 10.3 13.7l3.8 6.7z"],
+      ["k", "M10.5 13.5 15.6 8.4", 1.5],
+      ["s", "M7.7 16.3 4 20", 1.7],
+      ["s", "M4.3 14.9 2.9 16.3", 1.7],
+      ["s", "M9.1 19.7 7.7 21.1", 1.7]
+    ],
+    moves: [
+      [0, "x", 1.2], [0, "y", -1.2],
+      [1, "x", 1.2], [1, "y", -1.2],
+      [2, "x", 1.2], [2, "y", -1.2],
+      [3, "d", 1, 0, 0, 0.05, 0.8],
+      [4, "d", 1, 0, 0, 0.15, 0.9],
+      [5, "d", 1, 0, 0, 0.25, 1]
+    ]
   }
 };
