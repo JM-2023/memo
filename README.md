@@ -30,7 +30,7 @@ on your own computer, which decrypts only the memos you have shared with it.
 
 - **Zero-knowledge.** The server keeps ciphertext, and has no key to open it.
 - **AI on your terms.** Write-only, a few tags, or everything except your journal. You decide per assistant.
-- **Yours to run.** One Cloudflare Pages project and one D1 database, in your own account.
+- **Yours to run.** One Cloudflare Worker and one D1 database, in your own account.
 - **Fast.** Each device keeps an encrypted copy, so opening the notebook only fetches what changed.
 - **Search by meaning, on your device.** An optional model runs in the browser, so no text is sent out to be searched.
 
@@ -205,7 +205,7 @@ cp .dev.vars.example .dev.vars && cp wrangler.example.toml wrangler.toml && npm 
 ```
 
 ```bash
-npm run pages:dev
+npm run worker:dev
 ```
 
 Open <http://localhost:8788>, choose a passcode, and save the recovery code. To look around
@@ -215,11 +215,11 @@ with something in it, import the [demo notebook](docs/demo/notebook.json) from t
 
 You need a Cloudflare account. The Free plan is enough. The
 [deployment guide](docs/deployment.md) takes you from an empty account to your own address:
-one database, one Pages project, two secrets, `npm run deploy`.
+one database, one Worker, two secrets, `npm run deploy`.
 
 ## Under the hood
 
-React, TypeScript and Vite in the browser. Pages Functions and D1 on the server, with no R2,
+React, TypeScript and Vite in the browser. A Cloudflare Worker and D1 on the server, with no R2,
 queues or cron jobs. More than 1,500 tests, some of them on Cloudflare's real runtime with a
 real database.
 

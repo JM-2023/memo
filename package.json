@@ -12,15 +12,18 @@
     "test": "npm run test:unit && npm run test:workers",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:workers": "vitest run --config vitest.workers.config.ts",
-    "build": "tsc --noEmit && tsc -p mcp && vite build && npm run build:mcp && npm run verify:pages-output",
+    "build": "tsc --noEmit && tsc -p mcp && vite build && npm run build:mcp && npm run build:worker && npm run verify:pages-output",
     "build:mcp": "node scripts/build-mcp.mjs",
+    "build:worker": "wrangler pages functions build --outdir=dist-worker",
     "build:demo": "tsc --noEmit && tsc -p demo && node scripts/build-demo.mjs",
+    "worker:dev": "npm run build && wrangler dev --port 8788 --infer-origin-from-routes=false",
     "pages:dev": "npm run build && wrangler pages dev dist --compatibility-date=2026-06-22",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "verify:pages-output": "node scripts/verify-pages-output.mjs",
     "hash-password": "node scripts/hash-password.mjs",
-    "deploy": "npm run build && wrangler pages deploy dist"
+    "deploy": "npm run build && wrangler deploy --autoconfig=false",
+    "deploy:pages": "npm run build && wrangler pages deploy dist"
   },
   "dependencies": {
     "@huggingface/transformers": "4.2.0",

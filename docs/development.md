@@ -12,7 +12,7 @@ flowchart LR
         ui <--> wasm
     end
     subgraph cf["Your Cloudflare account"]
-        fn["Pages Functions<br>/api/*"]
+        fn["Worker<br>/api/*"]
         d1[("D1<br>sealed memos · images · tags")]
         fn <--> d1
     end
@@ -42,6 +42,12 @@ to read. A row written before migration 0009 still has its text in `data_base64`
 `data` is NULL; `/api/sync` converts one of them after each answer
 ([`imageBytes.ts`](../functions/api/_utils/imageBytes.ts)).
 
+**One API, two platforms.** `functions/` follows the file routing of Pages Functions, and
+Pages compiles it on deploy. For Workers, `npm run build:worker` has Wrangler do the same
+compilation, and [`wrangler.example.toml`](../wrangler.example.toml) puts the result behind
+Cloudflare's asset router. There is no second list of routes to keep.
+`tests/workerDeployment.test.ts` runs that template as it stands.
+
 How the notebook is encrypted is described in [Security](security.md).
 
 ## Scripts
@@ -49,35 +55,38 @@ How the notebook is encrypted is described in [Security](security.md).
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Vite dev server for the front end only (no Functions or D1). |
-| `npm run pages:dev` | Production build served by `wrangler pages dev` with Functions and local D1, at <http://localhost:8788>. |
+| `npm run worker:dev` | Production build served by `wrangler dev` with the API and local D1, at <http://localhost:8788>. |
+| `npm run pages:dev` | The same through `wrangler pages dev`, with a [Pages config](deployment.md#staying-on-cloudflare-pages). |
 | `npm test` | Unit/DOM suite, then the Workers runtime suite. |
 | `npm run test:unit` / `npm run test:workers` | Either suite on its own. |
-| `npm run build` | Type-check, build to `dist/` with the MCP server in `dist/mcp/`, verify the Pages output. |
+| `npm run build` | Type-check, build to `dist/` with the MCP server in `dist/mcp/`, compile `functions/` to `dist-worker/`, verify the output. |
 | `npm run build:mcp` | Build only the MCP server and its Claude Desktop extension. |
+| `npm run build:worker` | Compile only `functions/`, to `dist-worker/index.js`. |
 | `npm run build:demo` | Build the [public demo](#public-demo) to `dist-demo/`. |
 | `npm run db:migrate:local` / `npm run db:migrate:remote` | Apply D1 migrations locally or to the bound remote database. |
 | `npm run hash-password -- "<passcode>"` | Produce an `APP_PASSWORD_HASH` value. |
-| `npm run deploy` | Build and deploy `dist/` to Cloudflare Pages. |
+| `npm run deploy` | Build and deploy to Cloudflare Workers. |
+| `npm run deploy:pages` | Build and deploy to a Cloudflare Pages project. |
 
 ## Tests and project layout
 
 ```bash
 npm test      # Node unit suite, then the Workers suite on a real workerd + D1
-npm run build # type-check, production build, and the Pages output verifier
+npm run build # type-check, production build, and the output verifier
 ```
 
 The Workers suite starts a temporary local `workerd` process and applies every
 migration to an isolated D1 binding, so migrations are exercised on every run.
 
 ```
-functions/api/   Pages Functions: auth, memos, images, tags, sync, storage, export/import,
+functions/api/   The API: auth, memos, images, tags, sync, storage, export/import,
                  e2ee (the upgrade), access (AI keys), agent (what the MCP server calls)
 mcp/             The MCP server: fetches, decrypts and offers tools within a key's rules
 migrations/      D1 schema history (0001 … 0009)
 src/components/  Feed, composer, sidebar, dialogs, share card, semantic panel
 src/hooks/       Outbox, semantic search, sheets, drawers, modal a11y, reduced motion
 src/lib/         Encryption, access rules, sync, cache, outbox, search, tags, Markdown, stats, motion, model loader/runtime
-scripts/         Passcode hashing, the MCP server's build and the Pages build-output verifier
+scripts/         Passcode hashing, the MCP server's build and the build-output verifier
 tests/           Unit and DOM tests   ·   tests-workers/  runtime + migration tests
 docs/            Guide, AI access, security, deployment, design notes, demo notebook, screenshots
 ```
