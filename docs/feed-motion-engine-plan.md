@@ -361,8 +361,8 @@ Rules per key:
   mid-glide is then the card's settled place. The re-aim corrects only real
   layout drift (content-visibility) and never fights a glide. Step 2 ships
   this first, on its own.
-- `restoreFeedPlace` keeps its `SCROLL_JUMP_EVENT` (the phone tuck ignores
-  app scrolls).
+- `restoreFeedPlace` keeps its `SCROLL_JUMP_EVENT` (the phone's new-memo
+  button ignores app scrolls).
 
 ### 5.2 Effect order inside the commit
 

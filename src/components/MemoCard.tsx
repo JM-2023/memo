@@ -476,7 +476,7 @@ function ContentTaskProgress({ content }: { content: string }) {
 const HOLD_MS = 450;
 const HOLD_SLOP_PX = 8;
 /** Pressed here, a hold or a right-click is the platform's (a link's or picture's own menu, a field). */
-const NATIVE_PRESS = "a[href], img, .memo-image, input, textarea, [contenteditable], .action-menu";
+const NATIVE_PRESS = "a[href], img, .memo-image, input, textarea, [contenteditable], .action-menu, .menu-overlay";
 
 /**
  * After a hold has picked a card, the finger is still down: the long press

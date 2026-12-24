@@ -2052,22 +2052,18 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
    the bar is simply part of it, and the first 72px of scroll (the band's own
    height) fade the sheet away, so solid turns into veil with the finger
    rather than at a moment. Scroll-driven where supported; elsewhere
-   useTopbarTuck flips data-scrolled from a sentinel and the sheet
+   useTopbarVeil flips data-scrolled from a sentinel and the sheet
    transitions.
    Both hang 16px below the band — the gap it keeps above the cards — to give
    the fade room to run without thinning behind the words. Layers rather than
    a background and a mask on the bar itself: a mask would take the controls
-   with it. For the same reason the phone tuck moves these two
-   (--topbar-lift) instead of clipping the bar: a clip-path there would leave
-   the veil's backdrop-filter nothing to sample. */
-@property --topbar-lift { syntax: "<length>"; inherits: true; initial-value: 0px; }
+   with it. */
 .topbar::before,
 .topbar::after {
   content: "";
   position: absolute;
   inset: 0 0 -16px;
   z-index: -1;
-  translate: 0 calc(-1 * var(--topbar-lift));
   pointer-events: none;
 }
 /* Opaque, not nearly so: at 94% the card text sliding underneath still read
@@ -6936,11 +6932,6 @@ button.stats-tag-row:active { scale: 0.992; }
      so the disc's backdrop-filter would sample only this empty zero-height
      slot and blur nothing. */
 }
-/* The phone topbar wraps search onto a second row (~116px tall) — keep the
-   same 16px clearance under the taller band. */
-@media (max-width: 440px) {
-  .scroll-top-slot { --scroll-top-anchor: 132px; }
-}
 .scroll-top-slot.is-shown {
   opacity: 1;
   translate: 0 0;
@@ -7460,6 +7451,37 @@ button.stats-tag-row:active { scale: 0.992; }
       overflow 0s;
     transition-behavior: allow-discrete;
   }
+  /* At rest — empty, unfocused, nothing attached or being said — the
+     composer is one line: the prompt with Send beside it, and the first memo
+     that much higher. The caret opens it: the tools' row, which rides up
+     beside the field while folded, drops back under it. Only the row moves
+     (margin and the card's own padding), so nothing inside is remounted or
+     resized, and a draft, a picture or a complaint keeps it open.
+     The lift: 14 of padding, the field's 68, the 24 of gaps and note slot
+     under it, less the 7 the row stands from the card's edge. */
+  .composer > .editor { transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), padding var(--t-slow) var(--ease-out); }
+  .composer .editor-bar { transition: margin-top var(--t-slow) var(--ease-out); }
+  .composer .editor-tools { transition: opacity var(--t) var(--ease) var(--t-fast), visibility 0s; }
+  .composer .editor-tools > * { flex: none; }
+  .composer:not([data-summoned]):not(:focus-within):not(:has(.editor-attachments, .is-open, .is-dropping, [aria-busy="true"])):has(textarea:placeholder-shown) {
+    .editor { padding-bottom: 7px; overflow: clip; }
+    /* The field lies under the row, so a tap anywhere on the line is a tap
+       on the field. */
+    .editor-bar { margin-top: -99px; pointer-events: none; }
+    /* Out of the row's width too: beside six tools the narrowest phones have
+       no room left for Send. */
+    .editor-tools {
+      width: 0;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+    }
+  }
+  /* A head too long for the narrowest phones ("Deleted …", Restore, ⋯)
+     shortens its stamp instead of widening the card past the screen. */
+  :is(.memo-card, .stage-scene) { grid-template-columns: minmax(0, 1fr); }
+  .memo-head > .memo-time { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .memo-head-right { flex: none; }
   /* A lone image may span the card; grids keep their column counts and
      their cells shrink to fit. */
   .memo-images { --single-box: 100%; }
@@ -7552,126 +7574,73 @@ button.stats-tag-row:active { scale: 0.992; }
   .select-exit-label { display: none; }
 }
 
-/* At phone widths the search gets its own row. This preserves the date
-   filter's clear control and keeps the drawer trigger on the first row. */
-@media (max-width: 440px) {
-  .topbar { flex-wrap: wrap; gap: 8px; }
-  /* Reading down the feed, the search row tucks under the first row (the
-     band's ground lifts by the row's height, see useTopbarTuck) and the feed
-     gets ~48px back; scrolling up reveals it again. The bar's box keeps its
-     height, so the part the ground left behind lets taps through to the
-     cards now showing there. */
-  .topbar[data-tuck="in"] {
-    --topbar-lift: var(--topbar-tuck);
-    pointer-events: none;
+/* At phone widths the bar is one row: menu, place, search, filters. Search
+   rests as an icon — the field itself, folded to a square, so the tap that
+   opens it is the tap that focuses it and the keyboard comes up with it.
+   Focused, it runs the row and the place steps aside; blurred with a query
+   in it, it keeps enough room to read the query back. Filter chips take a
+   row of their own below, across the full width. */
+@media (max-width: 560px) {
+  .topbar { flex-wrap: wrap; column-gap: 6px; row-gap: 4px; }
+  .breadcrumb { flex: 1 1 0; flex-wrap: nowrap; }
+  .crumbs { flex: 0 1 auto; }
+
+  .search-tools {
+    /* What stands on the row beside the open field: the menu button, the
+       two toggles and the gaps between them. */
+    --search-beside: calc(32px * 3 + 6px * 4);
+    gap: 6px;
   }
-  .topbar[data-tuck="in"] > * { pointer-events: auto; }
-  .topbar[data-tuck="in"] .search-tools { visibility: hidden; opacity: 0; }
-  .main-column:has(.topbar[data-tuck="in"]) .scroll-top-slot { --scroll-top-anchor: 88px; }
-  .breadcrumb { flex: 0 0 calc(100% - 40px); }
-  .breadcrumb:has(.filter-chip) .crumbs { flex: 1; }
-  .filter-chip { flex: none; max-width: min(132px, 48%); }
-  /* The search row hangs from the content edge, not from the title beside
-     the drawer button: searchbox, composer and cards share one left line. */
-  .search-tools { flex: 0 0 100%; }
+  .search-tools:not(:has(.semantic-toggle)) { --search-beside: calc(32px + 6px * 2); }
   .searchbox,
-  .searchbox.is-open {
-    flex: 1 1 auto;
-    width: auto;
+  .search-jump:has(+ .semantic-toggle.is-active) > .searchbox { --searchbox-closed: 36px; }
+  .searchbox.is-open { width: max(116px, min(150px, 100cqi - var(--search-beside) - 104px)); }
+  .searchbox.is-focused { width: calc(100cqi - var(--search-beside)); }
+  .searchbox:not(.is-open) input {
+    padding-inline: 0;
+    color: transparent;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    cursor: pointer;
   }
-  /* The list runs the bar's full content width under the search row: the
-     wrapper lets go of it, so it hangs from the topbar itself. */
-  .search-jump { position: static; flex: 1 1 auto; }
+  .searchbox input::placeholder { transition: color var(--t) var(--ease); }
+  .searchbox:not(.is-open) input::placeholder { color: transparent; }
+  .searchbox-icon { transition: left var(--t-slow) var(--ease-out), scale var(--t-slow) var(--ease-out); }
+  /* 15px drawn at the toggles' 17. */
+  .searchbox:not(.is-open) .searchbox-icon { left: 10.5px; scale: 1.14; }
+  .searchbox-key { display: none; }
+  .breadcrumb { transition: opacity var(--t) var(--ease), visibility 0s; }
+  .topbar:has(.searchbox.is-focused) .breadcrumb {
+    opacity: 0;
+    visibility: hidden;
+    overflow: clip;
+    transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+  }
+
+  /* With chips up, the breadcrumb hands its children to the bar, so the
+     chips can wrap under the whole row instead of inside the place's share
+     of it; ::after is the line break. */
+  .topbar:has(.filter-chip) {
+    .breadcrumb { display: contents; }
+    .crumbs { flex: 1 1 0; min-height: 44px; transition: opacity var(--t) var(--ease), visibility 0s; }
+    .breadcrumb::after { content: ""; flex: 0 0 100%; order: 1; }
+    :is(.filter-chip, .filter-clear) { order: 2; }
+    .crumb-ghosts.is-home { left: calc(var(--content-inset) + 38px); top: 38px; }
+    &:has(.searchbox.is-focused) .crumbs {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+    }
+  }
+  .filter-chip { flex: none; max-width: min(180px, 60%); }
+
+  /* The list runs the bar's full content width under the row: the wrapper
+     lets go of it, so it hangs from the topbar itself. */
+  .search-jump { position: static; }
   .search-jump-pop { top: calc(100% - 6px); right: var(--content-inset); left: var(--content-inset); width: auto; }
 }
 
-@media (max-width: 440px) and (prefers-reduced-motion: no-preference) {
-  .topbar[data-tuck="in"] { animation: topbar-tuck var(--t-slow) var(--ease) both; }
-  .topbar[data-tuck="in"] .search-tools { transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-slow); }
-  .topbar[data-tuck="out"] { animation: topbar-untuck var(--t-slow) var(--ease-out) both; }
-  .topbar[data-tuck="out"] .search-tools { transition: opacity var(--t-slow) var(--ease) 0.04s; }
-}
-/* Reduced motion: the row fades instead of tucking. Out on --t-fast, the
-   band closing up at once when the fade is done; back on
-   --t, the band whole from the start (step-start), the row fading in. The
-   untuck's animation still ends, which is what clears data-tuck. */
-@media (max-width: 440px) and (prefers-reduced-motion: reduce) {
-  .topbar[data-tuck="in"] { animation: topbar-tuck var(--t-fast) step-end both !important; }
-  .topbar[data-tuck="in"] .search-tools { transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast) !important; }
-  .topbar[data-tuck="out"] { animation: topbar-untuck var(--t) step-start both !important; }
-  .topbar[data-tuck="out"] .search-tools { transition: opacity var(--t) var(--ease) !important; }
-}
-@keyframes topbar-tuck {
-  from { --topbar-lift: 0px; }
-  to { --topbar-lift: var(--topbar-tuck); }
-}
-@keyframes topbar-untuck {
-  from { --topbar-lift: var(--topbar-tuck); }
-  to { --topbar-lift: 0px; }
-}
-
-@media (max-width: 560px) {
-  /* A one-line reading takes its own line under the title. */
-  .stats-section-head:has(.stats-section-note) { flex-direction: column; gap: 2px; }
-  .stats-section-note { text-align: left; }
-  .stats-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
-  .stats-kpi:nth-child(odd) { padding-left: 0; border-left: 0; }
-}
-
-@media (max-width: 400px) {
-  .stats-head {
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      "title close"
-      "year year";
-    gap: 6px 10px;
-    padding: 12px 12px 10px;
-  }
-  .stats-head h2 { grid-area: title; }
-  .stats-year-nav { grid-area: year; }
-  .stats-close { grid-area: close; margin-right: 0; }
-  .bulk-tag-head { padding: 14px 12px 12px; }
-  .bulk-tag-form { padding: 12px; }
-  .related-body { padding: 4px 4px 8px; }
-
-  .editor,
-  .editor-field,
-  .editor-bar,
-  .editor-tools,
-  .editor-actions { min-width: 0; }
-  .editor-bar { flex-wrap: wrap; }
-  .editor-actions { margin-left: auto; }
-
-  /* The sheet-setup track is one object and can't wrap: seven cells parted by
-     four rules is wider than a narrow phone's dialog, and the modal clips
-     rather than scrolls. So the cells close ranks instead — every property
-     stays on the strip, in the same order, a little tighter. Sized to clear
-     the narrowest phone still in use (320px), where the dialog leaves 266px
-     for a 250px track. */
-  .share-setup { padding-inline: 10px; }
-  .share-seg button { min-width: 32px; }
-  .share-seg-rule { margin-inline: 2px; }
-}
-
-/* Short phones (and a landscape phone with its keyboard up): the sign-in
-   card starts at the top and the screen scrolls, so the field is never
-   pushed under the keyboard. */
-@media (max-height: 560px) {
-  .login-screen {
-    align-items: start;
-    padding-block: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
-  }
-  .auth-card { gap: 20px; padding-top: 24px; }
-  .auth-mark { width: 44px; height: 44px; margin-bottom: 2px; }
-}
-
-/* =========================================================================
-   Coarse pointers — touch hit areas
-   A finger needs ~44px; the drawn controls stay their size. Each small
-   control grows an invisible ::before (the .md-task-box recipe) as far as
-   its neighbours allow. Positioning goes through :where() so it never
-   outranks a control's own `position` (several icon buttons are absolute).
-   ========================================================================= */
 @media (pointer: coarse) {
   :where(.icon-button, .memo-restore, .memo-fold-toggle, .tag-expand, .tag-more, .attachment-remove) { position: relative; }
   :where(.filter-chip.is-editable > .filter-chip-x, .range-cal-nav, .saved-delete, .filter-mini-clear) { position: relative; }
@@ -8378,7 +8347,8 @@ button.stats-tag-row:active { scale: 0.992; }
    from the bottom edge instead, full width, square at the bottom, its last
    row lifted clear of the home indicator (or of the keyboard, which then
    covers the indicator anyway). Material, header and contents are the
-   dialog's own. Placed after every dialog's rules, because it re-presents
+   dialog's own. Menus come the same way (Menu, MenuSheet): there is no room
+   beside a phone's ⋯ for a list a thumb can hit. Placed after every dialog's rules, because it re-presents
    them — including their closing animations.
    ========================================================================= */
 @keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
@@ -8417,7 +8387,7 @@ button.stats-tag-row:active { scale: 0.992; }
   /* --sheet-exit is how long a let-go sheet takes to leave, --sheet-exit-ease
      the spring it leaves on (useSheet); a plain close takes the standard exit. */
   .overlay:not(.lightbox).is-closing::before { animation: scrim-out var(--sheet-exit, var(--t-exit)) var(--ease) both; }
-  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) {
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) {
     width: 100%;
     max-height: 100%;
     padding-bottom: var(--sheet-safe-bottom);
@@ -8428,15 +8398,15 @@ button.stats-tag-row:active { scale: 0.992; }
   .overlay > .confirm-card { padding-bottom: calc(16px + var(--sheet-safe-bottom)); }
   .overlay > .settings-panel { height: 100%; }
   .overlay > .confirm-card:is(.bulk-tag-card, .related-card) { padding-bottom: var(--sheet-safe-bottom); }
-  .overlay.is-closing > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) {
+  .overlay.is-closing > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) {
     animation: sheet-down var(--sheet-exit, var(--t-exit)) var(--sheet-exit-ease, var(--ease)) both;
   }
   /* The grabber says the sheet can be pulled down; the header row under it
      is where a pull starts at once (useSheet; the body joins when it is
      scrolled to its top). Those rows keep the touch to themselves, so the
      drag is never taken for a page pan. */
-  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) { position: relative; }
-  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal)::before {
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) { position: relative; }
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu)::before {
     content: "";
     position: absolute;
     top: 8px;
@@ -8449,6 +8419,21 @@ button.stats-tag-row:active { scale: 0.992; }
     border-radius: 2px;
     pointer-events: none;
   }
+  /* A menu keeps its list and gives up its corner: rows a thumb can hit,
+     full width, coming up with the sheet instead of one after another. */
+  :root:has(.menu-overlay) body { overflow: hidden; overscroll-behavior: contain; }
+  .overlay > .action-menu {
+    inset: auto;
+    max-width: none;
+    padding: 22px 10px calc(10px + var(--sheet-safe-bottom));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+  .overlay > .action-menu > * { animation: none; }
+  .overlay > .action-menu > button { min-height: 48px; padding-inline: 14px; gap: 14px; }
+  .overlay > .action-menu > .action-menu__row { min-height: 52px; padding-inline: 14px 10px; gap: 14px; }
+  .overlay > .action-menu > :is(.memo-menu-meta, .action-menu__title, .action-menu__prompt, .action-menu__prompt-detail) { max-width: none; padding-inline: 14px; }
+  .overlay > .action-menu > .action-menu__sep { margin-inline: 14px; }
   .overlay > .confirm-card > h2,
   .overlay .bulk-tag-head,
   .overlay .stats-head,
@@ -8464,8 +8449,8 @@ button.stats-tag-row:active { scale: 0.992; }
   .overlay:not(.lightbox).is-closing { animation: none !important; }
   .overlay:not(.lightbox)::before { animation: scrim-in var(--t) var(--ease) backwards !important; }
   .overlay:not(.lightbox).is-closing::before { animation: scrim-out var(--t-fast) var(--ease) both !important; }
-  .overlay:not(.lightbox) > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) { animation: fade-in var(--t) var(--ease) both !important; }
-  .overlay:not(.lightbox).is-closing > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) { animation: fade-out var(--t-fast) var(--ease) both !important; }
+  .overlay:not(.lightbox) > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) { animation: fade-in var(--t) var(--ease) both !important; }
+  .overlay:not(.lightbox).is-closing > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal, .action-menu) { animation: fade-out var(--t-fast) var(--ease) both !important; }
 }
 
 /* The semantic toggle sits between the searchbox and the filter funnel and

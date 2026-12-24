@@ -60,7 +60,7 @@ import { useBottomSheetUp, useLayer, useLayersUp } from "./hooks/useLayer";
 import { useReducedMotion } from "./hooks/useReducedMotion";
 import { useReviewSeen } from "./hooks/useReviewSeen";
 import { useSearchHighlight } from "./hooks/useSearchHighlight";
-import { useTopbarTuck } from "./hooks/useTopbarTuck";
+import { useTopbarVeil } from "./hooks/useTopbarVeil";
 import { useOutbox } from "./hooks/useOutbox";
 import { useSemanticSearch } from "./hooks/useSemanticSearch";
 import {
@@ -559,7 +559,7 @@ const REVEAL_INTERRUPTS: readonly (keyof WindowEventMap)[] = ["wheel", "touchsta
  * topbar using a controlled per-frame glide + settling re-aim, rather than
  * native smooth scroll (which scroll anchoring cuts short as content-visibility
  * cards above materialize). Honours prefers-reduced-motion, dispatches
- * SCROLL_JUMP_EVENT for topbar chrome, and yields immediately to reader input.
+ * SCROLL_JUMP_EVENT for scroll-driven chrome, and yields immediately to reader input.
  */
 function scrollRevealedSlot(slot: HTMLElement): () => void {
   const targetY = (): number => {
@@ -1409,7 +1409,7 @@ export default function App() {
   const leavingRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const topbarRef = useRef<HTMLDivElement>(null);
-  useTopbarTuck(topbarRef, phase === "ready");
+  useTopbarVeil(topbarRef, phase === "ready");
   const errorMessageRef = useRef(errorMessage);
   errorMessageRef.current = errorMessage;
 
@@ -7339,7 +7339,7 @@ export default function App() {
             // Trash's search: the same box, keywords only — no Brain, no
             // funnel. Its text never follows the reader out of Trash.
             <div className="search-tools" role="search">
-              <div className={`searchbox${searchOpen || trashText ? " is-open" : ""}`}>
+              <div className={`searchbox${searchOpen || trashText ? " is-open" : ""}${searchOpen ? " is-focused" : ""}`}>
                 <Search size={15} className="searchbox-icon" aria-hidden="true" />
                 <input
                   type="search"

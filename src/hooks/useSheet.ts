@@ -93,7 +93,8 @@ function canAnimateScrim(): boolean {
   return typeof KeyframeEffect !== "undefined" && "pseudoElement" in KeyframeEffect.prototype;
 }
 
-function sheetMode(): boolean {
+/** Whether the screen is one dialogs and menus come to as sheets. */
+export function sheetMode(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia(SHEET_QUERY).matches;
 }
 

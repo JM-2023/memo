@@ -618,6 +618,36 @@ describe("menus", () => {
     fireEvent.keyDown(trigger, { key: "ArrowDown" });
     expect(document.querySelector(".action-menu")?.classList.contains("is-instant")).toBe(true);
   });
+
+  it("comes up as a sheet on a phone, and a tap on its scrim closes it", async () => {
+    sheet = true;
+    stubMatchMedia();
+    render(
+      <Providers>
+        <div>
+          <Menu align="right" trigger={(_open, props) => <button {...props}>More</button>}>
+            {(close) => (
+              <button role="menuitem" onClick={close}>
+                Copy
+              </button>
+            )}
+          </Menu>
+        </div>
+      </Providers>
+    );
+    const user = userEvent.setup();
+    const trigger = screen.getByRole("button", { name: "More" });
+    await user.click(trigger);
+    const menu = screen.getByRole("menu");
+    const scrim = menu.parentElement!;
+    expect(scrim.className).toBe("overlay menu-overlay");
+    expect(scrim.parentElement).toBe(document.body);
+    // No popover geometry left on it: the stylesheet places a sheet.
+    expect(menu.getAttribute("style")).toBeNull();
+    await user.click(scrim);
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(document.activeElement).toBe(trigger);
+  });
 });
 
 describe("overlay exits", () => {
