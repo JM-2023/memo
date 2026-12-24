@@ -137,7 +137,7 @@ describe("image entries", () => {
       ["big", 1_300_000],
       ["old", estimateStoredBytes(400_000)]
     ]);
-    expect(estimateStoredBytes(30_000)).toBe(40_000);
+    expect(estimateStoredBytes(30_000)).toBe(30_028);
   });
 
   it("sorts newest memo first with attachments in order, or largest first", () => {
@@ -165,7 +165,7 @@ describe("old Trash", () => {
   });
 
   it("sizes them from the report, or from their text and attachments", () => {
-    expect(storedBytesOf([older, oldest], report({ trashMemos: [{ id: "oldest", bytes: 777 }] }))).toBe(6 + 4_000 + 777);
+    expect(storedBytesOf([older, oldest], report({ trashMemos: [{ id: "oldest", bytes: 777 }] }))).toBe(6 + 3_028 + 777);
     expect(storedBytesOf([older], report({ images: [{ id: "x", memoId: "older", bytes: 4_100 }] }))).toBe(6 + 4_100);
   });
 });

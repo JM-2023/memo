@@ -1,0 +1,237 @@
+/* =========================================================================
+   Splash + login gate
+   ========================================================================= */
+/* The mark sits at the exact centre and whatever the start has to say hangs
+   below it — the spinner, or the failure and its Retry — so the mark holds
+   still while the line under it changes. */
+.splash {
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  min-height: 100vh;
+  justify-items: center;
+  gap: 20px;
+  padding-inline: 24px;
+}
+.splash-logo {
+  grid-row: 2;
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  color: #f3f9f5;
+  background: var(--primary-fill);
+  border: 1px solid var(--primary-rim);
+  border-radius: var(--r-lg);
+  box-shadow: var(--primary-shadow);
+  animation: pop-in var(--t-enter) var(--ease-pop) both;
+}
+/* Only a start that takes a while shows it: a warm start is over before the
+   spinner fades in. (Reduced motion keeps the slowed .spin, at once.) */
+.splash-spinner { color: var(--muted); animation: spin 0.8s linear infinite, fade-in var(--t-slow) var(--ease) 0.5s both; }
+.splash-status { display: grid; grid-row: 3; align-content: start; justify-items: center; gap: 16px; }
+/* A failure arrives with the fade-up swap, and so does the same failure
+   said again (App keys the span by it); the Retry under it stays put. */
+.splash-line { max-width: 340px; margin: 0; text-align: center; text-wrap: balance; }
+.splash-line > span { display: inline-block; animation: fade-up var(--t-enter) var(--ease-out) both; }
+.splash-retry { animation: fade-in var(--t-enter) var(--ease) both; }
+/* The brand mark arrives once. Checking → login runs in a view transition
+   (App, runInitialBoot), and the splash's mark and the gate's share a name,
+   so the mark glides from the centre into the card's header while the card
+   scales in around it; that card's own mark skips its pop (.carries-mark).
+   Reduced motion leaves the names off: the two marks dissolve with the
+   page instead (see the reduce block). */
+@media (prefers-reduced-motion: no-preference) {
+  .splash-logo,
+  .login-screen .auth-mark { view-transition-name: brand-mark; }
+}
+::view-transition-group(brand-mark) { animation-duration: var(--t-enter); animation-timing-function: var(--ease-out); }
+
+.login-screen {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background-color: var(--bg);
+}
+/* The sign-in card: the mark, the name, one line that says what is going
+   on (the rule, a refusal, Caps Lock, unlocking), and the passcode field
+   with its arrow inside it. */
+.auth-card {
+  display: grid;
+  width: min(352px, 100%);
+  gap: 28px;
+  padding: 36px 24px 24px;
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-rim);
+  border-radius: var(--r-xl);
+  box-shadow: var(--glass-highlight), var(--shadow-lg);
+  animation: scale-in var(--t-enter) var(--ease-out) both;
+}
+/* The shake joins the entrance rather than replacing it: a name kept across
+   the list swap keeps running, so when the shake comes off, scale-in does
+   not restart. LoginScreen adds the class per refusal and drops it at the
+   shake's end, so a second refusal shakes again. */
+.auth-card.shake { animation: scale-in var(--t-enter) var(--ease-out) both, shake var(--t-morph) var(--ease); }
+.auth-card:focus-visible { outline: none; }
+.auth-brand { display: grid; justify-items: center; gap: 6px; text-align: center; }
+.auth-mark {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  margin-bottom: 8px;
+  color: #f3f9f5;
+  background: var(--primary-fill);
+  border: 1px solid var(--primary-rim);
+  border-radius: var(--r-lg);
+  box-shadow: var(--primary-shadow);
+  animation: pop-in var(--t-enter) var(--ease-pop) both;
+}
+.login-screen.carries-mark .auth-mark { animation: none; }
+.auth-brand h1 { margin: 0; font-size: var(--fs-xl); font-weight: 800; letter-spacing: -0.02em; }
+.auth-brand p { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; line-height: 1.4; text-wrap: balance; }
+/* The status line holds two lines whatever it says: the rule, a refusal,
+   Caps Lock and the busy line differ in length (and by language), and a line
+   that wrapped one time and not the next moved the field under the reader's
+   hand. One line sits centred in the space. */
+.auth-line { display: grid; align-content: center; min-height: 2.8em; transition: color var(--t) var(--ease); }
+.auth-line.is-error { color: var(--danger); }
+/* Caps Lock is a warning, not a refusal: ink and weight, no colour. */
+.auth-line.is-caps { color: var(--ink); font-weight: 500; }
+/* enter → confirm: each step's words slide in the way the flow goes. */
+.auth-step { display: inline-block; }
+.auth-step.dir-fwd { animation: swap-in-fwd var(--t-slow) var(--ease-out) both; }
+.auth-step.dir-back { animation: swap-in-back var(--t-slow) var(--ease-out) both; }
+/* Public host without APP_PASSWORD_HASH: the deploy steps take the field's
+   place inside the same card. */
+.auth-card.setup-blocked { width: min(400px, 100%); grid-template-columns: minmax(0, 1fr); gap: 20px; padding-bottom: 28px; }
+.setup-steps { display: grid; gap: 12px; margin: 0; padding-left: 1.2em; color: var(--ink); font-size: var(--fs-sm); font-weight: 400; }
+.setup-steps code {
+  display: block;
+  margin-top: 4px;
+  padding: 6px 8px;
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+  background: var(--surface-3);
+  border-radius: var(--r-sm);
+}
+.setup-steps code span { white-space: nowrap; }
+.auth-form { min-width: 0; }
+/* The steps with something to read (what encrypting changes, the recovery
+   code) take a wider card; its line may run past two. */
+.auth-card.is-wide { width: min(420px, 100%); grid-template-columns: minmax(0, 1fr); gap: 20px; padding-bottom: 28px; }
+.auth-points { display: grid; gap: 8px; margin: 0; padding-left: 1.2em; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.5; }
+.auth-points li::marker { color: var(--muted); }
+.auth-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; text-wrap: pretty; }
+.auth-primary { justify-self: center; min-height: 38px; padding-inline: 20px; }
+.auth-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.auth-actions .ghost-button { display: inline-flex; align-items: center; gap: 6px; }
+/* The quiet way out of a step, under its field. */
+.auth-link {
+  justify-self: center;
+  margin-top: -12px;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  border-radius: var(--r-xs);
+  transition: color var(--t) var(--ease);
+}
+@media (hover: hover) { .auth-link:hover:not(:disabled) { color: var(--ink); } }
+
+/* The recovery code: eight groups of four, set to be written down. */
+.recovery-code { display: grid; gap: 8px; }
+.recovery-code__text,
+.confirm-card .recovery-code__text {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: center;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--ink);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  background: var(--surface-3);
+  border-radius: var(--r-md);
+  user-select: all;
+}
+/* Copied whole, the code keeps its dashes; on screen the gaps say as much. */
+.recovery-code__text i { position: absolute; opacity: 0; }
+.recovery-code__actions { display: flex; justify-content: center; gap: 4px; }
+.recovery-code__actions .ghost-button { display: inline-flex; align-items: center; gap: 6px; }
+
+/* A passcode field (PasscodeField): the input, its show/hide toggle and, on
+   the sign-in card, the arrow share one hairline box, so focus and a
+   refusal colour the whole of it. Concentric: the box's radius minus its
+   padding is the radius of what sits inside. */
+.pw-field {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  transition: border-color var(--t) var(--ease);
+}
+.pw-field:focus-within { border-color: var(--line-focus); }
+.pw-field[data-invalid] { border-color: color-mix(in srgb, var(--danger) 58%, var(--line)); }
+.pw-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  margin: 0;
+  padding: 0 4px 0 10px;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+}
+.pw-input::placeholder { color: var(--muted); opacity: 1; }
+/* Bullets set a little apart count more easily; the placeholder and a
+   shown passcode keep the face's own spacing. */
+.pw-input[type="password"]:not(:placeholder-shown) { letter-spacing: 0.12em; }
+/* Edge and old IE draw an eye of their own beside ours. */
+.pw-input::-ms-reveal,
+.pw-input::-ms-clear { display: none; }
+.pw-reveal {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--muted);
+  border-radius: var(--r-xs);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .pw-reveal:hover { color: var(--ink); background: var(--wash); } }
+.pw-reveal[aria-pressed="true"] { color: var(--ink-soft); }
+.pw-reveal:active { transform: scale(0.9); }
+.pw-field.is-large { gap: 4px; padding: 6px; border-radius: var(--r-lg); }
+.pw-field.is-large .pw-input { height: 38px; padding-left: 10px; font-size: 1rem; }
+.pw-field.is-large .pw-reveal { width: 38px; height: 38px; border-radius: var(--r-sm); }
+/* The arrow: a recessed grey square until there is something to send, then
+   the one accent on the card. Busy keeps it filled while the spinner turns. */
+.pw-submit {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: var(--primary-ink);
+  background: var(--primary);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), box-shadow var(--t) var(--ease), filter var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .pw-submit:hover:not(:disabled) { filter: brightness(1.06); box-shadow: var(--shadow); } }
+.pw-submit:active:not(:disabled) { transform: scale(0.94); }
+.pw-submit:disabled { color: var(--muted); background: var(--surface-3); box-shadow: none; opacity: 1; }
+.pw-submit.is-busy:disabled { color: var(--primary-ink); background: var(--primary); box-shadow: var(--shadow-sm); }

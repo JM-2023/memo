@@ -5,8 +5,9 @@ import { workspaceStorage } from "../src/lib/workspaceStorage";
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
+import { lazyLoaders } from "../src/components/lazyDialogs";
 import { TipProvider } from "../src/components/Tip";
 import { ApiError, AuthRequiredError, type BootstrapResponse, type SyncResponse } from "../src/lib/api";
 import type { SealedSnapshotHandle, Snapshot } from "../src/lib/cache";
@@ -15,6 +16,9 @@ import type { Memo, TagMeta } from "../src/lib/types";
 import type { PurgedMemo } from "../src/lib/syncState";
 
 workspaceSession();
+
+// Two tests below race the retry clock while they open Settings: its chunk has to be there already.
+beforeAll(async () => void (await lazyLoaders.settings()), 60_000);
 
 type ApplyChanges = (memos: readonly Memo[], purged: readonly PurgedMemo[], tags: readonly TagMeta[], cursor: number) => void;
 
@@ -264,7 +268,8 @@ describe("cold start", () => {
 
     expect(await screen.findByText("memo-1 original")).toBeTruthy();
     expect(mocks.bootstrap.mock.calls).toEqual([[], ["cursor-1", 10], ["cursor-1", 10], ["cursor-1", 10], ["cursor-2", 10]]);
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    // The line folds away with its button inert, then goes.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
   });
 });
 
@@ -324,7 +329,9 @@ describe("while older pages are still loading", () => {
     const rest = startLoading([memo(3)]);
     await screen.findByText("memo-3 original");
     fireEvent.click(screen.getByRole("button", { name: /My MEMO/ }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Change passcode/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Security" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Change passcode" }));
     await screen.findByRole("dialog", { name: "Change passcode" });
 
     // The page in flight went out with the old cookie and lands after the rotation.
@@ -341,15 +348,17 @@ describe("while older pages are still loading", () => {
   });
 
   it("sends no retry with the old cookie while the passcode changes, then resumes from the same cursor", async () => {
-    mocks.bootstrap
-      .mockResolvedValueOnce(page([memo(3)], { hasMore: true, nextAfter: "cursor-1", total: 3 }))
-      .mockRejectedValueOnce(new ApiError("REQUEST_FAILED", 500, "boom"))
-      .mockResolvedValueOnce(page([memo(2), memo(1)]));
-    renderApp();
+    const rest = startLoading([memo(3)]);
     await screen.findByText("memo-3 original");
-    await waitFor(() => expect(mocks.bootstrap).toHaveBeenCalledTimes(2));
     fireEvent.click(screen.getByRole("button", { name: /My MEMO/ }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Change passcode/ }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Security" }));
+    const change = await screen.findByRole("button", { name: "Change passcode" });
+
+    // The page fails and its backoff starts; one click is all that has to beat it.
+    mocks.bootstrap.mockResolvedValueOnce(page([memo(2), memo(1)]));
+    await act(async () => rest.reject(new ApiError("REQUEST_FAILED", 500, "boom")));
+    fireEvent.click(change);
     await screen.findByRole("dialog", { name: "Change passcode" });
 
     // The one-second backoff runs out while the dialog is open: nothing goes out.

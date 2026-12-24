@@ -1,0 +1,350 @@
+/* =========================================================================
+   Share-as-image dialog. The chrome is app UI — Tier B floating surface,
+   app tokens, standard modal motion. The paper card inside owns its palette
+   in shareCard.css, which is also embedded verbatim into the exported SVG;
+   everything display-only (stage recess, preview shadow, entrance, the seal
+   stamp) therefore lives HERE, where the PNG can never pick it up.
+   ========================================================================= */
+.share-overlay {
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+}
+.share-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(478px, 100%);
+  max-height: 100%;
+  background: var(--menu-fill);
+  border: 1px solid var(--glass-rim-strong);
+  border-radius: var(--r-xl);
+  box-shadow: var(--menu-highlight), var(--shadow-lg);
+  overflow: hidden;
+  animation: modal-in var(--t-enter) var(--ease-out) both;
+  transition: width var(--t-morph) var(--ease-out);
+}
+/* Landscape: the dialog itself breathes wider around the wider sheet.
+   Width numbers mirror MODAL_WIDTHS in ShareDialog. */
+.share-modal.is-wide { width: min(690px, 100%); }
+.overlay.is-closing .share-modal { animation: modal-out var(--t-exit) var(--ease) both; }
+.share-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  /* Right 14 = .share-actions' inset, so the ✕ box shares a right edge with
+     the Download button at the other end of the dialog. */
+  padding: 13px 14px 11px 18px;
+  border-bottom: 1px solid var(--glass-rim);
+}
+.share-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; }
+/* The recessed stage: one flat well behind the paper, separated by the
+   header/footer hairlines — the card is the only lifted thing in view. */
+.share-stage {
+  display: grid;
+  flex: 1 1 auto;
+  justify-items: center;
+  align-content: safe center;
+  min-height: 0;
+  /* Clip the sheet horizontally while the frame is still mid-glide. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 24px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--glass-rim);
+  scrollbar-width: thin;
+}
+/* The artifact arrives a beat after the frame settles; on a layout swap its
+   explicit size glides in step with the dialog's width morph. */
+.share-fit {
+  animation: rise-in var(--t-enter) var(--ease-out) 0.05s both;
+  transition: width var(--t-morph) var(--ease-out), height var(--t-morph) var(--ease-out);
+}
+/* Preview-only elevation; the artifact itself carries just its hairline.
+   The sheet-in fade replays on the layout swap's keyed remount, and the
+   transform transition lets the fit scale follow window resizes softly. */
+.share-stage .share-card {
+  box-shadow: var(--shadow);
+  animation: sheet-in var(--t-slow) var(--ease-out) both;
+  transition: transform var(--t-morph) var(--ease-out), background-color var(--t-enter) var(--ease), border-color var(--t-enter) var(--ease), color var(--t-enter) var(--ease);
+}
+/* A stock swap keeps the same sheet in place (no remount), so the whole page
+   crossfades rather than cutting — every inherited color included, or the
+   ink would snap while the paper faded. Preview only: the PNG is rendered
+   from a settled card, and this file never reaches it. */
+.share-stage .share-card * {
+  transition: background-color var(--t-enter) var(--ease), border-color var(--t-enter) var(--ease), color var(--t-enter) var(--ease),
+    text-decoration-color var(--t-enter) var(--ease);
+}
+/* …and once the page has landed, the seal is pressed on. One flourish. */
+.share-stage .sc-seal { animation: seal-stamp var(--t-morph) var(--ease-pop) var(--t-morph) backwards; }
+/* Pressed by hand rather than arriving with a fresh sheet: nothing to wait
+   for, so the stamp follows the finger. */
+.share-stage .sc-seal.is-quick { animation-delay: 0s; }
+/* Lifted off — the press run backwards. The mark outlives its own removal
+   by exactly this long (SEAL_LIFT_MS in ShareDialog); an export inside that
+   beat cuts it short rather than photographing a fading stamp. */
+.share-stage .sc-seal.is-lifting { animation: seal-lift var(--t-slow) var(--ease) forwards; }
+/* The card's removable marks are drunk and written back on a canvas laid
+   over them (InkText, src/lib/inkCanvas.ts). While one of those gestures
+   runs, the DOM text keeps its place but gives up its ink — fill only, so it
+   stays selectable and read aloud — and the canvas carries it. The baseline
+   probe is where the canvas sets its type. Like everything here the PNG
+   never sees any of it: an export that lands mid-gesture settles first. */
+.share-stage .is-drinking,
+.share-stage .is-writing { position: relative; }
+.share-stage [data-ink] { -webkit-text-fill-color: transparent; }
+.share-stage .sc-ink-base { display: inline-block; width: 0; height: 0; }
+.share-stage .sc-ink { position: absolute; pointer-events: none; }
+/* The dateline is a whole line rather than a mark inside one, so its room
+   closes and opens too — late enough on the way out that the page is drinking
+   from a line it has almost finished with, and early enough on the way in
+   that the pen never writes into a shut slot (DATE_OPEN_MS leads the glyphs
+   by exactly the opening). */
+.share-stage .sc-date.is-drinking { overflow: hidden; animation: date-close var(--t-slow) var(--ease) 0.5s both; }
+.share-stage .sc-date.is-writing { overflow: hidden; animation: date-open var(--t-slow) var(--ease-out) both; }
+/* A face swap re-mounts the entry (keyed by the swap count in ShareDialog),
+   so this plays once per swap and never on the sheet's own arrival. */
+.share-stage .sc-body.is-reinking { animation: ink-reset var(--t-morph) var(--ease) both; }
+.share-note {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: center;
+}
+.share-note + .share-note { margin-top: 4px; }
+/* -------------------------------------------------------------------------
+   Sheet setup — the three things about the artifact you can change: its
+   shape, its stock, whether it carries the mark. They belong under the sheet
+   they describe, not mixed into the row you leave by, so they get their own
+   line between the stage and the actions; the footer below is then only the
+   two exits, right-aligned as dialog actions always are.
+
+   One track, not three capsules. Three free-floating pills of unequal width
+   read as clutter, their widths decided the wrap point of the actions row
+   (portrait wrapped, landscape didn't — the dialog changed shape when you
+   flipped the sheet), and a one-cell "segment" for the seal was a segmented
+   control that segmented nothing. Here the groups share a track and are
+   parted by the page's own hairline; each keeps its own thumb, sliding for a
+   choice, pressing for a switch.
+
+   Every cell is a miniature of what it does — the sheet's proportion, a
+   sample of the stock, the mark itself — so no cell needs a word under it.
+   ------------------------------------------------------------------------- */
+/* Two objects of the same material: the track of miniatures, and the one
+   option that needs a word. They share a line wherever there is room and
+   stack, still centered, where there isn't — and because neither ever
+   changes width, the wrap point is a property of the window alone. Flipping
+   the sheet can't move it. */
+.share-setup {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px 0;
+  animation: fade-up var(--t-enter) var(--ease-out) 0.1s both;
+}
+.share-seg {
+  display: flex;
+  padding: 2px;
+  isolation: isolate;
+  background: var(--seg-track);
+  border-radius: var(--r-md);
+}
+.share-seg-group {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+/* The parting line between one property and the next. */
+.share-seg-rule {
+  flex: none;
+  width: 1px;
+  margin: 3px 4px;
+  background: var(--line-strong);
+  border-radius: 1px;
+}
+.share-seg-thumb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 50%;
+  background: var(--seg-thumb);
+  /* Concentric with the 2px-padded track. */
+  border-radius: calc(var(--r-md) - 2px);
+  box-shadow: var(--shadow-sm);
+  transform: translateX(0);
+}
+.share-seg-group[data-layout="landscape"] .share-seg-thumb,
+.share-seg-group[data-tone="gray"] .share-seg-thumb { transform: translateX(100%); }
+/* The seal group holds a switch rather than a choice, so its thumb has
+   nowhere to slide — it is pressed on and lifted off, the way the seal
+   itself is. */
+.share-seg-group.is-solo .share-seg-thumb {
+  width: 100%;
+  transition: opacity var(--t-exit) var(--ease), transform var(--t-enter) var(--ease-pop);
+}
+.share-seg-group.is-solo:not(.is-on) .share-seg-thumb { opacity: 0; transform: scale(0.72); }
+.share-seg button {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-width: 38px;
+  /* 27px inside the 2px track and its hairline is the 33px of the action
+     buttons below. Stated rather than stretched: the strip is only as wide
+     as its cells, so there is nothing to stretch against. */
+  min-height: 27px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--r-md) - 2px);
+}
+/* State lives on the glyph, one level in: the button box is already spoken
+   for by :active, and it is the glyph — not the cell — that should answer
+   the press. --glyph-tilt keeps the seal chip's lean out of the way of the
+   scales composed on top of it. */
+.share-seg button > * {
+  --glyph-tilt: rotate(0deg);
+  transform: var(--glyph-tilt);
+  transition: transform var(--t) var(--ease);
+}
+.share-seg button.is-active > * { animation: seg-pop var(--t-morph) var(--ease-pop); }
+@media (hover: hover) {
+  .share-seg button:hover:not(:disabled):not(.is-active) { color: var(--ink-soft); }
+  .share-seg button:hover:not(:disabled):not(.is-active) > * { transform: var(--glyph-tilt) scale(1.09); }
+}
+.share-seg button:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 78%, transparent); outline-offset: -2px; }
+.share-seg button.is-active { color: var(--ink); }
+/* Sample chips of the two stocks, mirroring --sc-sheet in shareCard.css.
+   Both are light in either theme, so their rim is a fixed ink alpha rather
+   than a token — a theme-flipping hairline would vanish on one of them.
+
+   The cool stock's gradient runs further here than it does on the sheet: at
+   true value it is within a couple of levels of both the track it sits on
+   and the thumb it sits on when picked, and a sample you cannot see is not
+   a sample. It starts on the stock's own top color and only deepens, so the
+   chip still reads as that paper, tilted toward the light. */
+.share-swatch { width: 18px; height: 18px; border: 1px solid rgba(20, 27, 45, 0.28); border-radius: 4px; }
+.share-swatch.is-paper { background: #f9f5ea; }
+.share-swatch.is-gray { background: linear-gradient(160deg, #f7f8fb 20%, #dfe3ed); }
+/* The lean, stated specifically enough to beat the `button > *` default
+   above — which sets the same property on this very element. */
+.share-seg button > .share-seal-chip { --glyph-tilt: rotate(-3deg); }
+/* The seal at chip size — the same cinnabar square, the same lean, the same
+   glyph inside it. Off, the ink is gone and only the outline is left: an
+   un-inked stamp. */
+.share-seal-chip {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #f9f5ea;
+  background: #a63d2a;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  transition: color var(--t) var(--ease), background var(--t) var(--ease), border-color var(--t) var(--ease),
+    transform var(--t) var(--ease);
+}
+/* The type sample, built the way the stock swatches are — a scrap of the
+   artifact rather than a symbol for it. A piece of the cream stock with the
+   sample written on it in the very stack the sheet would use (mirroring
+   --sc-face on .share-card.is-hand in shareCard.css), so the chip answers
+   "which hand?" without being pressed. Latin readers get Aa and Chinese 字:
+   the sample is set in the script it would actually change, and Dancing
+   Script — which carries no CJK — hands 字 down the stack by itself. */
+.share-hand-chip {
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 18px;
+  color: #2b2216;
+  background: #f9f5ea;
+  border: 1px solid rgba(20, 27, 45, 0.28);
+  border-radius: 4px;
+  font-family: "Dancing Script", "Hanzipen SC", "Xingkai SC", STXingkai, "Kaiti SC", STKaiti, KaiTi, "楷体", cursive;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  transition: color var(--t) var(--ease), background var(--t) var(--ease), border-color var(--t) var(--ease),
+    transform var(--t) var(--ease);
+}
+.share-seg-group:not(.is-on) .share-seal-chip,
+.share-seg-group:not(.is-on) .share-hand-chip {
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--line-strong);
+}
+/* Pressing it on replays the card's own gesture at chip scale. */
+.share-seg button.is-active > .share-seal-chip { animation: seal-press var(--t-morph) var(--ease-pop); }
+
+/* The worded switch, beside the track. Same material, same thumb, same
+   press — only wider, because this is the one option a miniature can't
+   stand for. Its label is a bare text node on purpose: the rules that scale
+   and pop a cell's contents are written for elements, and a word that
+   bounces on hover reads as a toy, so leaving it unwrapped exempts it
+   without a single override. */
+.share-mode button {
+  grid-auto-flow: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 11px 0 9px;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+/* The track's words (see setupHint in ShareDialog): the hovered cell's name
+   and state, else the setup read back. One fixed line in the caption voice,
+   so swapping text never moves the exits below it. */
+.share-caption {
+  flex-basis: 100%;
+  min-width: 0;
+  height: 18px;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: 18px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The two exits, and nothing else. Last in the cascade of arrivals: frame,
+   sheet, setup, exits. */
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  animation: fade-up var(--t-enter) var(--ease-out) 0.14s both;
+}
+.share-actions > button { display: inline-flex; align-items: center; gap: 7px; }
+/* A short screen (a phone held sideways): between the header and the setup
+   and exits, the stage was left a sliver — the date and a line, then the
+   edge fade. There the whole dialog scrolls instead, header and exits
+   pinned, so the sheet scrolls through everything in between. */
+@media (max-height: 520px) {
+  .share-overlay { padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom)); }
+  .share-modal { overflow: hidden auto; overscroll-behavior: contain; }
+  .share-head { position: sticky; top: 0; z-index: 2; background: var(--menu-fill); }
+  .share-stage { flex: none; overflow-y: visible; -webkit-mask-image: none; mask-image: none; }
+  .share-actions { position: sticky; bottom: 0; z-index: 2; background: var(--menu-fill); border-top: 1px solid var(--glass-rim); }
+}
+/* Why the exits are off, when they are: said in weight, not red. */
+.share-actions-note {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0 2px;
+  text-align: right;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}

@@ -612,7 +612,9 @@ describe("a send still on its way", () => {
     const card = await sendOne(user, "Mid-change thought");
     await waitFor(() => expect(mocks.createMemo).toHaveBeenCalledTimes(1));
     await user.click(screen.getByRole("button", { name: /My MEMO/ }));
-    await user.click(await screen.findByRole("menuitem", { name: /Change passcode/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: "Security" }));
+    await user.click(await screen.findByRole("button", { name: "Change passcode" }));
     await screen.findByRole("dialog", { name: "Change passcode" });
 
     await act(async () => held.answer());

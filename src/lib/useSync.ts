@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLatest, useLatestInto } from "../hooks/useLatest";
 import { AuthRequiredError, isSessionRevoked, syncSince, type SyncResponse } from "./api";
 import type { NotebookSnapshot } from "./notebook";
 import { adoptCacheKey } from "./cache";
@@ -55,16 +56,11 @@ export function useSync({ enabled, applyChanges, onAuthLost, onPeerLogout, onSer
   // A reader's Retry waits on the next pull's outcome.
   const outcomeWaitersRef = useRef<Array<(ok: boolean) => void>>([]);
 
-  const applyRef = useRef(applyChanges);
-  applyRef.current = applyChanges;
-  const authLostRef = useRef(onAuthLost);
-  authLostRef.current = onAuthLost;
-  const peerLogoutRef = useRef(onPeerLogout);
-  peerLogoutRef.current = onPeerLogout;
-  const serverResetRef = useRef(onServerReset);
-  serverResetRef.current = onServerReset;
-  const enabledRef = useRef(enabled);
-  enabledRef.current = enabled;
+  const applyRef = useLatest(applyChanges);
+  const authLostRef = useLatest(onAuthLost);
+  const peerLogoutRef = useLatest(onPeerLogout);
+  const serverResetRef = useLatest(onServerReset);
+  const enabledRef = useLatest(enabled);
 
   const setCursor = useCallback((cursor: number) => {
     cursorRef.current = Math.max(0, Number.isFinite(cursor) ? cursor : 0);
@@ -237,7 +233,7 @@ export function useSync({ enabled, applyChanges, onAuthLost, onPeerLogout, onSer
       }, 1_200 + Math.round(Math.random() * 400));
     }
   }, [runSyncUncoordinated]);
-  runSyncRef.current = runSync;
+  useLatestInto(runSyncRef, runSync);
 
   /** Coalesce focus + visibility pairs without delaying explicit mutations. */
   const scheduleSync = useCallback((delay = 80) => {

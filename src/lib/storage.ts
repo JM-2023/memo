@@ -51,9 +51,12 @@ export function formatBytes(bytes: number, locale: string): string {
   }
 }
 
-/** What a stored original costs before its preview is counted: base64 of the bytes. */
+/** An AES-GCM nonce and tag (lib/e2ee). */
+const SEAL_BYTES = 28;
+
+/** What a stored original costs before its preview is counted: its bytes, and a few more for the seal. */
 export function estimateStoredBytes(bytes: number): number {
-  return Math.ceil(Math.max(0, bytes) / 3) * 4;
+  return Math.max(0, bytes) + SEAL_BYTES;
 }
 
 export type StoragePartKey = "images" | "text" | "trash" | "other";

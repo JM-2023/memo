@@ -13,7 +13,7 @@ import { useEffect, type RefObject } from "react";
  * `active`: whether `ref`'s element is mounted, for one that comes and goes
  * under a hook that stays (the toast stack).
  */
-export function useKeyboardInset(ref: RefObject<HTMLElement>, active = true): void {
+export function useKeyboardInset(ref: RefObject<HTMLElement | null>, active = true): void {
   useEffect(() => {
     const element = ref.current;
     const viewport = window.visualViewport;

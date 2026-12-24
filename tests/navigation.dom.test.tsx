@@ -2,12 +2,12 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import { RangeCalendar } from "../src/components/RangeCalendar";
 import { TipProvider } from "../src/components/Tip";
-import { useTopbarTuck } from "../src/hooks/useTopbarTuck";
+import { ComposeFab } from "../src/components/ComposeFab";
 import { dateKey } from "../src/lib/dates";
 import { LanguageProvider } from "../src/lib/i18n";
 import { SCROLL_JUMP_EVENT } from "../src/lib/navHistory";
@@ -133,6 +133,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // As a closing page does: a reading place still waiting to be saved would
+  // land in the next test's storage.
+  window.dispatchEvent(new Event("pagehide"));
   cleanup();
   delete (Element.prototype as Element & { getAnimations?: () => Animation[] }).getAnimations;
   vi.unstubAllGlobals();
@@ -483,7 +486,8 @@ describe("trash search", () => {
     expect(document.activeElement).not.toBe(search);
 
     await user.type(search, "nothing like it");
-    expect(await screen.findByText("No matching memos in Trash")).toBeTruthy();
+    // Read out as well, once typing settles.
+    expect(await screen.findByText("No matching memos in Trash", { selector: ".feed-empty-title" })).toBeTruthy();
   });
 });
 
@@ -557,79 +561,15 @@ describe("mobile chrome", () => {
     expect(window.location.hash).toBe("");
   });
 
-  it("tucks the phone search row on a scroll down and brings it back on a scroll up", () => {
-    matchMediaWith((query) => query.includes("max-width: 440px") || query.includes("prefers-reduced-motion"));
-    function Bar() {
-      const ref = useRef<HTMLDivElement>(null);
-      useTopbarTuck(ref, true);
-      return (
-        <div ref={ref} className="topbar">
-          <div className="breadcrumb" />
-          <div className="search-tools">
-            <input aria-label="query" />
-          </div>
-        </div>
-      );
-    }
-    const { container } = render(<Bar />);
-    const bar = container.querySelector<HTMLElement>(".topbar")!;
-    const crumbs = container.querySelector<HTMLElement>(".breadcrumb")!;
-    const tools = container.querySelector<HTMLElement>(".search-tools")!;
-    Object.defineProperties(crumbs, { offsetTop: { value: 16 }, offsetHeight: { value: 44 } });
-    Object.defineProperties(tools, { offsetTop: { value: 68 }, offsetHeight: { value: 40 } });
-
-    const scrollTo = (y: number) => {
-      Object.defineProperty(window, "scrollY", { configurable: true, value: y });
-      act(() => {
-        window.dispatchEvent(new Event("scroll"));
-        vi.runOnlyPendingTimers();
-      });
-    };
+  it("tucks the phone's new-memo button for the reader's scrolling, not for a place the app restores", () => {
+    const { container } = render(
+      <LanguageProvider>
+        <ComposeFab available onActivate={() => undefined} />
+      </LanguageProvider>
+    );
+    const slot = container.querySelector<HTMLElement>(".compose-fab-slot")!;
+    const shown = () => slot.classList.contains("is-shown");
     // The page's own scroll range (jsdom lays nothing out).
-    Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, value: 5000 });
-    vi.useFakeTimers();
-    try {
-      scrollTo(400);
-      expect(bar.dataset.tuck).toBe("in");
-      expect(bar.style.getPropertyValue("--topbar-tuck")).toBe("48px");
-      scrollTo(380);
-      // Reduced motion plays the reveal too, as a fade (app.css); its end
-      // clears the state as the full reveal's does.
-      expect(bar.dataset.tuck).toBe("out");
-      act(() => {
-        bar.dispatchEvent(new Event("animationend"));
-      });
-      expect(bar.dataset.tuck).toBeUndefined();
-
-      scrollTo(600);
-      expect(bar.dataset.tuck).toBe("in");
-      act(() => {
-        tools.querySelector("input")!.focus();
-      });
-      expect(bar.dataset.tuck).toBe("out");
-    } finally {
-      vi.useRealTimers();
-      Object.defineProperty(window, "scrollY", { configurable: true, value: 0 });
-      delete (document.documentElement as unknown as { scrollHeight?: number }).scrollHeight;
-    }
-  });
-
-  it("leaves the search row alone for a place the app restores, and for the bounce past the bottom", () => {
-    matchMediaWith((query) => query.includes("max-width: 440px") || query.includes("prefers-reduced-motion"));
-    function Bar() {
-      const ref = useRef<HTMLDivElement>(null);
-      useTopbarTuck(ref, true);
-      return (
-        <div ref={ref} className="topbar">
-          <div className="breadcrumb" />
-          <div className="search-tools" />
-        </div>
-      );
-    }
-    const { container } = render(<Bar />);
-    const bar = container.querySelector<HTMLElement>(".topbar")!;
-    Object.defineProperties(container.querySelector(".breadcrumb")!, { offsetTop: { value: 16 }, offsetHeight: { value: 44 } });
-    Object.defineProperties(container.querySelector(".search-tools")!, { offsetTop: { value: 68 }, offsetHeight: { value: 40 } });
     Object.defineProperty(document.documentElement, "scrollHeight", { configurable: true, value: 2000 + window.innerHeight });
     const scrollTo = (y: number) => {
       Object.defineProperty(window, "scrollY", { configurable: true, value: y });
@@ -649,17 +589,19 @@ describe("mobile chrome", () => {
         window.dispatchEvent(new Event(SCROLL_JUMP_EVENT));
       });
       scrollTo(1500);
-      expect(bar.dataset.tuck).toBeUndefined();
-      // Reading on from there is reading.
+      expect(shown()).toBe(true);
+      // Reading on from there is reading; reading back up brings it back.
       clock += 400;
       scrollTo(1600);
-      expect(bar.dataset.tuck).toBe("in");
+      expect(shown()).toBe(false);
+      scrollTo(1560);
+      expect(shown()).toBe(true);
 
       // Read to the end; iOS overshoots the bottom and bounces back to it.
       scrollTo(2000);
       scrollTo(2080);
       scrollTo(2000);
-      expect(bar.dataset.tuck).toBe("in");
+      expect(shown()).toBe(false);
     } finally {
       clockSpy.mockRestore();
       vi.useRealTimers();

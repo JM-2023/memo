@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useLatest } from "../hooks/useLatest";
 import { useI18n } from "../lib/i18n";
 
 /** Below this the page counts as "at the top" and the button hides. */
@@ -122,14 +123,11 @@ export function ScrollTopButton() {
   const detachInterruptsRef = useRef<(() => void) | null>(null);
   const slotRef = useRef<HTMLDivElement>(null);
 
-  const shownRef = useRef(shown);
-  shownRef.current = shown;
   const discRef = useRef<HTMLButtonElement>(null);
   // Dock the disc in the topbar band (dockSpot), or let it fall back under
   // the band. Kept current while hidden too, so it never slides into place
   // as it appears.
-  const placeRef = useRef(() => {});
-  placeRef.current = () => {
+  const place = useEffectEvent(() => {
     const slot = slotRef.current;
     const disc = discRef.current;
     if (!slot || !disc) return;
@@ -143,12 +141,12 @@ export function ScrollTopButton() {
     }
     // Only a disc hanging under the band meets the wide-screen toast stack's
     // resting line: the stack clears it then (app.css).
-    document.documentElement.toggleAttribute("data-scroll-top-shown", shownRef.current && !spot);
-  };
+    document.documentElement.toggleAttribute("data-scroll-top-shown", shown && !spot);
+  });
 
   useLayoutEffect(() => {
     if (slotRef.current) slotRef.current.inert = !shown;
-    placeRef.current();
+    place();
   }, [shown]);
   useLayoutEffect(
     () => () => {
@@ -186,7 +184,7 @@ export function ScrollTopButton() {
       frame = window.requestAnimationFrame(() => {
         frame = 0;
         bind();
-        placeRef.current();
+        place();
       });
     }
     const mutations = new MutationObserver(schedule);
@@ -210,8 +208,7 @@ export function ScrollTopButton() {
     detachInterruptsRef.current = null;
     programmaticRef.current = false;
   };
-  const endFlightRef = useRef(endFlight);
-  endFlightRef.current = endFlight;
+  const endFlightRef = useLatest(endFlight);
 
   // The composer marks the top of the page: once it has fully scrolled out
   // of view, the way back up is worth a button. Cached between scrolls and

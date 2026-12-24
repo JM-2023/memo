@@ -1,0 +1,650 @@
+/* =========================================================================
+   Overlays: confirm dialog + lightbox
+   ========================================================================= */
+/* The page runs under the notch and the home indicator (viewport-fit=cover),
+   so every edge keeps clear of its safe area; the bottom also clears an
+   on-screen keyboard (--kb-inset, set by useKeyboardInset on dialogs with a
+   text field). Phones re-present the card as a bottom sheet — see "Dialogs
+   as bottom sheets" below. */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 180;
+  display: grid;
+  place-items: center;
+  padding:
+    max(24px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom), var(--kb-inset, 0px) + 12px)
+    max(24px, env(safe-area-inset-left));
+  background: var(--scrim);
+  animation: fade-in var(--t-slow) var(--ease) both;
+}
+/* A leaving dialog is already gone as far as the hand is concerned. */
+.overlay.is-closing { animation: fade-out var(--t-exit) var(--ease) both; pointer-events: none; }
+/* Focus parks on the dialog itself while a control it left is disabled
+   (useModalA11y's focus floor); the whole screen never wears the ring. */
+.overlay:focus-visible { outline: none; }
+
+/* A dialog body that scrolls says which way there is more: its content
+   fades out under the edge it runs past. The fades are mask lengths driven
+   by the body's own scroll position — the top one grows in over the first
+   24px of scroll, the bottom one gives way over the last 28px — so nothing
+   runs while the reader isn't scrolling, and a body that doesn't overflow
+   (no scroll range, an inactive timeline) wears no fade at all. Engines
+   without scroll-driven animations simply show no cue. The review body
+   joins by selector: its markup is the Daily Review dialog's. */
+@property --edge-t { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --edge-b { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes edge-top { from { --edge-t: 0px; } to { --edge-t: 16px; } }
+@keyframes edge-bottom { from { --edge-b: 28px; } to { --edge-b: 0px; } }
+@supports (animation-timeline: scroll()) {
+  :is(.scroll-edges, .review-body) {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-t), #000 calc(100% - var(--edge-b)), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--edge-t), #000 calc(100% - var(--edge-b)), transparent);
+    animation: edge-top linear both, edge-bottom linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range: 0px 24px, calc(100% - 28px) 100%;
+  }
+}
+
+.confirm-card {
+  display: grid;
+  gap: 6px;
+  width: min(340px, 100%);
+  padding: 20px 20px 16px;
+  background: var(--menu-fill);
+  border: 1px solid var(--glass-rim-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--menu-highlight), var(--shadow-lg);
+  animation: modal-in var(--t-enter) var(--ease-out) both;
+}
+.overlay.is-closing .confirm-card { animation: modal-out var(--t-exit) var(--ease) both; }
+/* A dialog that won't be dismissed by a stray gesture (an unsaved draft)
+   boops its card (useSheet's boopCard); under reduced motion the card's
+   border takes the focus colour for two frames instead. */
+.overlay > .is-flash { border-color: var(--line-focus); }
+.confirm-card h2 { margin: 0; font-size: var(--fs-lg); font-weight: 700; overflow-wrap: anywhere; }
+/* Short leads balance their lines, so a last word never sits alone. */
+.confirm-card p { margin: 0 0 10px; color: var(--muted); font-size: var(--fs-md); text-wrap: balance; }
+/* What this time costs (the unsent memos a logout drops) closes the lead,
+   in ink: it is the line that must not be skimmed. */
+.confirm-card p:has(+ .confirm-note) { margin-bottom: 0; }
+.confirm-card .confirm-note { color: var(--ink); font-weight: 600; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* The keyboard shortcuts sheet (?): the confirm card's surface, a ✕ in its
+   corner, two short lists of label and keys. */
+.shortcuts-card { position: relative; width: min(400px, 100%); max-height: 100%; overflow-y: auto; }
+.shortcuts-card > h2 { padding-right: 36px; }
+.shortcuts-close { position: absolute; top: 12px; right: 12px; }
+.shortcuts-subhead { margin: 12px 0 0; color: var(--muted); font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.04em; }
+.shortcut-list { display: grid; margin: 4px 0 0; }
+.shortcut-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; border-top: 1px solid var(--line); }
+.shortcut-row:first-child { border-top: 0; }
+.shortcut-row dt { color: var(--ink-soft); font-size: var(--fs-md); font-weight: 500; }
+.shortcut-row dd { display: inline-flex; flex: none; align-items: center; gap: 6px; margin: 0; }
+.shortcut-combo { display: inline-flex; gap: 3px; }
+.shortcut-or { color: var(--muted); font-size: var(--fs-2xs); }
+/* A button that turns busy keeps its width: idle and busy labels (and the
+   widest progress figure, where one counts) share one grid cell, and only
+   the active one shows. Figures are tabular app-wide, so a count ticking
+   up never shifts the label either. */
+.busy-swap { display: inline-grid; justify-items: center; }
+.busy-swap > * { grid-area: 1 / 1; transition: visibility 0s; }
+.busy-swap > [aria-hidden="true"] { visibility: hidden; }
+/* Busy wears one look in every dialog: the pressed action keeps full
+   strength and says what is under way beside a spinner (in its icon's cell,
+   or ahead of a label that has no icon) while the rest of the dialog dims.
+   All of it a held-back beat late (--t-hold, 150ms), as the sign-in arrow holds its spinner: a
+   request that answers at once never flashes the busy form. Coming back is
+   immediate. */
+.busy-spinner { margin-inline-end: 6px; vertical-align: -2px; }
+.busy-icon { display: inline-grid; flex: none; }
+.busy-icon > * { grid-area: 1 / 1; transition: visibility 0s; }
+/* The cell's faces in order: the icon, the spinner, and (where an action
+   says it went through) the check. */
+.busy-icon > :not(:first-child),
+.busy-icon:is([data-busy], [data-done]) > :first-child { visibility: hidden; }
+.busy-icon[data-busy] > :nth-child(2),
+.busy-icon[data-done] > :nth-child(3) { visibility: visible; }
+button.is-busy:disabled { opacity: 1; }
+/* The boot splash's Retry wears the same look, held the same beat. */
+:is(.overlay, .auth-card, .splash)[aria-busy="true"] :is(.busy-swap, .busy-icon) > *,
+:is(.overlay, .splash)[aria-busy="true"] :is(.ghost-button, .accent-button, .danger-button, .icon-button):disabled { transition-delay: var(--t-hold); }
+/* Done is the answer, not a wait: it shows at once and pops in on the
+   switches' own curve, then holds a beat before the dialog leaves
+   (DONE_HOLD_MS). */
+:is(.overlay, .auth-card, .splash) :is(.busy-swap, .busy-icon)[data-done] > * { transition-delay: 0s; }
+.busy-icon[data-done] > :nth-child(3),
+.busy-swap[data-done] > :not([aria-hidden="true"]) { --glyph-tilt: rotate(0deg); animation: seg-pop var(--t-morph) var(--ease-pop); }
+/* A long-running confirm (backup import) counts up above its actions on the
+   model panel's track. It folds open on the grid-rows track rather than
+   mounting into the card, and folds shut the same way; shut, it gives back
+   the card's row gap too. */
+.confirm-progress-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -6px;
+  opacity: 0;
+  transition: grid-template-rows var(--t) var(--ease), margin-top var(--t) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.confirm-progress-fold.is-open {
+  grid-template-rows: 1fr;
+  margin-top: 0;
+  opacity: 1;
+  transition: grid-template-rows var(--t-slow) var(--ease-out), margin-top var(--t-slow) var(--ease-out), opacity var(--t) var(--ease);
+}
+.confirm-progress-fold > div { min-height: 0; overflow: hidden; }
+.confirm-progress { display: grid; gap: 8px; margin: 0 0 12px; }
+.confirm-progress-text { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; font-variant-numeric: tabular-nums; }
+.confirm-progress .model-progress-track { margin-top: 0; }
+
+/* Prompt dialog (tag rename): ConfirmDialog + one text field. */
+.prompt-form { display: grid; gap: 10px; margin-top: 2px; }
+.prompt-input {
+  width: 100%;
+  padding: 9px 12px;
+  color: var(--ink);
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-md);
+  outline: none;
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease);
+}
+.prompt-input:focus { border-color: var(--line-focus); }
+/* An error on show warms the hairline, focused or not, as the tag field's does. */
+.prompt-input[aria-invalid="true"] { border-color: color-mix(in srgb, var(--danger) 58%, var(--line)); }
+/* A refused submit (Enter on an empty, unchanged or invalid entry) nudges the
+   field: the pin pad's shake at a fraction of the size. Never under reduced
+   motion (nudgeRefusal adds no class there). */
+@keyframes nudge {
+  0%, 100% { translate: 0; }
+  25% { translate: -4px 0; }
+  50% { translate: 3px 0; }
+  75% { translate: -1.5px 0; }
+}
+.is-refused { animation: nudge var(--t-morph) var(--ease); }
+/* The note row is always there — sized for the larger, strong line — so a
+   note arriving or leaving never changes the card's (or sheet's) height. */
+.prompt-note { min-height: calc(var(--fs-md) * 1.35); margin: -2px 0 0; font-size: var(--fs-xs); font-weight: 500; line-height: 1.35; color: var(--muted); }
+.prompt-note > span { display: inline-block; animation: fade-up var(--t-slow) var(--ease) both; }
+.prompt-note.is-error { color: var(--danger); }
+/* A consequence that cannot be undone (a tag merge) is said in ink and
+   weight, above the grey body copy — never as the quietest line. */
+.prompt-note.is-strong { color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.accent-button {
+  padding: 8px 16px;
+  color: var(--primary-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  background: var(--primary);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+  transition: filter var(--t) var(--ease), transform var(--t-fast) var(--ease), box-shadow var(--t) var(--ease), opacity var(--t) var(--ease);
+}
+@media (hover: hover) { .accent-button:hover:not(:disabled) { filter: brightness(1.06); box-shadow: var(--shadow); } }
+.accent-button:active:not(:disabled) { transform: scale(0.96); }
+
+/* Change passcode: three labelled passcode fields.
+   The rule stands under the new passcode's label. Each field keeps a note
+   row under it — a refusal, a match, Caps Lock — always there and empty at
+   the start, so a note never moves the fields below and the three groups
+   keep one rhythm. */
+.passcode-card { width: min(380px, 100%); }
+.passcode-card > p:first-child { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; text-wrap: pretty; }
+.passcode-card > p:first-child.is-error { color: var(--danger); }
+.passcode-form { display: grid; margin-top: 4px; }
+.passcode-row { display: grid; gap: 6px; min-width: 0; }
+.passcode-row label { color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 500; }
+.passcode-label { display: grid; gap: 2px; }
+.passcode-card .passcode-hint { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; line-height: 1.35; text-wrap: pretty; }
+.passcode-card .passcode-note {
+  min-height: calc(var(--fs-xs) * 1.35);
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.passcode-note > span { display: inline-flex; align-items: center; gap: 4px; animation: fade-up var(--t-slow) var(--ease) both; }
+.passcode-card .passcode-note.is-error { color: var(--danger); }
+.passcode-card .passcode-note.is-caps { color: var(--ink); }
+.passcode-note.is-ok svg { flex: none; color: var(--primary); }
+.passcode-form .confirm-actions { margin-top: 6px; }
+
+/* Bulk tag picker — one compact sheet, paced as a two-beat operation:
+   the picker exits first, then the feed owns the structural transition. */
+.bulk-tag-overlay.is-closing { pointer-events: none; }
+.bulk-tag-card {
+  gap: 0;
+  width: min(440px, 100%);
+  padding: 0;
+  overflow: hidden;
+}
+.bulk-tag-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 11px;
+  padding: 16px 14px 14px 16px;
+  border-bottom: 1px solid var(--glass-rim);
+}
+.bulk-tag-head h2 { margin: 1px 0 2px; font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; }
+.bulk-tag-head p { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.45; text-wrap: balance; }
+.bulk-tag-close { margin-top: -2px; }
+.bulk-tag-form {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px 15px;
+}
+.bulk-tag-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 11px;
+  color: var(--muted);
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), color var(--t) var(--ease);
+}
+.bulk-tag-field:focus-within {
+  color: var(--primary-dark);
+  border-color: var(--line-focus);
+}
+.bulk-tag-field.is-error { border-color: color-mix(in srgb, var(--danger) 58%, var(--line)); }
+.bulk-tag-field input {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.bulk-tag-field input::placeholder { color: var(--muted); }
+
+/* iOS Safari zooms the page into any focused field set under 16px and never
+   zooms back. On touch screens the text fields take 16px; the desktop scale
+   keeps its 15/14px. The over-limit mirror tracks the textarea's metrics or
+   its tint drifts off the text. (Not maximum-scale: that kills pinch-zoom.)
+   A zoomed page also reads to useKeyboardInset as a pinch, not a keyboard,
+   so the sheet dialogs' fields must never trigger it either. */
+@media (pointer: coarse) {
+  .searchbox input,
+  .editor textarea,
+  .editor-overflow,
+  .link-pop-inner input { font-size: 1rem; }
+  .prompt-input,
+  .pw-input,
+  .bulk-tag-field input,
+  .access-tags .bulk-tag-field input { font-size: max(16px, var(--fs-md)); }
+}
+.bulk-tag-note {
+  min-height: 1.35em;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.bulk-tag-note > span { display: inline-block; animation: fade-up var(--t-exit) var(--ease) both; }
+.bulk-tag-note strong { color: var(--primary-dark); font-weight: 600; overflow-wrap: anywhere; }
+.bulk-tag-note .is-error { color: var(--danger); }
+.bulk-tag-suggestions-shell {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-block: -5px;
+  opacity: 0;
+  transition: grid-template-rows var(--t) var(--ease), margin var(--t) var(--ease), opacity var(--t-fast) var(--ease);
+}
+.bulk-tag-suggestions-shell.is-open {
+  grid-template-rows: 1fr;
+  margin-block: 0;
+  opacity: 1;
+}
+.bulk-tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 0;
+  max-height: 116px;
+  overflow-y: auto;
+  padding: 1px 1px 3px;
+  scrollbar-width: thin;
+}
+.bulk-tag-suggestions button {
+  max-width: 100%;
+  padding: 5px 8px;
+  overflow: hidden;
+  color: var(--ink-soft);
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: tag-row-in var(--t-slow) var(--ease-out) both;
+  transition: color var(--t) var(--ease), background var(--t) var(--ease), scale var(--t-fast) var(--ease);
+}
+:root[data-theme="dark"] .bulk-tag-suggestions button { background: var(--surface-3); }
+@media (hover: hover) {
+  .bulk-tag-suggestions button:hover:not(:disabled) { color: var(--primary-dark); background: var(--primary-tint); }
+}
+.bulk-tag-suggestions button:active:not(:disabled) { scale: 0.96; }
+/* Offered by similar memos (the note above names them): ink and weight, no
+   badge — the same ground as every chip, so picking one reads the same. */
+.bulk-tag-suggestions button.is-recommended { color: var(--ink); font-weight: 600; }
+.bulk-tag-suggestions button.is-active { color: var(--primary-dark); background: var(--primary-tint-strong); }
+.bulk-tag-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+/* Related memos: the tag picker's sheet head over a short list of the memos
+   closest in meaning. Rows read like the ⋯ menu's (the same wash on hover
+   and keyboard focus, the same press), a hairline between them because
+   each holds a few lines of prose. */
+.related-card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  width: min(460px, 100%);
+  max-height: min(640px, 100%);
+  padding: 0;
+  overflow: hidden;
+}
+.related-body { min-height: 0; overflow-y: auto; padding: 6px 8px 10px; }
+.related-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.related-list > li { padding-block: 2px; animation: tag-row-in var(--t-slow) var(--ease-out) both; }
+.related-list > li + li { border-top: 1px solid var(--line); }
+.related-row {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 9px 10px 8px;
+  text-align: start;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .related-row:hover { background: var(--wash-strong); } }
+.related-row:focus-visible { outline: none; background: var(--wash-strong); }
+.related-row:active { transform: scale(0.985); }
+.related-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+.related-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.related-same { color: var(--ink-soft); font-weight: 600; }
+.related-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 10px 18px;
+  color: var(--muted);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.related-state svg { flex: none; }
+div.related-state { flex-direction: column; align-items: flex-start; gap: 12px; }
+.related-state p { margin: 0; color: inherit; font-size: inherit; }
+.bulk-tag-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 108px;
+}
+
+/* The lightbox carries its own scrim: a near-opaque night ground in both
+   themes (the dialog wash read as mid-grey under white controls), drawn on
+   ::before so a downward swipe can thin it without touching the controls'
+   layer. The blur stays on the overlay itself: under its fade animation the
+   overlay is a backdrop root, so a blur on ::before would see nothing.
+   Every edge control clears the safe areas the cover viewport hands us;
+   the image's height budget subtracts the same insets. */
+.lightbox {
+  --lb-top: max(18px, env(safe-area-inset-top));
+  --lb-bottom: max(20px, env(safe-area-inset-bottom));
+  --lb-left: max(18px, env(safe-area-inset-left));
+  --lb-right: max(18px, env(safe-area-inset-right));
+  padding: max(40px, env(safe-area-inset-top)) max(40px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
+  background: none;
+  /* Every touch is ours: swipes, the picture's own pinch zoom, and a
+     double-tap, which the browser's pinch-zoom handling would eat. */
+  touch-action: none;
+  /* A sideways trackpad swipe pages (Lightbox.tsx claims those wheels);
+     none of it may chain on to the page, where a Mac reads the overscroll
+     as history Back and the viewer would go with it. */
+  overscroll-behavior-x: none;
+  /* A click on the backdrop closes; one on the picture does nothing. */
+  cursor: zoom-out;
+  /* Its own snapshot group in the photo morph below, lifted over the
+     page's other groups as it sits over them live. */
+  view-transition-name: lightbox;
+}
+.lightbox.is-zoomed { touch-action: auto; }
+/* The overlay itself never scrolls, so its overscroll-behavior only speaks
+   for it; the page under it is the scroller a swipe-to-go-Back reads. */
+:root:has(.lightbox) { overscroll-behavior-x: none; }
+.lightbox::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: rgba(12, 14, 19, 0.9);
+  opacity: calc(1 - 0.6 * var(--lb-fade, 0));
+  transition: opacity var(--t-enter) var(--ease-out);
+}
+@media (min-width: 561px) {
+  /* Keep a wide image clear of the paging arrows. */
+  .lightbox.has-nav { padding-inline: calc(var(--lb-left) + 58px) calc(var(--lb-right) + 58px); }
+}
+.lightbox-image,
+.lightbox-status { grid-area: 1 / 1; }
+.lightbox-image {
+  max-width: min(1600px, 100%);
+  max-height: calc(100vh - var(--lb-top) - var(--lb-bottom) - 82px);
+  max-height: calc(100dvh - var(--lb-top) - var(--lb-bottom) - 82px);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-lg);
+  /* Follows the finger while dragged (independent translate/scale, so the
+     entrance keyframes on transform never fight it), settles back after.
+     The picture's own zoom and pan (--lb-zs/zx/zy, set on it by
+     Lightbox.tsx) compose on the same two properties, scaled about its
+     centre. */
+  translate: calc(var(--lb-dx, 0px) + var(--lb-zx, 0px)) calc(var(--lb-dy, 0px) + var(--lb-zy, 0px));
+  scale: calc(var(--lb-zs, 1) * (1 - 0.15 * var(--lb-fade, 0)));
+  transition: translate var(--t-enter) var(--ease-out), scale var(--t-enter) var(--ease-out);
+  animation: lightbox-zoom var(--t-slow) var(--ease-out) both;
+  cursor: default;
+}
+/* The picture on screen (never the one leaving, nor a neighbour peeking)
+   shares its snapshot name with the feed tile it came from or goes back to
+   — Lightbox.tsx names the tile for just the capture it is in. Arriving by
+   that morph, it skips its own zoom: the transition already grew it out of
+   the tile. */
+.lightbox-image:not(.is-leaving, .is-peek) { view-transition-name: lightbox-photo; }
+.lightbox-image.is-morphed { animation: none; }
+/* The zoom is the opening; later pages slide in from the side they came. */
+.lightbox-image.dir-fwd { animation: swap-in-fwd var(--t-slow) var(--ease-out) both; }
+.lightbox-image.dir-back { animation: swap-in-back var(--t-slow) var(--ease-out) both; }
+/* While a finger drags the picture sideways at fit, its neighbour waits a
+   screen's width (and a 24px gutter) off to that side and comes along. */
+.lightbox-image.is-peek { animation: none; pointer-events: none; }
+.lightbox-image.peek-next { translate: calc(var(--lb-dx, 0px) + 100vw + 24px) 0px; }
+.lightbox-image.peek-prev { translate: calc(var(--lb-dx, 0px) - 100vw - 24px) 0px; }
+/* Let go past the commit, that neighbour slides on in from where the finger
+   left it (--lb-enter-dx) as the page it replaces slides off, the two a
+   gutter apart all the way; no transition, so nothing fights the slide. */
+.lightbox-image.is-carried { transition: none; }
+.lightbox-image.is-carried.dir-fwd { animation: lightbox-carry-in-fwd var(--t-enter) var(--ease-out) backwards; }
+.lightbox-image.is-carried.dir-back { animation: lightbox-carry-in-back var(--t-enter) var(--ease-out) backwards; }
+@keyframes lightbox-carry-in-fwd { from { translate: calc(var(--lb-enter-dx, 0px) + 100vw + 24px) 0px; } }
+@keyframes lightbox-carry-in-back { from { translate: calc(var(--lb-enter-dx, 0px) - 100vw - 24px) 0px; } }
+/* At fit, a picture that can be seen says it zooms (a double-click does);
+   magnified, it is a thing to grab. Not while still loading, nor over a
+   page the browser zoomed, where the picture's own zoom stands down. */
+.lightbox:not(.is-magnified, .is-zoomed) .lightbox-image:not(.is-leaving, .is-peek, .is-pending) { cursor: zoom-in; }
+.lightbox.is-magnified .lightbox-image:not(.is-leaving, .is-peek) { cursor: grab; }
+.lightbox.is-magnified.is-dragging .lightbox-image:not(.is-leaving, .is-peek) { cursor: grabbing; }
+/* Until it has pixels the image holds still and invisible; the entrance
+   plays once it can be seen. */
+.lightbox-image.is-pending { opacity: 0; animation: none; transition: none; }
+/* The page it replaces holds, still, until then — no black gap — and leaves
+   toward the side it was sent while the new one slides in. Swiped away, it
+   holds where the finger let go (--lb-leave-dx, Lightbox.tsx) rather than
+   gliding back to the centre, and leaves onward from there. */
+.lightbox-image.is-leaving {
+  translate: calc(var(--lb-leave-dx, 0px) + var(--lb-zx, 0px)) var(--lb-zy, 0px);
+  transition: none;
+  animation: none;
+  pointer-events: none;
+}
+.lightbox-image.is-leaving.out-fwd { animation: swap-out-fwd var(--t-exit) var(--ease) both; }
+.lightbox-image.is-leaving.out-back { animation: swap-out-back var(--t-exit) var(--ease) both; }
+.lightbox-image.is-leaving.is-carried.out-fwd { animation: lightbox-carry-out-fwd var(--t-enter) var(--ease-out) both; }
+.lightbox-image.is-leaving.is-carried.out-back { animation: lightbox-carry-out-back var(--t-enter) var(--ease-out) both; }
+@keyframes lightbox-carry-out-fwd { to { translate: calc(-100vw - 24px) 0px; } }
+@keyframes lightbox-carry-out-back { to { translate: calc(100vw + 24px) 0px; } }
+/* Closing, the picture recedes with the scrim — unless a swipe already
+   carried it off, where it stays where the finger let it go. */
+.lightbox.is-closing:not(.is-flung) .lightbox-image { animation: card-depart var(--t-exit) var(--ease) both; }
+.lightbox.is-dragging .lightbox-image,
+.lightbox.is-dragging::before { transition: none; }
+.lightbox-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  pointer-events: none;
+}
+/* A fast load never flashes the spinner. The hold is timing, not motion:
+   reduced motion keeps it (still.css). */
+.lightbox-status.is-loading { animation: fade-in var(--t-slow) var(--ease) var(--t-hold) both; }
+/* A failed picture says so, with a way to try again under the words — the
+   feed tile's retry, in the viewer's ghost material. */
+.lightbox-status.is-failed { flex-direction: column; gap: 12px; }
+.lightbox-status.is-failed > p { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.lightbox-retry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  pointer-events: auto;
+  transition: background var(--t) var(--ease), scale var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .lightbox-retry:hover { background: rgba(255, 255, 255, 0.24); } }
+.lightbox-retry:active { scale: 0.96; }
+.lightbox-close,
+.lightbox-nav {
+  position: absolute;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  transition: background var(--t) var(--ease), scale var(--t-fast) var(--ease), opacity var(--t-enter) var(--ease-out);
+}
+.lightbox-close { top: var(--lb-top); right: var(--lb-right); width: 38px; height: 38px; }
+/* Centred by the translate property, so a press scale never drops it. */
+.lightbox-nav { top: 50%; width: 40px; height: 40px; translate: 0 -50%; }
+.lightbox-nav.prev { left: var(--lb-left); }
+.lightbox-nav.next { right: var(--lb-right); }
+@media (hover: hover) {
+  .lightbox-close:hover, .lightbox-nav:hover { background: rgba(255, 255, 255, 0.24); }
+}
+.lightbox-close:active, .lightbox-nav:active { scale: 0.9; }
+/* Chrome steps back as a downward swipe takes the image away. */
+.lightbox-close,
+.lightbox-nav,
+.lightbox-count,
+.lightbox-source { opacity: calc(1 - 1.6 * var(--lb-fade, 0)); }
+.lightbox.is-dragging :is(.lightbox-close, .lightbox-nav, .lightbox-count, .lightbox-source) { transition: none; }
+.lightbox-count {
+  position: absolute;
+  z-index: 1;
+  bottom: var(--lb-bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  color: #fff;
+  background: rgba(12, 14, 19, 0.55);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  transition: opacity var(--t-enter) var(--ease-out);
+}
+.lightbox-source {
+  position: absolute;
+  z-index: 1;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: var(--lb-bottom);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  color: #fff;
+  background: rgba(12, 14, 19, 0.55);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t-enter) var(--ease-out);
+}
+@media (hover: hover) { .lightbox-source:hover { background: rgba(12, 14, 19, 0.78); text-decoration: none; } }
+.lightbox-source:active { transform: scale(0.96); }
+
+/* ---- Tile ↔ viewer morph (view transition, see Lightbox.tsx) ----
+   Stacking: the viewer's group sits with the toast's (4) above every feed
+   and topbar group; the photo rides above the viewer. The photo's box is
+   clipped to the viewer image's corners and its two snapshots are laid so
+   they coincide at every frame: the whole picture covers the box (at the
+   tile's shape that is exactly the tile's centre crop), while the tile's
+   snapshot — already that crop — is contained, scaled with the picture.
+   The crop then opens up as the box takes the picture's shape (closes in on
+   the way home), only the parts the tile never showed fading, instead of
+   two differently cropped stills ghosting across each other. Opening, the
+   tile is the old snapshot; closing (data-vt-lightbox), the new one. */
+::view-transition-group(lightbox) { z-index: 4; }
+::view-transition-group(lightbox-photo) { z-index: 5; overflow: clip; border-radius: var(--r-md); }
+::view-transition-old(lightbox-photo),
+::view-transition-new(lightbox-photo) { block-size: 100%; object-fit: cover; }
+::view-transition-old(lightbox-photo),
+:root[data-vt-lightbox="close"]::view-transition-new(lightbox-photo) { object-fit: contain; }
+:root[data-vt-lightbox="close"]::view-transition-old(lightbox-photo) { object-fit: cover; }
+/* Opening, the viewer's own fade-in plays live inside its snapshot — a
+   snapshot fade on top would only dim it twice. Closing, the frozen viewer
+   fades on the exit beat while the photo shrinks home on the same beat. */
+::view-transition-new(lightbox):only-child { animation: none; }
+::view-transition-old(lightbox):only-child { animation: fade-out var(--t-exit) var(--ease) both; }
+:root[data-vt-lightbox="close"]::view-transition-group(lightbox-photo) { animation-duration: var(--t-exit); }

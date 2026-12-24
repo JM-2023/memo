@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type AnimationEvent, type CSSProperties } from "react";
+import { useEffect, useState, type AnimationEvent, type CSSProperties } from "react";
+import { useLatest } from "../hooks/useLatest";
 import { useI18n, type CountUnit } from "../lib/i18n";
 import { T_MORPH } from "../lib/motion";
 
@@ -103,8 +104,7 @@ export function RollingText({ value, text, align = "right", className }: Rolling
   // Ghosts and roll flags normally clear themselves on animationend; this
   // sweep is the safety net for events that never fire (tab hidden mid-roll,
   // animations cancelled), so stray ghosts can't prop columns open forever.
-  const serialRef = useRef(st.serial);
-  serialRef.current = st.serial;
+  const serialRef = useLatest(st.serial);
   useEffect(() => {
     if (st.serial === 0) return;
     const timer = window.setTimeout(() => {

@@ -146,7 +146,8 @@ describe("backup export toast", () => {
     await renderApp();
 
     await user.click(document.querySelector<HTMLButtonElement>(".user-button")!);
-    await user.click(await screen.findByRole("menuitem", { name: "Export data" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: "Export" }));
 
     const status = await waitFor(() => {
       const node = document.querySelector<HTMLElement>(".toast");
@@ -180,7 +181,8 @@ describe("backup export across a change", () => {
     await renderApp();
 
     await user.click(document.querySelector<HTMLButtonElement>(".user-button")!);
-    await user.click(await screen.findByRole("menuitem", { name: "Export data" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: "Export" }));
 
     expect(
       await screen.findByText("Your notebook changed while the backup was exporting. Export again for a copy that matches one moment.", {
@@ -207,7 +209,8 @@ describe("backup export with memos the import would refuse", () => {
     await renderApp();
 
     await user.click(document.querySelector<HTMLButtonElement>(".user-button")!);
-    await user.click(await screen.findByRole("menuitem", { name: "Export data" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
+    await user.click(await screen.findByRole("button", { name: "Export" }));
 
     expect(
       await screen.findByText(/^Exported your backup, but 2 memos in it won’t import back: empty, or over 40,000 characters \(.+ and 1 more\)\. Edit them, then export again\.$/, {

@@ -317,8 +317,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
           );
         case "SERVER_MISCONFIGURED":
           return localized(
-            "The server is missing SESSION_SECRET. Add it with wrangler pages secret put SESSION_SECRET, then redeploy.",
-            "服务器缺少 SESSION_SECRET。请用 wrangler pages secret put SESSION_SECRET 添加后重新部署"
+            "The server is missing SESSION_SECRET. Add it with wrangler secret put SESSION_SECRET (on Pages: wrangler pages secret put), then redeploy.",
+            "服务器缺少 SESSION_SECRET。请用 wrangler secret put SESSION_SECRET（Pages 上是 wrangler pages secret put）添加后重新部署"
           );
         case "INTERNAL_ERROR":
           return localized("The server could not complete the request. Please try again.", "服务器无法完成请求，请重试");
@@ -359,7 +359,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     [language, locale, tr, formatNumber, count, errorMessage]
   );
 
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  return <I18nContext value={value}>{children}</I18nContext>;
 }
 
 export function useI18n(): I18nContextValue {

@@ -24,8 +24,8 @@ function shakeCard(card: HTMLElement | null, reducedMotion: boolean) {
 }
 
 export interface AuthCardState {
-  cardRef: RefObject<HTMLElement>;
-  fieldRef: RefObject<HTMLInputElement>;
+  cardRef: RefObject<HTMLElement | null>;
+  fieldRef: RefObject<HTMLInputElement | null>;
   busy: boolean;
   busyRef: RefObject<boolean>;
   error: string | null;

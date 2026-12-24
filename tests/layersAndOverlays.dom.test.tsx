@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appCss } from "./appCss";
 import App from "../src/App";
 import { BulkTagDialog } from "../src/components/BulkTagDialog";
 import { MemoCard } from "../src/components/MemoCard";
@@ -615,7 +614,7 @@ describe("toast clearance above/below Back to top and phone bottom-sheet motion"
 
     // Verify CSS invariants directly: wide-screen clearance for ScrollTopButton
     // and single toast-in/toast-out animation names (no toast-in-up switch).
-    const css = readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8");
+    const css = appCss();
     expect(css).toContain(":root[data-scroll-top-shown] .toast-stack");
     expect(css).toContain("--toast-top-clearance: 54px");
     expect(css).not.toContain("animation-name: toast-in-up");

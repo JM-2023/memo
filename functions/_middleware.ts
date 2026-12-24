@@ -2,6 +2,7 @@ import type { AppContext } from "./api/_utils/types";
 import { renewedSessionCookie } from "./api/_utils/auth";
 import { DecryptionError } from "./api/_utils/crypto";
 import { apiError, isStorageFullError } from "./api/_utils/response";
+import { SHELL_WORKER_URL } from "../sw/shared";
 
 // The app's own scripts, styles, and fonts stay locked to 'self'.
 // 'unsafe-inline' for styles covers React's style attributes; data:/blob:
@@ -62,6 +63,10 @@ export async function onRequest(context: AppContext): Promise<Response> {
   }
   const headers = new Headers(response.headers);
   if (requestUrl.pathname.startsWith("/api/") && !headers.has("Cache-Control")) headers.set("Cache-Control", "no-store");
+  // The app-shell worker (sw/worker.ts) decides what a load without a network
+  // runs. A stale one would keep an old copy going, so nothing between here
+  // and the browser may answer for it, whatever the zone's cache rules say.
+  if (requestUrl.pathname === SHELL_WORKER_URL) headers.set("Cache-Control", "no-cache");
   // Sliding session: a successful sync/bootstrap re-signs a cookie that is
   // getting old, so a device in daily use never meets the hard expiry.
   if (response.ok && !headers.has("Set-Cookie")) {

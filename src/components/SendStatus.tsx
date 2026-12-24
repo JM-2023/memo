@@ -146,7 +146,7 @@ interface StatusFaceProps {
   extraClass?: string;
   ariaHidden?: boolean;
   width?: number | null;
-  faceRef?: React.RefObject<HTMLSpanElement>;
+  faceRef?: React.RefObject<HTMLSpanElement | null>;
 }
 
 function StatusFace({ state, surface, tone, text, short, id, extraClass = "", ariaHidden, width, faceRef }: StatusFaceProps) {

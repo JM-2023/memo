@@ -8,6 +8,8 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
+import { sealPreference } from "../src/lib/e2ee";
+import { openedVault } from "../src/lib/vault";
 import { TipProvider } from "../src/components/Tip";
 import { ApiError } from "../src/lib/api";
 import { formatTime } from "../src/lib/dates";
@@ -294,9 +296,12 @@ describe("tag rename follow-ups", () => {
     );
     await screen.findByText("alpha");
     const next = JSON.stringify([{ id: "f2", name: "Life", query: "", tag: "life", day: null, filters: {} }]);
-    localStorage.setItem("memo-saved-filters", next);
+    // As another tab writes it: sealed, in the sealed slot.
+    const slot = "memo:sealed:memo-saved-filters";
+    const sealed = await sealPreference(openedVault()!.keys.meta, "memo-saved-filters", next);
+    localStorage.setItem(slot, sealed);
     act(() => {
-      window.dispatchEvent(new StorageEvent("storage", { key: "memo-saved-filters", newValue: next }));
+      window.dispatchEvent(new StorageEvent("storage", { key: slot, newValue: sealed }));
     });
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Filter memos" }));

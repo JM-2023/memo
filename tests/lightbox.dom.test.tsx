@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appCss } from "./appCss";
 import { Lightbox, openLightboxFrom } from "../src/components/Lightbox";
 import { LanguageProvider } from "../src/lib/i18n";
 import { clearImageCache, peekImage, primeImage } from "../src/lib/imageCache";
@@ -101,7 +101,7 @@ describe("Lightbox trackpad swipe", () => {
   });
 
   it("stops the browser swiping Back past the viewer, and says the picture zooms", () => {
-    const css = readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8");
+    const css = appCss();
     expect(css).toMatch(/\.lightbox \{[^}]*overscroll-behavior-x: none;/);
     expect(css).toMatch(/:root:has\(\.lightbox\) \{ overscroll-behavior-x: none; \}/);
     expect(css).toMatch(/\.lightbox \{[^}]*cursor: zoom-out;/);
@@ -646,7 +646,7 @@ describe("Lightbox paging", () => {
     expect(first.classList.contains("out-fwd")).toBe(true);
     expect(first.style.getPropertyValue("--lb-leave-dx")).toBe("-400px");
     // Pinned there with nothing to glide it back while it leaves onward.
-    const css = readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = appCss().replace(/\/\*[\s\S]*?\*\//g, "");
     const leaving = css.match(/\n\.lightbox-image\.is-leaving\s*\{([^}]*)\}/)?.[1] ?? "";
     // (Plus whatever pan a magnified page had: it leaves as it was framed.)
     expect(leaving).toMatch(/translate:\s*calc\(var\(--lb-leave-dx,\s*0px\)\s*\+\s*var\(--lb-zx,\s*0px\)\)\s+var\(--lb-zy,\s*0px\);/);

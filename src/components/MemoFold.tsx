@@ -215,8 +215,8 @@ export function MemoFold({ content, expanded, onExpandedChange, regionId, childr
       const owed = (from - to) * progress - given - blocked;
       if (owed > 0) {
         const y = window.scrollY;
-        // The app is moving the page, not the reader: the phone topbar's
-        // search row stays as it was.
+        // The app is moving the page, not the reader: the phone's new-memo
+        // button stays as it was.
         window.dispatchEvent(new Event(SCROLL_JUMP_EVENT));
         window.scrollBy({ top: -owed, behavior: "instant" });
         const moved = y - window.scrollY;

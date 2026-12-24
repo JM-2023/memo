@@ -27,6 +27,8 @@ interface LoginScreenProps {
    * too, resets it and signs in. Absent where there is no recovery code yet.
    */
   onRecover?: (recoveryCode: string, passcode?: string) => Promise<void>;
+  /** The server can't be reached, and the passcode opens the copy on this device: tries the server again. */
+  onReconnect?: () => Promise<void>;
 }
 
 /** login; or code → enter → confirm; or, at first run, enter → confirm → save. */
@@ -37,7 +39,7 @@ type Step = "login" | "code" | "enter" | "confirm" | "save";
  * confirm) in the same field and then shows the recovery code. Nothing
  * behind the gate is fetched until a session cookie exists.
  */
-export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = false, upgrading = false, onLogin, onSetup, onRecover }: LoginScreenProps) {
+export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = false, upgrading = false, onLogin, onSetup, onRecover, onReconnect }: LoginScreenProps) {
   const { errorMessage, tr } = useI18n();
   const card = useAuthCard();
   const { busyRef, fail, run, setError } = card;
@@ -146,7 +148,7 @@ export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = fal
               </code>
             </li>
             <li>
-              {tr("Store the output:", "保存输出结果：")} <code>npx wrangler pages secret put APP_PASSWORD_HASH</code>
+              {tr("Store the output:", "保存输出结果：")} <code>npx wrangler secret put APP_PASSWORD_HASH</code>
             </li>
             <li>{tr("Redeploy, then reload this page.", "重新部署，然后刷新本页。")}</li>
           </ol>
@@ -188,11 +190,13 @@ export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = fal
   const line = {
     login: DEMO_MODE
       ? tr(`Demo notebook — the passcode is “${DEMO_PASSCODE}”.`, `演示笔记本，密码是“${DEMO_PASSCODE}”。`)
-      : !upgrading
-        ? tr("Enter your passcode to unlock your memos.", "输入密码解锁你的笔记")
-        : previous
-          ? tr("Enter the passcode from before the encryption.", "请输入加密之前的旧密码")
-          : tr("Encryption isn’t finished yet. Enter the new passcode to continue.", "加密尚未完成，请输入新密码继续"),
+      : onReconnect
+        ? tr("You’re offline. Your passcode opens the memos last synced here.", "当前离线，输入密码可打开上次同步到本机的笔记")
+        : !upgrading
+          ? tr("Enter your passcode to unlock your memos.", "输入密码解锁你的笔记")
+          : previous
+            ? tr("Enter the passcode from before the encryption.", "请输入加密之前的旧密码")
+            : tr("Encryption isn’t finished yet. Enter the new passcode to continue.", "加密尚未完成，请输入新密码继续"),
     code: tr("Enter the recovery code you saved when you set the passcode.", "请输入设置密码时保存的恢复码"),
     enter: passcodeRuleText(tr),
     confirm: tr("Enter the same passcode one more time.", "请再输入一次刚才的密码")
@@ -235,6 +239,19 @@ export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = fal
           }}
         >
           {previous ? tr("Use the new passcode", "改用新密码") : tr("Use the old passcode", "改用旧密码")}
+        </button>
+      ) : null}
+      {onReconnect ? (
+        <button
+          type="button"
+          className="auth-link"
+          disabled={card.busy}
+          onClick={() => {
+            setError(null);
+            void run(onReconnect, () => setError(tr("Still can’t reach the server.", "仍然无法连接服务器")));
+          }}
+        >
+          {tr("Try to connect again", "重新连接")}
         </button>
       ) : null}
       {onRecover && !needsSetup && !DEMO_MODE ? (

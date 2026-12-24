@@ -15,7 +15,7 @@ import { T_BASE, T_ENTER, T_EXIT, T_FAST, T_SLOW } from "./motion";
  * their natural size. A key the change takes away leaves a stand-in that
  * plays its exit; a key it brings plays its own CSS entrance, or a short
  * fade-in when it has none. The top bar's parts are placed against the bar
- * (it is sticky, and tucks on phones); the column's against the screen, like
+ * (it is sticky); the column's against the screen, like
  * the cards, and like a card one that comes from or goes to far off leaves
  * and enters rather than streak across the page. Under reduced motion
  * nothing travels: the same decisions play as opacity alone.

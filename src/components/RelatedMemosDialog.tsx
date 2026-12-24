@@ -1,6 +1,7 @@
 import { Loader2, X } from "lucide-react";
 import { useId, useMemo, useRef } from "react";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
+import { useLatest } from "../hooks/useLatest";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import type { SemanticSearchStatus } from "../hooks/useSemanticSearch";
@@ -37,8 +38,7 @@ export function RelatedMemosDialog({ source, vectors, status, memos, onOpenMemo,
   const { locale, tr } = useI18n();
   const titleId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const callbacksRef = useRef({ onClose, onOpenMemo, onOpenSettings });
-  callbacksRef.current = { onClose, onOpenMemo, onOpenSettings };
+  const callbacksRef = useLatest({ onClose, onOpenMemo, onOpenSettings });
   const overlayRef = useModalA11y<HTMLDivElement>({ onEscape: requestClose, initialFocusRef: closeButtonRef });
   const { closing, closingRef, leave } = useOverlayExit(overlayRef);
   const backdrop = useBackdropDismiss(requestClose);

@@ -1,0 +1,487 @@
+/* =========================================================================
+   Tokens — the face, the sizes, the colours of both themes
+   ========================================================================= */
+
+/* The one bundled face in the whole app: the script the share card is
+   written in when the reader asks for a hand (SIL OFL 1.1 — the license
+   ships beside it at src/assets/fonts/OFL.txt, and the file is unmodified).
+   Nothing in the interface is set in it, so the browser fetches it only once
+   something actually renders a glyph — the share dialog's type sample, and
+   the sheet itself. The export can't fetch anything, so it carries its own
+   copy of this rule inlined as a data URI; see src/lib/shareFont.ts.
+   `swap` rather than `block`: on a slow line the sample should show up in
+   the fallback hand rather than as a hole in the control. */
+@font-face {
+  font-family: "Dancing Script";
+  src: url("../assets/fonts/DancingScript.ttf") format("truetype");
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Formulas are native MathML, laid out from the font's OpenType MATH table:
+   limits, radicals, stretchy brackets. A system that ships a math face uses
+   it (.md-math below names them first); one with none (most Linux, some
+   Android) downloads this one, and only once a memo holds a formula. */
+@font-face {
+  font-family: "MEMO Math";
+  src: url("../assets/fonts/STIXTwoMath.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  /* -----------------------------------------------------------------------
+     Type — this interface is scanned, not read, so it is set in the
+     platform's own UI sans (the face the reader's eye is already calibrated
+     to) and its figures are tabular: counts, dates and streaks hold the same
+     column from one row to the next, and a number that ticks up no longer
+     shoves the text beside it. Running prose opts back out — see
+     .memo-content and the editor — because inside a sentence proportional
+     figures set better than table figures. The share card is the exception
+     that proves it: an exported image is scanned like the chrome, so it
+     declares tabular figures of its own (shareCard.css, which the PNG
+     embeds and this file never reaches).
+
+     Hierarchy is carried by size and whitespace. Six rungs plus one display
+     size; through the dense range (12–15px) a 1px step is the smallest gap
+     that still registers as a level, and the gaps widen above it. Nothing in
+     the chrome sets a size off this scale — what it replaced was 29 distinct
+     sizes, eleven of them inside a 2.6px band, which reads as drift rather
+     than as levels. Prose keeps its own headings in em so they scale with
+     the body they belong to.
+
+     Weight is a five-rung ladder, used the same way everywhere: 400 prose
+     and hints, 500 the chrome — labels, meta, counts, rows, chips, pills,
+     the frame around the notes — 600 the current or selected item, section
+     titles and filled buttons, 700 dialog titles and the headline figures,
+     800 the display voice: the wordmark and the year's figure, nothing
+     else. The chrome sits a rung below the emphasis it used to share, so
+     the frame no longer out-shouts the memo it holds. (A 650/750 pair
+     resolves only on a variable face; on Segoe UI or PingFang SC it snaps
+     to a neighbour, so the ladder keeps to the named rungs.)
+     ----------------------------------------------------------------------- */
+  font-family:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui,
+    "PingFang SC", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+
+  --fs-2xs: 0.75rem;    /* 12px — chart axes, menu overlines */
+  --fs-xs: 0.8125rem;   /* 13px — meta: timestamps, counts, hints */
+  --fs-sm: 0.875rem;    /* 14px — dense controls: chips, tags, notes */
+  --fs-md: 0.9375rem;   /* 15px — body text and primary controls */
+  --fs-lg: 1.0625rem;   /* 17px — dialog titles, empty-state leads */
+  --fs-xl: 1.375rem;    /* 22px — sidebar figure, wordmark */
+  --fs-display: 2.5rem; /* 40px — the year's headline figure */
+
+  /* Brand accent — the leaf logo's sage green, one family app-wide */
+  --primary: #3d7a5b;
+  --primary-dark: #326349;
+  --primary-ink: #ffffff;
+  --primary-tint: #ecf4ee;
+  --primary-tint-strong: #d9eadf;
+  /* Three meanings, three shapes: a tag is a sage pill (it can be clicked),
+     ==mark== is a highlighter stroke across the lower half of the line (the
+     writer's own emphasis), and a search hit is a neutral ink wash that
+     shows on white and on a tag alike. */
+  --mark-stroke: #d3e7d9;
+  --hit-wash: color-mix(in srgb, var(--ink) 12%, transparent);
+  /* A nested tag's parent path ("#life/"), a step under the leaf's
+     --primary-dark: 5.2:1 on --primary-tint, 4.7:1 on the hover tint. */
+  --tag-parent: #456d59;
+
+  /* Hues name a subject, never a grade: a place in the sidebar, a theme, a
+     filter facet, a row of the account menu, each the same wherever it turns
+     up ([data-hue], under "Live icons"). The plain hue is for solid marks;
+     its -line twin is for the outlines icons rest as, at least 3:1 on white
+     and on the theme switch's track (dark needs no twins: its hues are light
+     already); its -text twin holds 4.5:1 on the hue's own tint. Sage stays
+     the app's: notes, tags, every control. */
+  --hue-amber: #f59e1b;
+  --hue-amber-text: #8f5b00;
+  --hue-violet: #9a63ea;
+  --hue-violet-text: #7a45c0;
+  --hue-sky: #3b97f7;
+  --hue-indigo: #6a5df0;
+  --hue-cyan: #0fabcb;
+  --hue-coral: #fa7a64;
+  --hue-rose: #f0559a;
+  --hue-amber-line: #c97700;
+  --hue-sky-line: #2b83e6;
+  --hue-cyan-line: #0890ad;
+  --hue-coral-line: #e4543a;
+  --hue-rose-line: #e3468c;
+
+  /* Neutrals / surfaces */
+  --bg: #f3f4f7;
+  --surface: #ffffff;
+  --surface-2: #f8f9fb;
+  --surface-3: #eef0f4;
+  --field-bg: #ffffff;
+
+  --ink: #161922;
+  --ink-soft: #4a5160;
+  /* At least 4.6:1 across the light page, cards and recessed controls. */
+  --muted: #626d7d;
+  --line: #e6e8ee;
+  --line-strong: #d3d7e0;
+
+  --danger: #b5483f;
+  --danger-tint: #f8eeec;
+  /* Ink on a danger fill. Dark's --danger is pale, so the ink flips dark
+     there — the way --primary-ink already does for the accent. */
+  --danger-ink: #ffffff;
+
+  --ring: rgba(61, 122, 91, 0.22);
+  /* A text field's focus is its hairline border taking the accent — no ring,
+     no change of width, so a field never grows when it takes focus. One
+     declaration serves both themes: it resolves against whichever --primary
+     and --line the theme block set on this same element. */
+  --line-focus: color-mix(in srgb, var(--primary) 70%, var(--line));
+
+  /* Elevation — four stops, each a contact line plus a tight, low-alpha
+     ambient that stays smaller than what casts it. Hairline borders do the
+     separating; xs/sm sit on the page, shadow/lg are for floating layers. */
+  --shadow-xs: 0 1px 2px rgba(20, 27, 45, 0.05);
+  --shadow-sm: 0 1px 2px rgba(20, 27, 45, 0.05), 0 2px 6px -2px rgba(20, 27, 45, 0.07);
+  --shadow: 0 1px 2px rgba(20, 27, 45, 0.05), 0 6px 14px -6px rgba(20, 27, 45, 0.12);
+  --shadow-lg: 0 2px 6px rgba(20, 27, 45, 0.06), 0 14px 30px -10px rgba(20, 27, 45, 0.18);
+
+  /* Radii — one small scale, kept concentric: an inner corner is its parent
+     minus the padding between them (seg thumbs, menu rows), or simply the
+     next stop down. Full capsules are reserved for true circles (dots,
+     ×-buttons). The send button rides the scale too: --r-xl at rest, +4px
+     hover swell. */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-xl: 16px;
+
+  /* Motion. Steps for small state changes — hover, press, colour, a
+     control's own swap. */
+  --t-fast: 0.1s;
+  --t: 0.15s;
+  --t-slow: 0.22s;
+  /* Roles for surfaces and content: a thing arriving takes --t-enter, the
+     same thing leaving --t-exit, about two thirds of it. Scripts that wait
+     out an exit use EXIT_MS (src/lib/motion.ts). */
+  --t-enter: 0.24s;
+  --t-exit: 0.16s;
+  /* A control turning into something else — a pressed switch's glyph, a
+     busy label into its done state (T_MORPH). */
+  --t-morph: 0.3s;
+  /* How long a busy look holds back before it shows, so a fast round trip
+     never flashes a spinner or dims the controls (BUSY_HOLD_MS). */
+  --t-hold: 0.15s;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.3, 0.5, 1);
+  /* Segmented control — a filled track, a floating thumb. No hairlines: the
+     fills and the thumb's shadow already say both, and the control usually
+     sits in a card or a menu that has its own edge. */
+  --seg-track: var(--surface-3);
+  --seg-thumb: var(--surface);
+  /* Signature liquid swell — overshoots then settles. Tier A only. */
+  --spring: cubic-bezier(0.175, 0.885, 0.32, 2.2);
+  /* Micro overshoot for small pops — the curve provides the bounce, so the
+     motion stays continuous (no keyframed mid-flight jumps). */
+  --ease-pop: cubic-bezier(0.3, 1.42, 0.52, 1);
+  /* Split-flap wheel step: the same deceleration as --ease-out, no overshoot
+     (the counters were tuned without one), named so the drum can be retuned
+     on its own. */
+  --ease-drum: var(--ease-out);
+
+  /* ----- Liquid glass material ----- */
+  --lx: 26%;
+  --ly: -8%;
+  --glass-sampling: blur(2px) saturate(1.03);
+  --lg-iris: radial-gradient(180px 220px at 78% 18%,
+      color-mix(in srgb, var(--primary) 12%, transparent), transparent 72%);
+  /* The specular's literals live in their own variables so themes swap only
+     these, while .auth-card re-declares the composed gradients verbatim to
+     re-anchor the var chain onto itself (see the sheen-drift rules). */
+  --sheen-shape: 130px 160px;
+  --sheen-stops: rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 62%;
+  --glass-sheet: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.44));
+  --lg-specular: radial-gradient(var(--sheen-shape) at var(--lx) var(--ly), var(--sheen-stops));
+
+  --glass-fill:
+    var(--lg-specular),
+    var(--glass-sheet),
+    var(--lg-iris);
+  --glass-rim: rgba(20, 27, 45, 0.1);
+  --glass-rim-strong: rgba(20, 27, 45, 0.14);
+  --glass-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 1px rgba(20, 27, 45, 0.04);
+
+  --menu-fill: var(--surface);
+  --menu-highlight: var(--glass-highlight);
+
+  /* Keypad controls use neutral fills and compact contact shadows. */
+  --chip-fill: var(--surface);
+  --chip-hover-fill: var(--surface-2);
+  --chip-rim: var(--line-strong);
+  --chip-shadow: var(--shadow-xs);
+  --chip-hover-shadow: var(--shadow-sm);
+
+  /* Brand marks use the established sage logo treatment. */
+  --primary-fill: var(--leaf-logo);
+  --primary-hover-fill: var(--leaf-logo);
+  --primary-rim: color-mix(in srgb, var(--primary) 35%, transparent);
+  --primary-shadow: var(--shadow-sm);
+  --primary-hover-shadow: var(--shadow);
+
+  /* Send-button glass. Light = clear glass: specular highlight + translucent
+     white tint + real frost (saturate(200%) blur(20px)) + deep shadows. */
+  --dl-rim: rgba(10, 16, 28, 0.12);
+  --dl-fill:
+    radial-gradient(180px 260px at 50% 0%, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.28));
+  --dl-sampling: saturate(200%) blur(20px);
+  /* Every --dl-*-shadow state mirrors this three-layer structure — inset rim
+     light, then two drops — because a shadow list only interpolates when the
+     inset keyword matches per layer; a lone-drop state would make the
+     box-shadow transition a hard, discrete switch. */
+  --dl-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 24px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  --dl-hover-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 10px 28px rgba(0, 0, 0, 0.18),
+    0 3px 8px rgba(0, 0, 0, 0.1);
+  --dl-active-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 18px rgba(0, 0, 0, 0.18),
+    0 1px 3px rgba(0, 0, 0, 0.12);
+
+  /* Tier C wash (hover for transparent controls) */
+  --wash: rgba(20, 27, 45, 0.05);
+  --wash-strong: rgba(20, 27, 45, 0.08);
+  /* A quiet badge's ink on --wash (a card's "Related"): --muted, 4.8:1 at
+     rest and 4.5:1 on a selected card's tint. */
+  --badge-ink: var(--muted);
+  /* The band that sweeps a still-loading image tile: a step lighter than
+     the tile's --surface-2 ground. */
+  --tile-shimmer: rgba(255, 255, 255, 0.72);
+
+  /* The one scrim: dialogs and the phone drawer dim the page behind them
+     alike. It only dims: the card's own surface and shadow set it apart, and
+     the page stays readable as the place the reader comes back to. */
+  --scrim: rgba(10, 12, 18, 0.32);
+
+  /* Heatmap ramp — the accent's own hue at four lightnesses. Each step is
+     picked, not mixed toward the paper: mixing takes the colour out with the
+     darkness, and the quietest days came out grey. */
+  --heat-1: oklch(0.9 0.06 161);
+  --heat-2: oklch(0.755 0.1 160);
+  --heat-3: var(--primary);
+  --heat-4: oklch(0.375 0.065 160);
+  /* A month cell's date, inked for the green under it: each clears 4.5:1
+     on its own level. The pale ink on level 3 is a step more opaque than
+     level 4's, which a .88 white missed on --heat-3 (4.3:1). */
+  --heat-day-empty: var(--muted);
+  --heat-day-soft: var(--ink);
+  --heat-day-3: rgba(255, 255, 255, 0.94);
+  --heat-day-4: rgba(255, 255, 255, 0.88);
+
+  /* Sidebar accent — aliases of the one sage family, so the sidebar can
+     never drift from --primary. Declared on :root alongside the theme
+     blocks, they resolve against whichever --primary the theme set. */
+  --leaf: var(--primary);
+  --leaf-tint: var(--primary-tint);
+  --leaf-tint-strong: var(--primary-tint-strong);
+  --leaf-logo: linear-gradient(145deg, #66a385, #3d7a5b);
+  /* A glyph on the leaf gradient (the phone's new-memo button), both themes. */
+  --leaf-logo-ink: #ffffff;
+
+  /* Floating tooltip (dark glass in both themes). */
+  --tip-bg: rgba(23, 26, 34, 0.92);
+  --tip-ink: #f5f6fa;
+  --tip-muted: rgba(245, 246, 250, 0.64);
+  --tip-rim: rgba(255, 255, 255, 0.09);
+
+  /* The in-app monospace stack: inline and block code, model identifiers.
+     The share card's code blocks keep it mirrored in shareCard.css so
+     exports match the preview. */
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* ---- Dark theme ----
+   [data-theme] always holds the resolved theme: public/theme-init.js resolves
+   "system" from prefers-color-scheme before first paint and src/lib/theme.ts
+   follows the OS from then on, so this is the one dark token block. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --primary: #9ed0b5;
+  --primary-dark: #b7dfc9;
+  --primary-ink: #0e2118;
+  --primary-tint: #1a2a21;
+  --primary-tint-strong: #27412f;
+  --mark-stroke: #2f4c39;
+  /* 6.8:1 on --primary-tint, 5.1:1 on the hover tint. */
+  --tag-parent: #8fb8a2;
+  --hue-amber: #ffb547;
+  --hue-amber-text: #ffc873;
+  --hue-violet: #b286f7;
+  --hue-violet-text: #c6a5fa;
+  --hue-sky: #62aeff;
+  --hue-indigo: #9a90ff;
+  --hue-cyan: #3cc6e2;
+  --hue-coral: #ff917d;
+  --hue-rose: #ff86bb;
+  --hue-amber-line: var(--hue-amber);
+  --hue-sky-line: var(--hue-sky);
+  --hue-cyan-line: var(--hue-cyan);
+  --hue-coral-line: var(--hue-coral);
+  --hue-rose-line: var(--hue-rose);
+
+  --bg: #0c0e13;
+  --surface: #16191f;
+  --surface-2: #1b1e26;
+  --surface-3: #222633;
+  --field-bg: #11141a;
+
+  --ink: #e9ebf1;
+  --hit-wash: color-mix(in srgb, var(--ink) 18%, transparent);
+  --ink-soft: #b3bacb;
+  --muted: #848da3;
+  --line: #272c38;
+  --line-strong: #39404f;
+
+  --danger: #e2837a;
+  --danger-tint: #2c1a17;
+  --danger-ink: #2c1a17;
+
+  --ring: rgba(158, 208, 181, 0.3);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5), 0 2px 6px -2px rgba(0, 0, 0, 0.5);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 14px -6px rgba(0, 0, 0, 0.55);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.5), 0 14px 30px -10px rgba(0, 0, 0, 0.62);
+
+  --seg-track: var(--field-bg);
+  --seg-thumb: var(--surface-3);
+
+  --sheen-shape: 220px 240px;
+  --sheen-stops: rgba(255, 255, 255, 0.14), rgba(255, 255, 255, 0.05) 46%, rgba(255, 255, 255, 0) 72%;
+  --glass-sheet: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.035));
+  --glass-rim: rgba(255, 255, 255, 0.1);
+  --glass-rim-strong: rgba(255, 255, 255, 0.16);
+  --glass-highlight:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.3);
+
+  /* Floating surfaces sit one step up the ladder from the cards they float
+     over, lit along their top edge: on the card fill, a dark menu, toast or
+     dialog had no edge but its hairline. */
+  --menu-fill: var(--surface-2);
+  --menu-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 -1px 1px rgba(0, 0, 0, 0.3);
+
+  --chip-fill: var(--surface-2);
+  --chip-hover-fill: var(--surface-3);
+  --chip-rim: var(--line-strong);
+  --chip-shadow: var(--shadow-xs);
+  --chip-hover-shadow: var(--shadow-sm);
+
+  --primary-fill: var(--leaf-logo);
+  --primary-hover-fill: var(--leaf-logo);
+  --primary-rim: color-mix(in srgb, var(--primary) 35%, transparent);
+  --primary-shadow: var(--shadow-sm);
+  --primary-hover-shadow: var(--shadow);
+
+  /* Send-button glass, dark: the reference's final render — transparent
+     body, white rim, no frost pass. */
+  --dl-rim: rgba(255, 255, 255, 0.35);
+  --dl-fill: none;
+  --dl-sampling: none;
+  --dl-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 24px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  --dl-hover-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 10px 28px rgba(0, 0, 0, 0.18),
+    0 3px 8px rgba(0, 0, 0, 0.1);
+  --dl-active-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 8px 18px rgba(0, 0, 0, 0.18),
+    0 1px 3px rgba(0, 0, 0, 0.12);
+
+  --wash: rgba(255, 255, 255, 0.06);
+  --wash-strong: rgba(255, 255, 255, 0.1);
+  /* Dark --muted on --wash is 4.5:1 only at rest; lifted, 5.1:1 (4.8:1 on a selected card). */
+  --badge-ink: #8e97ab;
+  --tile-shimmer: rgba(255, 255, 255, 0.035);
+
+  /* A dark page needs a deeper scrim to read as dimmed at all. */
+  --scrim: rgba(0, 0, 0, 0.56);
+
+  /* Dark grows brighter with activity: the pale accent at full strength
+     is the busiest day. The quiet days stay green on the way down, where a
+     mix with the blue-grey surface had turned them blue. */
+  --heat-1: oklch(0.345 0.05 160);
+  --heat-2: oklch(0.49 0.078 160);
+  --heat-3: oklch(0.665 0.09 160);
+  --heat-4: var(--primary);
+  /* Pale greens carry dark ink, the two deep ones white (6:1 and up). */
+  --heat-day-soft: #ffffff;
+  --heat-day-3: var(--primary-ink);
+  --heat-day-4: var(--primary-ink);
+
+  --leaf-logo: linear-gradient(145deg, #6fae8e, #41725a);
+
+  --tip-bg: rgba(42, 46, 58, 0.94);
+  --tip-ink: #eef0f6;
+  --tip-muted: rgba(238, 240, 246, 0.62);
+  --tip-rim: rgba(255, 255, 255, 0.13);
+}
+
+/* A theme flip is one frame for everything: with ~85 rules transitioning
+   colours while the page ground and body text snap, cards would hold the
+   old surface under the new ink for a beat. src/lib/theme.ts sets this for
+   the two frames around the flip. The theme radio's thumb is exempt — its
+   slide is the control answering, and it carries no colour. Important, so
+   it holds over every transition in every layer. */
+:root[data-theme-switching] :not(.lang-seg-thumb),
+:root[data-theme-switching] ::before,
+:root[data-theme-switching] ::after { transition: none !important; }
+
+/* @property lets --lx/--ly drift smoothly (living sheen, dark mode only). */
+@property --lx { syntax: "<percentage>"; inherits: true; initial-value: 26%; }
+@property --ly { syntax: "<percentage>"; inherits: true; initial-value: -8%; }
+@keyframes glass-sheen-drift {
+  0%   { --lx: 18%; --ly: -12%; }
+  50%  { --lx: 76%; --ly: 6%; }
+  100% { --lx: 18%; --ly: -12%; }
+}
+/* The drift ticks on .auth-card, not :root: animating an inherited custom
+   property on the root invalidates every element's style each frame (~7ms
+   of recalc with a long feed mounted — paid in every view, even idle), and
+   the dark-mode sign-in card is the only surface whose fill animates. Scoped
+   here, the per-frame recalc stays inside the card's small subtree.
+   Inherited custom properties substitute where they're declared, so the
+   gradient chain re-anchors onto the card for its --lx/--ly to take effect. */
+/* On light paper the iris's sage wash landed beside the wordmark as a grey
+   smudge: the light card keeps only its top-edge sheen. In dark the iris
+   reads as light, and stays. */
+.auth-card {
+  --lg-specular: radial-gradient(var(--sheen-shape) at var(--lx) var(--ly), var(--sheen-stops));
+  --glass-fill: var(--lg-specular), var(--glass-sheet);
+}
+:root[data-theme="dark"] .auth-card { --glass-fill: var(--lg-specular), var(--glass-sheet), var(--lg-iris); }
+/* Sheen joins (never replaces) the card's own entrance/shake: a name kept
+   across a list swap keeps running, so shake↔calm swaps leave it seamless. */
+:root[data-theme="dark"] .auth-card { animation: scale-in var(--t-enter) var(--ease-out) both, glass-sheen-drift 22s ease-in-out infinite; }
+:root[data-theme="dark"] .auth-card.shake { animation: scale-in var(--t-enter) var(--ease-out) both, shake var(--t-morph) var(--ease), glass-sheen-drift 22s ease-in-out infinite; }

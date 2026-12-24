@@ -2,10 +2,9 @@
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appCss, sheet } from "./appCss";
 import { MemoCard } from "../src/components/MemoCard";
 import { StoredImageFrame } from "../src/components/StoredImage";
 import { TipProvider } from "../src/components/Tip";
@@ -176,6 +175,18 @@ describe("stored image tiles", () => {
     );
   });
 
+  it("tries again by itself when the connection comes back", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderCard(memoWith([image("offline")]));
+    await screen.findByRole("button", { name: "Couldn’t load image. Retry" });
+    fireEvent(window, new Event("online"));
+    expect(await screen.findByRole("button", { name: /^View image/ })).toBeTruthy();
+    // Loaded: the next time around there is nothing to retry.
+    const requests = fetchMock.mock.calls.length;
+    fireEvent(window, new Event("online"));
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
+  });
+
   it("keeps the failed tile up while retrying, says so, and holds even a fast second failure", async () => {
     const user = userEvent.setup();
     fetchMock.mockResolvedValue(new Response("{}", { status: 503, headers: { "Content-Type": "application/json" } }));
@@ -221,12 +232,12 @@ describe("stored image tiles", () => {
   });
 
   it("waits a beat before the loading shimmer, and develops out of a blur that reduced motion drops", () => {
-    const css = readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = appCss().replace(/\/\*[\s\S]*?\*\//g, "");
     const shimmer = css.match(/\n\.memo-image:is\(\.is-loading:not\(\.is-failed\), \.is-arriving:not\(\[data-developed\]\)\)::after\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(shimmer).toMatch(/animation:\s*fade-in var\(--t\) var\(--ease\) 0\.3s both,\s*tile-shimmer 1\.4s/);
     expect(css).toMatch(/@keyframes image-develop \{ from \{ opacity: 0; filter: blur\(8px\); \} \}/);
-    // The reduce block's copy (indented): opacity alone.
-    const reduced = css.match(/\n {2}\.memo-image\.is-arriving\[data-developed\] img \{([^}]*)\}/)?.[1] ?? "";
+    // Reduced motion's copy: opacity alone.
+    const reduced = sheet("still.css").match(/\n\.memo-image\.is-arriving\[data-developed\] img \{([^}]*)\}/)?.[1] ?? "";
     expect(reduced).toMatch(/fade-in/);
     expect(reduced).not.toMatch(/blur|image-develop/);
   });

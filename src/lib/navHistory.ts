@@ -83,7 +83,7 @@ export function isRootLens(lens: NavLens): boolean {
 /**
  * Said on window just before the app scrolls the page itself — a reading
  * place put back, not the reader moving through the feed — so scroll-driven
- * chrome (the phone topbar's tuck) can tell the two apart.
+ * chrome (the phone's new-memo button) can tell the two apart.
  */
 export const SCROLL_JUMP_EVENT = "memo:scroll-jump";
 

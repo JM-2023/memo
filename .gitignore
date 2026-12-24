@@ -1,8 +1,10 @@
 node_modules/
 dist/
 dist-demo/
+dist-worker/
 .wrangler/
 wrangler.toml
+wrangler.pages.toml
 .dev.vars*
 !.dev.vars.example
 .env*

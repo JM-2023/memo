@@ -211,6 +211,9 @@ describe("upgrading a notebook the server could read", () => {
       (await env.DB.prepare("SELECT * FROM memo_images").all()).results,
       (await env.DB.prepare("SELECT * FROM tag_meta").all()).results
     ]);
+    await expect(
+      env.DB.prepare("SELECT data_base64, thumb_base64, hex(substr(data, 1, 1)) AS data, hex(substr(thumb, 1, 1)) AS thumb FROM memo_images").all()
+    ).resolves.toMatchObject({ results: [{ data_base64: "", thumb_base64: null, data: "01", thumb: "01" }] });
     for (const trace of ["never sealed", "enc1:", "work", "AQID", "image/png", "image/webp"]) expect(dump).not.toContain(trace);
   });
 

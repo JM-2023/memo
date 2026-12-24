@@ -1,5 +1,6 @@
 import { Download, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useLatest } from "../hooks/useLatest";
 import { AuthRequiredError, login, type PasscodeKind, type UnrestorableMemos } from "../lib/api";
 import { dateKey } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
@@ -46,10 +47,8 @@ export function UpgradeScreen({ signedInWith, onDone, onAuthLost }: UpgradeScree
   const jobRef = useRef<UpgradeJob | null>(null);
   /** The new passcode, if that is what signed in: good for carrying on without asking again. */
   const offeredRef = useRef(signedInWith?.kind === "notebook" ? signedInWith.passcode : null);
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
-  const authLostRef = useRef(onAuthLost);
-  authLostRef.current = onAuthLost;
+  const doneRef = useLatest(onDone);
+  const authLostRef = useLatest(onAuthLost);
 
   function goTo(to: Step, dir: 1 | -1) {
     setStep(to);
@@ -103,8 +102,7 @@ export function UpgradeScreen({ signedInWith, onDone, onAuthLost }: UpgradeScree
     load(errorMessage(cause, "Another device is ahead.", "另一台设备进度更新"));
     return true;
   }
-  const loadRef = useRef(load);
-  loadRef.current = load;
+  const loadRef = useLatest(load);
   useEffect(() => loadRef.current(), []);
 
   function saveBackup() {

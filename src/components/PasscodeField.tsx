@@ -1,5 +1,5 @@
 import { Eye, EyeOff } from "lucide-react";
-import { forwardRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useState, type FocusEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useI18n } from "../lib/i18n";
 import { PASSCODE_MAX } from "../lib/passcodeRules";
 import { useTip } from "./Tip";
@@ -27,6 +27,7 @@ interface PasscodeFieldProps {
   /** Caps Lock as this field's last key event saw it; false once it loses focus. */
   onCapsLock?: (on: boolean) => void;
   onBlur?: (event: FocusEvent<HTMLInputElement>) => void;
+  ref?: Ref<HTMLInputElement>;
 }
 
 /**
@@ -34,27 +35,25 @@ interface PasscodeFieldProps {
  * with a show/hide toggle. The toggle keeps focus in the field when pressed,
  * so the caret stays and a phone keyboard stays up.
  */
-export const PasscodeField = forwardRef<HTMLInputElement, PasscodeFieldProps>(function PasscodeField(
-  {
-    id,
-    name,
-    value,
-    onChange,
-    autoComplete,
-    ariaLabel,
-    placeholder,
-    enterKeyHint,
-    invalid,
-    describedBy,
-    readOnly,
-    large,
-    startShown = false,
-    trailing,
-    onCapsLock,
-    onBlur
-  },
+export function PasscodeField({
+  id,
+  name,
+  value,
+  onChange,
+  autoComplete,
+  ariaLabel,
+  placeholder,
+  enterKeyHint,
+  invalid,
+  describedBy,
+  readOnly,
+  large,
+  startShown = false,
+  trailing,
+  onCapsLock,
+  onBlur,
   ref
-) {
+}: PasscodeFieldProps) {
   const { tr } = useI18n();
   const tip = useTip();
   const [shown, setShown] = useState(startShown);
@@ -106,4 +105,4 @@ export const PasscodeField = forwardRef<HTMLInputElement, PasscodeFieldProps>(fu
       {trailing}
     </div>
   );
-});
+}

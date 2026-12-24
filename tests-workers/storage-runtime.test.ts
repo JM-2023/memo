@@ -3,7 +3,7 @@ import type { AppEnv } from "../functions/api/_utils/types";
 import { onRequestDelete as trashMemo } from "../functions/api/memos/[id]";
 import { onRequestPost as createMemo } from "../functions/api/memos/index";
 import { databaseLimitBytes, onRequestGet as getStorage, type StorageReportJson } from "../functions/api/storage";
-import { appEnv, call, clearDatabase, context, fakeSealed, ORIGIN, signedInNotebook } from "./notebook";
+import { appEnv, call, clearDatabase, context, fakeSealed, ORIGIN, signedInNotebook, storeAsBase64 } from "./notebook";
 
 const ORIGINAL = `AQ${"A".repeat(78)}`;
 const PREVIEW = `AQ${"A".repeat(42)}`;
@@ -36,20 +36,22 @@ describe("storage report", () => {
       body: { id: "storage-a", content: TEXT, images: [image("storage-img-1", PREVIEW), image("storage-img-2")] }
     });
     expect(created.status).toBe(200);
+    // One row as an earlier release stored it: its text is what fills the file.
+    await storeAsBase64(image("storage-img-1", PREVIEW));
     const trashed = await call(createMemo, "/api/memos", { cookie, body: { id: "storage-b", content: TEXT, images: [image("storage-img-3")] } });
     const { memo } = (await trashed.json()) as { memo: { seq: number } };
     const moved = await call(trashMemo, `/api/memos/storage-b?expectedSeq=${memo.seq}`, { method: "DELETE", cookie, params: { id: "storage-b" } });
     expect(moved.status).toBe(200);
 
     const result = await report();
-    expect(result.notes).toEqual({ memos: 1, textBytes: 65, images: 2, imageBytes: 80 + 44 + 80 });
-    expect(result.trash).toEqual({ memos: 1, textBytes: 65, images: 1, imageBytes: 80 });
+    expect(result.notes).toEqual({ memos: 1, textBytes: 65, images: 2, imageBytes: 80 + 44 + 60 });
+    expect(result.trash).toEqual({ memos: 1, textBytes: 65, images: 1, imageBytes: 60 });
     expect(result.images).toEqual([
       { id: "storage-img-1", memoId: "storage-a", bytes: 124 },
-      { id: "storage-img-2", memoId: "storage-a", bytes: 80 },
-      { id: "storage-img-3", memoId: "storage-b", bytes: 80 }
+      { id: "storage-img-2", memoId: "storage-a", bytes: 60 },
+      { id: "storage-img-3", memoId: "storage-b", bytes: 60 }
     ]);
-    expect(result.trashMemos).toEqual([{ id: "storage-b", bytes: 65 + 80 }]);
+    expect(result.trashMemos).toEqual([{ id: "storage-b", bytes: 65 + 60 }]);
     // The runtime reports the file's real size, which holds far more than the content.
     expect(result.database.bytes).toBeGreaterThan(500);
     expect(result.database.limitBytes).toBe(500_000_000);

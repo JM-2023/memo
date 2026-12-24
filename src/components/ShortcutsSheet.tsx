@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
-import { Fragment, useId, useRef } from "react";
+import { Fragment, useId } from "react";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
+import { useLatest } from "../hooks/useLatest";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import { useI18n } from "../lib/i18n";
@@ -26,8 +27,7 @@ interface Shortcut {
 export function ShortcutsSheet({ onClose, closeSignal }: ShortcutsSheetProps) {
   const { tr } = useI18n();
   const titleId = useId();
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const closeRef = useLatest(onClose);
   const overlayRef = useModalA11y<HTMLDivElement>({ onEscape: requestClose });
   const { closing, closingRef, leave } = useOverlayExit(overlayRef);
   const backdrop = useBackdropDismiss(requestClose);

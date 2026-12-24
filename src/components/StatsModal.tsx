@@ -10,6 +10,7 @@ import {
   type MouseEvent as ReactMouseEvent
 } from "react";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
+import { useLatest } from "../hooks/useLatest";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import { dateFormat, daysBetweenInclusive, formatDayLabel, formatMonthYear, formatYear, weekdayLabel } from "../lib/dates";
@@ -795,10 +796,8 @@ export function StatsModal({ memos, uniqueTagCount, onClose, onDrilldown, closeS
   });
   const bodyRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const closeRef = useRef(onClose);
-  const drilldownRef = useRef(onDrilldown);
-  closeRef.current = onClose;
-  drilldownRef.current = onDrilldown;
+  const closeRef = useLatest(onClose);
+  const drilldownRef = useLatest(onDrilldown);
 
   const [picked, setPicked] = useState<(StatsPick & { section: PickSection }) | null>(null);
   const pickAnchorRef = useRef<HTMLElement | null>(null);

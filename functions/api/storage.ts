@@ -52,7 +52,7 @@ export interface StorageReportJson {
   /** Memos outside Trash. */
   notes: StorageShare;
   trash: StorageShare;
-  /** Every stored attachment as stored: base64 original plus base64 preview. */
+  /** Every stored attachment as stored: the original plus its preview. */
   images: { id: string; memoId: string; bytes: number }[];
   /** Each trashed memo's text plus attachments, as stored. */
   trashMemos: { id: string; bytes: number }[];
@@ -65,17 +65,18 @@ function whole(value: unknown): number {
 
 /**
  * What the notebook costs in D1, read in one batch. `octet_length` takes a
- * value's size from the record header, so neither memo text nor the base64
- * image columns are loaded; the scan costs one row read per memo and per
- * attachment and nothing per byte. Everything is measured as stored, in
- * ciphertext, because that is what fills the file.
+ * value's size from the record header, so neither memo text nor the image
+ * columns are loaded; the scan costs one row read per memo and per attachment
+ * and nothing per byte. Everything is measured as stored, in ciphertext,
+ * because that is what fills the file; an image still in base64 therefore
+ * counts a third more than it will once it is converted.
  */
 export async function onRequestGet(context: AppContext): Promise<Response> {
   const denied = await requireAuth(context);
   if (denied) return denied;
 
   const db = context.env.DB;
-  const imageBytesSql = "octet_length(i.data_base64) + COALESCE(octet_length(i.thumb_base64), 0)";
+  const imageBytesSql = ["data", "data_base64", "thumb", "thumb_base64"].map((column) => `COALESCE(octet_length(i.${column}), 0)`).join(" + ");
   const [totalsResult, imagesResult, trashResult] = await db.batch([
     db.prepare(
       `SELECT

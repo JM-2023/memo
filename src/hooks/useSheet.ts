@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useLatest } from "./useLatest";
 import { EASE, EASE_POP, T_FAST, T_SLOW } from "../lib/motion";
 
 /** Phones re-present dialogs as bottom sheets (app.css, "Dialogs as bottom sheets"). */
 export const SHEET_QUERY = "(max-width: 560px)";
 /** A sheet's header row: a pull from there starts at once (it keeps its touch, app.css). */
-const DRAG_ZONES = ".confirm-card > h2, .bulk-tag-head, .stats-head, .review-head, .model-panel-head, .share-head";
+const DRAG_ZONES = ".confirm-card > h2, .bulk-tag-head, .stats-head, .settings-head, .share-head";
 const INTERACTIVE = "button, a[href], input, textarea, select, label, [contenteditable='true'], [role='slider'], [tabindex]:not([tabindex='-1'])";
 /** Body presses that never pull: text being edited, or a control that drags on its own. */
 const KEEPS_ITS_TOUCH = "input, textarea, select, [contenteditable='true'], [role='slider']";
@@ -93,7 +94,8 @@ function canAnimateScrim(): boolean {
   return typeof KeyframeEffect !== "undefined" && "pseudoElement" in KeyframeEffect.prototype;
 }
 
-function sheetMode(): boolean {
+/** Whether the screen is one dialogs and menus come to as sheets. */
+export function sheetMode(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia(SHEET_QUERY).matches;
 }
 
@@ -252,10 +254,8 @@ function mountTouchGuard(): () => void {
  * on a backdrop click.
  */
 export function useSheet(onDismiss: () => void, options?: SheetOptions): BackdropDismissProps {
-  const dismissRef = useRef(onDismiss);
-  dismissRef.current = onDismiss;
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
+  const dismissRef = useLatest(onDismiss);
+  const optionsRef = useLatest(options);
   const pressedBackdropRef = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
 

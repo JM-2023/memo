@@ -1,0 +1,379 @@
+/* =========================================================================
+   Responsive — sidebar becomes an animated drawer
+   ========================================================================= */
+@media (max-width: 900px) {
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 150;
+    width: min(320px, 88vw);
+    box-shadow: var(--shadow-lg);
+    transform: translateX(-102%);
+    visibility: hidden;
+  }
+  .sidebar.is-open { transform: none; visibility: visible; animation: drawer-in var(--t-enter) var(--ease-out) both; }
+  /* The drawer is fixed to the visible viewport, so its scroller takes that
+     height rather than a viewport unit: on iOS Safari 100vh overhangs the
+     toolbars, and with the page locked behind the drawer the last tags could
+     never be scrolled into view. The bottom inset clears the home indicator;
+     contain keeps a flick at either end from reaching the locked page. */
+  .sidebar-inner {
+    height: 100%;
+    max-height: none;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    overscroll-behavior: contain;
+  }
+  /* Vertical pans stay the browser's (the sidebar scrolls); a sideways
+     drag reaches useDrawerSwipe, which swipes the drawer shut — from the
+     drawer or from the dimmed strip beside it. */
+  .sidebar,
+  .sidebar-inner,
+  .drawer-backdrop { touch-action: pan-y pinch-zoom; }
+  /* Pulled past its open edge the drawer gives a little (the swipe's rubber
+     band); this strip of its own paper fills in behind it, so the gap at
+     the screen edge never shows the page. */
+  .sidebar::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 100%;
+    bottom: 0;
+    width: 40px;
+    background: inherit;
+    pointer-events: none;
+  }
+  /* The exit is an animation, not a transition: dropping the entrance's
+     fill in the same style change left a transition nothing to start
+     from, and the drawer cut away. A swipe's own exit (useDrawerSwipe)
+     is a script animation and outranks this one. */
+  .sidebar.is-open.is-closing { transform: translateX(-102%); animation: drawer-out var(--t-exit) var(--ease) both; }
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 145;
+    background: var(--scrim);
+    animation: fade-in var(--t-slow) var(--ease) both;
+  }
+  .drawer-backdrop.is-closing { animation: fade-out var(--t-exit) var(--ease) both; }
+  /* The scrim an edge swipe draws while the drawer follows the finger
+     (useDrawerEdgeSwipe); the real one takes over as the drawer opens. */
+  .drawer-backdrop.is-peek { pointer-events: none; }
+  .drawer-toggle { display: inline-grid; }
+}
+
+@media (max-width: 720px) {
+  .stats-body { gap: 28px; padding: 14px 14px 20px; }
+  /* The scale itself steps down rather than the one rule that uses it. */
+  :root { --fs-display: 2rem; }
+  .stats-bars { gap: 3px; height: 124px; }
+  .stats-bar-labels { gap: 3px; }
+  /* The strip and the punch card keep legible, tappable cells and scroll
+     sideways as one aligned chart instead of shrinking to hairlines. */
+  .year-strip { --day-col: 26px; min-width: 720px; }
+  .rhythm { --row: 24px; grid-template-columns: minmax(0, 1fr) 96px; column-gap: 12px; min-width: 620px; }
+}
+
+@media (max-width: 560px) {
+  /* Phones tighten the shared column gutter; topbar, composer and feed all
+     follow the one token. */
+  .main-column { --content-inset: 12px; }
+  .feed-lead.is-pinned > svg { display: none; }
+  /* While a search is up, an untouched composer folds away so results start
+     right under the search box — with the keyboard open, a full composer
+     left room for barely one card. A draft (text or images) or a focused
+     composer stays put; clearing the search brings it back.
+     It folds rather than vanishing: rows 1fr → 0fr with its margins, so the
+     feed rides up ~120px instead of jumping, and back down on the way out.
+     minmax(0, …): a bare 0fr track floors at the editor's padding and
+     border, which left a 28px blank where the composer had been.
+     The fade rides filter, not opacity — the composer's rise-in entrance
+     fills both ways and would pin opacity at 1. Overflow is clipped only
+     while folded (the tag suggestions hang out of the box when open), and
+     on unfolding is handed back once the box has its height again.
+     data-summoned (lib/shortcuts' revealComposer: N, the new-memo button)
+     unfolds it before the caret goes in — folded it is hidden from focus —
+     and goes once focus leaves it (a draft keeps it open by itself). */
+  .composer:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    transition:
+      grid-template-rows var(--t-slow) var(--ease-out),
+      margin var(--t-slow) var(--ease-out),
+      filter var(--t-slow) var(--ease-out),
+      visibility 0s,
+      overflow 0s var(--t-slow);
+    transition-behavior: allow-discrete;
+  }
+  .composer > .editor { min-height: 0; }
+  .composer[data-searching]:not([data-summoned]):not(:focus-within):not(:has(.editor-attachments)):has(textarea:placeholder-shown) {
+    grid-template-rows: minmax(0, 0fr);
+    margin-top: 0;
+    margin-bottom: 0;
+    overflow: clip;
+    filter: opacity(0);
+    visibility: hidden;
+    transition:
+      grid-template-rows var(--t) var(--ease),
+      margin var(--t) var(--ease),
+      filter var(--t-fast) var(--ease),
+      visibility 0s var(--t),
+      overflow 0s;
+    transition-behavior: allow-discrete;
+  }
+  /* At rest — empty, unfocused, nothing attached or being said — the
+     composer is one line: the prompt with Send beside it, and the first memo
+     that much higher. The caret opens it: the tools' row, which rides up
+     beside the field while folded, drops back under it. Only the row moves
+     (margin and the card's own padding), so nothing inside is remounted or
+     resized, and a draft, a picture or a complaint keeps it open.
+     The lift: 14 of padding, the field's 68, the 24 of gaps and note slot
+     under it, less the 7 the row stands from the card's edge. */
+  .composer > .editor { transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), padding var(--t-slow) var(--ease-out); }
+  .composer .editor-bar { transition: margin-top var(--t-slow) var(--ease-out); }
+  .composer .editor-tools { transition: opacity var(--t) var(--ease) var(--t-fast), visibility 0s; }
+  .composer .editor-tools > * { flex: none; }
+  .composer:not([data-summoned]):not(:focus-within):not(:has(.editor-attachments, .is-open, .is-dropping, [aria-busy="true"])):has(textarea:placeholder-shown) {
+    .editor { padding-bottom: 7px; overflow: clip; }
+    /* The field lies under the row, so a tap anywhere on the line is a tap
+       on the field. */
+    .editor-bar { margin-top: -99px; pointer-events: none; }
+    /* Out of the row's width too: beside six tools the narrowest phones have
+       no room left for Send. */
+    .editor-tools {
+      width: 0;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+    }
+  }
+  /* A head too long for the narrowest phones ("Deleted …", Restore, ⋯)
+     shortens its stamp instead of widening the card past the screen. */
+  :is(.memo-card, .stage-scene) { grid-template-columns: minmax(0, 1fr); }
+  .memo-head > .memo-time { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .memo-head-right { flex: none; }
+  /* A lone image may span the card; grids keep their column counts and
+     their cells shrink to fit. */
+  .memo-images { --single-box: 100%; }
+  .lightbox { padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+  /* The topbar's action pill goes icon-only; the armed question still shows
+     its text. Storage's own Delete forever keeps its words: it stands on a
+     line of its own under the sentence, with room to spare. */
+  .topbar .trash-empty-button span { display: none; }
+  .topbar .trash-empty-button.is-confirm span { display: inline; }
+  .review-config-button span { display: none; }
+  .crumb { max-width: 6.5em; padding: 5px 7px; }
+  /* Trash and Daily review are the only words in their trail (⌂ › place):
+     the cap that keeps a tag path to one row would clip "Daily review". */
+  .crumb-trash, .crumb-review { max-width: none; }
+  .loc-label { max-width: 6.5em; }
+}
+
+/* The selection toolbar gives way in steps as its row narrows. The steps are
+   container queries on the topbar because the row's width is not the
+   viewport's: beside the sidebar a 1000px window leaves the row ~640px, less
+   than a 720px phone has, so viewport breakpoints hid search on the phone and
+   let the pills run under it on the laptop. Each step drops the least-needed
+   text first — the lens caption, then the verbs' labels (their icons stay),
+   then search itself (it comes back with the breadcrumb), and only on a
+   narrow phone Select all / Cancel go icon-only. */
+/* Two thresholds per step: below 901px the drawer toggle takes 50px of
+   the same row, so the step comes 50px sooner there. */
+@container topbar (max-width: 700px) {
+  .select-lens { display: none; }
+  .select-bar { gap: 4px; }
+  .select-count { padding-inline: 8px; }
+  .select-pill { padding-inline: 8px; }
+  .select-tag,
+  .select-delete {
+    justify-content: center;
+    width: 40px;
+    min-height: 40px;
+    padding-inline: 5px;
+  }
+  .select-tag span { display: none; }
+  .select-delete span { display: none; }
+}
+@container topbar (max-width: 610px) {
+  .topbar:has(.select-bar) .search-tools { display: none; }
+}
+@media (max-width: 900px) {
+  @container topbar (max-width: 750px) {
+    .select-lens { display: none; }
+    .select-bar { gap: 4px; }
+    .select-count { padding-inline: 8px; }
+    .select-pill { padding-inline: 8px; }
+    .select-tag,
+    .select-delete {
+      justify-content: center;
+      width: 40px;
+      min-height: 40px;
+      padding-inline: 5px;
+    }
+    .select-tag span { display: none; }
+    .select-delete span { display: none; }
+  }
+  @container topbar (max-width: 660px) {
+    .topbar:has(.select-bar) .search-tools { display: none; }
+  }
+}
+@container topbar (max-width: 400px) {
+  .select-bar { gap: 3px; }
+  .select-count { padding-inline: 7px; font-size: var(--fs-xs); }
+  .select-pill,
+  .select-delete { font-size: var(--fs-xs); }
+  .select-pill { padding-inline: 6px; }
+  .select-tag,
+  .select-delete { width: 40px; padding-inline: 4px; }
+}
+@container topbar (max-width: 340px) {
+  .select-all {
+    justify-content: center;
+    width: 40px;
+    min-height: 40px;
+    padding-inline: 4px;
+  }
+  .select-all-icon { display: block; }
+  .select-all-label { display: none; }
+  .select-exit {
+    width: 40px;
+    min-height: 40px;
+    padding-inline: 4px;
+  }
+  .select-exit-icon { display: block; }
+  .select-exit-label { display: none; }
+}
+
+/* At phone widths the bar is one row: menu, place, search, filters. Search
+   rests as an icon — the field itself, folded to a square, so the tap that
+   opens it is the tap that focuses it and the keyboard comes up with it.
+   Focused, it runs the row and the place steps aside; blurred with a query
+   in it, it keeps enough room to read the query back. Filter chips take a
+   row of their own below, across the full width. */
+@media (max-width: 560px) {
+  .topbar { flex-wrap: wrap; column-gap: 6px; row-gap: 4px; }
+  .breadcrumb { flex: 1 1 0; flex-wrap: nowrap; }
+  .crumbs { flex: 0 1 auto; }
+
+  .search-tools {
+    /* What stands on the row beside the open field: the menu button, the
+       two toggles and the gaps between them. */
+    --search-beside: calc(32px * 3 + 6px * 4);
+    gap: 6px;
+  }
+  .search-tools:not(:has(.semantic-toggle)) { --search-beside: calc(32px + 6px * 2); }
+  .searchbox,
+  .search-jump:has(+ .semantic-toggle.is-active) > .searchbox { --searchbox-closed: 36px; }
+  .searchbox.is-open { width: max(116px, min(150px, 100cqi - var(--search-beside) - 104px)); }
+  .searchbox.is-focused { width: calc(100cqi - var(--search-beside)); }
+  .searchbox:not(.is-open) input {
+    padding-inline: 0;
+    color: transparent;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    cursor: pointer;
+  }
+  .searchbox input::placeholder { transition: color var(--t) var(--ease); }
+  .searchbox:not(.is-open) input::placeholder { color: transparent; }
+  .searchbox-icon { transition: left var(--t-slow) var(--ease-out), scale var(--t-slow) var(--ease-out); }
+  /* 15px drawn at the toggles' 17. */
+  .searchbox:not(.is-open) .searchbox-icon { left: 10.5px; scale: 1.14; }
+  .searchbox-key { display: none; }
+  .breadcrumb { transition: opacity var(--t) var(--ease), visibility 0s; }
+  .topbar:has(.searchbox.is-focused) .breadcrumb {
+    opacity: 0;
+    visibility: hidden;
+    overflow: clip;
+    transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+  }
+
+  /* With chips up, the breadcrumb hands its children to the bar, so the
+     chips can wrap under the whole row instead of inside the place's share
+     of it; ::after is the line break. */
+  .topbar:has(.filter-chip) {
+    .breadcrumb { display: contents; }
+    .crumbs { flex: 1 1 0; min-height: 44px; transition: opacity var(--t) var(--ease), visibility 0s; }
+    .breadcrumb::after { content: ""; flex: 0 0 100%; order: 1; }
+    :is(.filter-chip, .filter-clear) { order: 2; }
+    .crumb-ghosts.is-home { left: calc(var(--content-inset) + 38px); top: 38px; }
+    &:has(.searchbox.is-focused) .crumbs {
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+    }
+  }
+  .filter-chip { flex: none; max-width: min(180px, 60%); }
+
+  /* The list runs the bar's full content width under the row: the wrapper
+     lets go of it, so it hangs from the topbar itself. */
+  .search-jump { position: static; }
+  .search-jump-pop { top: calc(100% - 6px); right: var(--content-inset); left: var(--content-inset); width: auto; }
+}
+
+@media (pointer: coarse) {
+  :where(.icon-button, .memo-restore, .memo-fold-toggle, .tag-expand, .tag-more, .attachment-remove) { position: relative; }
+  :where(.filter-chip.is-editable > .filter-chip-x, .range-cal-nav, .saved-delete, .filter-mini-clear) { position: relative; }
+  .icon-button::before,
+  .memo-restore::before,
+  .memo-fold-toggle::before,
+  .tag-expand::before,
+  .tag-more::before,
+  .searchbox-clear::before,
+  .attachment-remove::before,
+  .lang-seg button::before,
+  .filter-chip.is-editable > .filter-chip-x::before,
+  .range-cal-nav::before,
+  .saved-delete::before,
+  .filter-mini-clear::before,
+  .period-seg button::before,
+  .scroll-top-btn::before,
+  .lightbox-close::before,
+  .lightbox-nav::before { content: ""; position: absolute; }
+  /* 32 → 44; the 26px card ⋯ sits in 13–15px of card padding: 26 → 44. */
+  .icon-button::before { inset: -6px; }
+  .memo-menu-trigger::before { inset: -9px; }
+  /* Editor tools stand 2px apart: grow up and down, and only across the gap
+     horizontally, so no tool steals its neighbour's taps. */
+  .editor-tools .icon-button::before { inset: -6px -1px; }
+  .memo-restore::before { inset: -9px 0; }
+  .memo-fold-toggle::before { inset: -11px -8px; }
+  /* The search field's text ends 30px from its edge: grow over that pad, not
+     over the text. */
+  .searchbox-clear::before { inset: -12px -7px -12px -5px; }
+  /* 18 → 32, anchored in the tile's corner (the × sits 3px in): the tile
+     clips anything outside it, so the area grows inward only. */
+  .attachment-remove::before { inset: -3px -3px auto auto; width: 32px; height: 32px; }
+  .lang-seg button::before { inset: -6px 0; }
+  /* Sidebar rows are 36px on fine pointers; a touch row, nav or tag, gets
+     the full 44 so its chevron, name and ⋯ can each take the row's height. */
+  .sidebar-nav,
+  .tag-section { --side-row-h: 44px; }
+  .tag-label { align-self: stretch; }
+  .tag-expand::before { inset: -11px -3px -11px -10px; }
+  .tag-more::before { inset: -10px -10px -10px -4px; }
+  /* A chip's × grows up, down and outward — never over the chip's edit
+     half, where a near miss would open the panel instead. 8px vertically
+     stays within the row gap of a second row of chips. */
+  .filter-chip.is-editable > .filter-chip-x::before { inset: -8px -7px -8px 0; }
+  /* 26 → 44: above is the range line, beside the month label, below the
+     weekday letters — none of them interactive. */
+  .range-cal-nav::before { inset: -9px; }
+  /* Rows are 36px apart, so the × takes its row's height and a little of
+     the name's empty end, never the next row. */
+  .saved-delete::before { inset: -6px -3px -6px -6px; }
+  /* Grows up into the caption row's air; only 5px down, where the quick
+     ranges begin. */
+  .filter-mini-clear::before { inset: -14px -6px -5px; }
+  /* 26 → 44: the track's neighbours (stat cells, the figures) are 12px and
+     8px away; the 9px reach stays clear of both. */
+  .period-seg button::before { inset: -9px 0; }
+  /* Back-to-top: 34 → 46 around its 32px face. The disc clips its own
+     paint (the demo's overflow: hidden), which would clip the extender too;
+     nothing inside it overflows, so a finger's version lets go of the clip. */
+  .scroll-top-btn { overflow: visible; }
+  .scroll-top-btn::before { inset: -6px; }
+  /* The viewer's ✕ (38) and arrows (40) float alone on the scrim: 44 each. */
+  .lightbox-close::before { inset: -3px; }
+  .lightbox-nav::before { inset: -2px; }
+}

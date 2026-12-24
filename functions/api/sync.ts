@@ -1,4 +1,5 @@
 import { requireAuth, sessionCacheKey } from "./_utils/auth";
+import { BASE64_IMAGES_LEFT_SQL, convertNextImage } from "./_utils/imageBytes";
 import {
   groupImages,
   MEMO_COLUMNS,
@@ -46,7 +47,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
     )
     SELECT MAX(seq) FROM (SELECT seq FROM changed ORDER BY seq LIMIT ?2))`;
   const statements: D1PreparedStatement[] = [
-    db.prepare("SELECT n, sync_epoch FROM sync_counter WHERE id = 1"),
+    db.prepare(`SELECT n, sync_epoch, ${BASE64_IMAGES_LEFT_SQL} AS base64_images FROM sync_counter WHERE id = 1`),
     db
       .prepare(
         `SELECT cutoff, (
@@ -80,7 +81,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
   ];
   const [counterResult, cutoffResult, memoResult, imageResult, tombstoneResult, tagResult] = await db.batch(statements);
 
-  const counterRow = counterResult.results?.[0] as { n?: unknown; sync_epoch?: unknown } | undefined;
+  const counterRow = counterResult.results?.[0] as { n?: unknown; sync_epoch?: unknown; base64_images?: unknown } | undefined;
   if (
     typeof counterRow?.n !== "number" ||
     !Number.isSafeInteger(counterRow.n) ||
@@ -88,6 +89,12 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
     !counterRow.sync_epoch
   ) {
     throw new Error("sync_counter row missing — run migrations");
+  }
+  // Sync is what every open notebook asks for once a minute, so it carries the
+  // conversion along, after the answer. A step that fails is tried again by
+  // the next sync; until then the row is served as it is.
+  if (counterRow.base64_images) {
+    context.waitUntil(convertNextImage(db).catch((error) => console.error("An image could not be converted", error)));
   }
   const highWater = counterRow.n;
   const syncEpoch = counterRow.sync_epoch;

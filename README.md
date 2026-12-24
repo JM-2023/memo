@@ -52,8 +52,8 @@ of your conversation.
 
 ### Hand it over
 
-In the notebook menu, **AI access** makes the key. The MCP server is one file that runs on your
-own computer with Node.js 20 or later, whichever assistant you use:
+**Settings → AI access** makes the key. The MCP server is one file that runs on your own
+computer with Node.js 20 or later, whichever assistant you use:
 
 ```bash
 curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs
@@ -176,6 +176,9 @@ would.**
 
 </details>
 
+It installs like an app, too, and opens without a network: your passcode unlocks the memos that
+device last synced. [How that works →](docs/guide.md#install-it-and-open-it-offline)
+
 Prefer your features unencrypted? The [guide](docs/guide.md) has all of them, with pictures.
 
 ## What your server knows
@@ -196,8 +199,8 @@ Encryption hides what you write. It does not hide that you write.
   your notebook is a very tidy pile of `e2e1:`.
 - **It is a web app.** Whoever controls the Cloudflare account serves the code, and could serve
   a dishonest version of it. That is why the account should be yours.
-- **Short passcodes can be guessed** by someone holding a copy of the database. Argon2id makes
-  each guess slow. A long passcode does the rest.
+- **Short passcodes can be guessed** by someone holding a copy of the database, or the disk of a
+  device that opens MEMO offline. Argon2id makes each guess slow. A long passcode does the rest.
 - **It is for one person.** No teams, no shared notebooks.
 
 <details>
@@ -222,7 +225,7 @@ one memo for another unnoticed.
 
 ## Get yours
 
-<img src="docs/readme/receipt.svg" align="right" width="36%" alt="A receipt. 1 Pages project, 0.00. 1 D1 database, 0.00. 2 secrets, 0.00. 0 servers to patch. 0 queues, crons or buckets. Total $0.00 per month, on the Free plan. Keep your recovery code. We don’t have a copy.">
+<img src="docs/readme/receipt.svg" align="right" width="36%" alt="A receipt. 1 Worker, 0.00. 1 D1 database, 0.00. 2 secrets, 0.00. 0 servers to patch. 0 queues, crons or buckets. Total $0.00 per month, on the Free plan. Keep your recovery code. We don’t have a copy.">
 
 **On your computer first.** You need Node.js 20.19+, 22.13+ or 24+.
 
@@ -233,7 +236,7 @@ npm install
 cp .dev.vars.example .dev.vars
 cp wrangler.example.toml wrangler.toml
 npm run db:migrate:local
-npm run pages:dev
+npm run worker:dev
 ```
 
 Open <http://localhost:8788>, choose a passcode, save the recovery code, write something.
@@ -246,7 +249,7 @@ account to your own address.
 
 ## Look inside
 
-React, TypeScript and Vite in the browser, Pages Functions and D1 behind it. More than 1,500
+React, TypeScript and Vite in the browser, a Cloudflare Worker and D1 behind it. More than 1,500
 tests, some of them on Cloudflare’s real runtime with a real database.
 
 | If you want to | Read |

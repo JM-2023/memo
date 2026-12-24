@@ -1,6 +1,7 @@
 import { Bold, Hash, Image as ImageIcon, ImageOff, ImagePlus, Link2, List, Plus, Table } from "lucide-react";
 import {
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -13,6 +14,7 @@ import {
   type ReactNode
 } from "react";
 import { MAX_IMAGES, useAttachmentTiles } from "../hooks/useAttachmentTiles";
+import { useLatest, useLatestInto } from "../hooks/useLatest";
 import { extractTypedDelta, useSubmission } from "../hooks/useSubmission";
 import { isImageUrl } from "../lib/content";
 import { fileDragKind, isFileDrag, pasteTakesImages, registerDropTarget, type FileDragKind } from "../lib/editorDropGuard";
@@ -288,8 +290,7 @@ export function Editor({
   const { errorMessage, tr } = useI18n();
   const tip = useTip();
   const [content, setContent] = useState(initialDraft?.content ?? initialContent);
-  const onDraftChangeRef = useRef(onDraftChange);
-  onDraftChangeRef.current = onDraftChange;
+  const onDraftChangeRef = useLatest(onDraftChange);
   useEffect(() => {
     onDraftChangeRef.current?.(content);
   }, [content]);
@@ -365,8 +366,7 @@ export function Editor({
   // Create mode: a send has just emptied the composer and nothing has been
   // typed since, so ⌘Z means the send (onUndoSend), not the field's history.
   const freshClearRef = useRef(false);
-  const onUndoSendRef = useRef(onUndoSend);
-  onUndoSendRef.current = onUndoSend;
+  const onUndoSendRef = useLatest(onUndoSend);
   const mountedRef = useRef(true);
   // Bridges useAttachmentTiles and useSubmission without circular init order.
   const submissionRef = useRef<{
@@ -525,14 +525,13 @@ export function Editor({
       return { text, seq: errorSeqRef.current };
     }
   });
-  submissionRef.current = submission;
+  useLatestInto(submissionRef, submission);
   const { locked, sending, canSubmit, canQueue, uploadPercent } = submission;
 
   // The owner's handle on this edit (see EditHandle): one stable object
   // reading the latest render through a ref, so App can hold it across
   // renders and tell it from an outgoing editor still finishing its morph.
-  const handleRef = useRef<{ dirty: boolean; attend: () => void; discard: () => boolean }>({ dirty, attend, discard: () => false });
-  handleRef.current = {
+  const handleRef = useLatest({
     dirty,
     attend,
     discard: () => {
@@ -540,7 +539,7 @@ export function Editor({
       cancel();
       return true;
     }
-  };
+  });
   const [handle] = useState<EditHandle>(() => ({
     get dirty() {
       return handleRef.current.dirty;
@@ -548,8 +547,7 @@ export function Editor({
     attend: () => handleRef.current.attend(),
     discard: () => handleRef.current.discard()
   }));
-  const onHandleRef = useRef(onHandle);
-  onHandleRef.current = onHandle;
+  const onHandleRef = useLatest(onHandle);
   useEffect(() => {
     const report = onHandleRef.current;
     report?.(handle, true);
@@ -730,21 +728,19 @@ export function Editor({
   }, [content]);
 
   // The window-wide file-drop guard (see installDropGuard). The callbacks
-  // read the latest render through refs; the registration lives as long as
-  // the editor.
-  const addFilesRef = useRef<(files: File[]) => void>(() => undefined);
-  const acceptsRef = useRef<(kind: FileDragKind) => boolean>(() => false);
+  // see the latest render; the registration lives as long as the editor.
+  const takeFiles = useEffectEvent((files: File[]) => void attachments.addFiles(files));
+  const acceptsFiles = useEffectEvent((kind: FileDragKind) => acceptsDrop(kind));
   useEffect(
     () =>
       registerDropTarget({
         mode,
         root: () => rootRef.current,
-        accepts: (kind) => acceptsRef.current(kind),
+        accepts: (kind) => acceptsFiles(kind),
         light: setWindowDrag,
-        take: (files) => addFilesRef.current(files)
+        take: (files) => takeFiles(files)
       }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [mode]
   );
 
   useEffect(() => {
@@ -1187,8 +1183,6 @@ export function Editor({
   function acceptsDrop(kind: FileDragKind) {
     return !locked && kind === "images" && totalImages + compressing < MAX_IMAGES;
   }
-  addFilesRef.current = (files) => void attachments.addFiles(files);
-  acceptsRef.current = acceptsDrop;
 
   // Files light the veil and are claimed here. Links and plain text are
   // left to the field: the browser drops them at the drop caret (and a
@@ -1486,8 +1480,7 @@ export function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [content, newImages]);
   const occupied = content.trim().length > 0 || newImages.length > 0 || compressing > 0;
-  const onOccupiedChangeRef = useRef(onOccupiedChange);
-  onOccupiedChangeRef.current = onOccupiedChange;
+  const onOccupiedChangeRef = useLatest(onOccupiedChange);
   useEffect(() => {
     onOccupiedChangeRef.current?.(occupied);
   }, [occupied]);
