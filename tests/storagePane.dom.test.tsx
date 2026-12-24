@@ -146,8 +146,8 @@ describe("storage overview", () => {
       .mockResolvedValueOnce(storageReport());
     renderStorage({ loadReport });
     expect(await screen.findByText("Couldn’t reach the server. Check your connection and try again.")).toBeTruthy();
-    // 900 KB original → 1.2 MB of base64, before its preview is counted.
-    expect(tileNames()).toContain("Open memo: Trip photos, Jun 1, 2025, 1.2\u00a0MB");
+    // The original's own size, before its preview is counted.
+    expect(tileNames()).toContain("Open memo: Trip photos, Jun 1, 2025, 900\u00a0KB");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("2.0")).toBeTruthy();
     expect(loadReport).toHaveBeenCalledTimes(2);

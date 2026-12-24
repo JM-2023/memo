@@ -6,6 +6,7 @@ import { type BootStart, startBoot } from "../lib/boot";
 import { adoptCacheKey, invalidateSnapshot, openSnapshot } from "../lib/cache";
 import { clearLocalDeviceData } from "../lib/logoutCleanup";
 import { createNavStore } from "../lib/navHistory";
+import { isUnreachable, offlineUnlockAvailable } from "../lib/offlineUnlock";
 import { loadRecentSearches } from "../lib/recentSearches";
 import { loadReviewDay, loadReviewHidden, loadReviewSeen, loadReviewSettings } from "../lib/review";
 import { loadSavedFilters } from "../lib/savedFilters";
@@ -69,6 +70,9 @@ export function useBoot({
   // The gate took the splash's mark over in a view transition (runInitialBoot),
   // so the pad's own mark doesn't pop in a second time.
   const [markCarried, setMarkCarried] = useState(false);
+  // The gate stands here because nothing answered, not because the session
+  // ended: the passcode opens the copy on this device (lib/offlineUnlock).
+  const [offlineGate, setOfflineGate] = useState(false);
 
   const enterApp = useCallback(
     async (withReveal: boolean, start?: Promise<BootStart>) => {
@@ -82,6 +86,19 @@ export function useBoot({
       stopBootstrapLoad();
       const begun = await (start ?? startBoot());
       let firstPage = begun.kind === "cold" ? begun.firstPage : null;
+      if (begun.kind === "offline") {
+        // The snapshot as it was sealed. The first pull that gets through
+        // brings it up to date, or finds the session gone.
+        const { snapshot } = begun;
+        const state = createSyncState(snapshot.memos, snapshot.tags, snapshot.purged);
+        setSyncState(state);
+        setSnapshotCursor(snapshot.cursor);
+        setSnapshotSyncEpoch(snapshot.syncEpoch);
+        setCursor(snapshot.cursor);
+        setSyncEpoch(snapshot.syncEpoch);
+        skipSnapshotSaveForRef.current = state;
+        entered = true;
+      }
       if (begun.kind === "warm") {
         const { sealed } = begun;
         const delta = await begun.firstSync;
@@ -149,6 +166,7 @@ export function useBoot({
       setBootStill(false);
       bootUnreachableRef.current = false;
       setMarkCarried(false);
+      setOfflineGate(false);
       setGateMode("active");
       setUpgradePasscode(undefined);
       // The notebook opens from where the passcode went in: measured while
@@ -235,6 +253,21 @@ export function useBoot({
           return;
         }
         if (!(cause instanceof AuthRequiredError)) {
+          if (isUnreachable(cause) && (await offlineUnlockAvailable())) {
+            // (In the same way as the gate below.)
+            withViewTransition((animated) => {
+              if (attempt !== bootAttemptRef.current) return;
+              flushSync(() => {
+                settleRetry();
+                setNeedsSetup(false);
+                setGateMode("active");
+                setOfflineGate(true);
+                setMarkCarried(animated);
+                setPhase("login");
+              });
+            });
+            return;
+          }
           await fail(cause, "Couldn’t load your memos", "加载失败");
           return;
         }
@@ -263,6 +296,7 @@ export function useBoot({
             setNeedsSetup(statusNow.needsSetup);
             setSetupAllowed(statusNow.setupAllowed !== false);
             setGateMode(statusNow.mode ?? "legacy");
+            setOfflineGate(false);
             setMarkCarried(animated);
             setBootStill(false);
             bootUnreachableRef.current = false;
@@ -288,6 +322,19 @@ export function useBoot({
     void runInitialBoot(true);
   }, [runInitialBoot]);
 
+  /** From the offline gate: ask the server first, so a gate that would only come back is never taken away. */
+  const reconnect = useCallback(async () => {
+    await getAuthStatus();
+    void runInitialBoot();
+  }, [runInitialBoot]);
+
+  useEffect(() => {
+    if (phase !== "login" || !offlineGate) return;
+    const again = () => void reconnect().catch(() => undefined);
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  }, [phase, offlineGate, reconnect]);
+
   // The connection coming back is the retry the reader would have pressed.
   useEffect(() => {
     if (phase !== "error") return;
@@ -304,7 +351,7 @@ export function useBoot({
     bootRefocusRef.current = false;
   }, [phase, bootRetrying]);
 
-  return { enterApp, bootStill, bootRetrying, bootFailures, bootRetryButtonRef, bootRefocusRef, retryBoot, markCarried };
+  return { enterApp, offlineGate, reconnect, bootStill, bootRetrying, bootFailures, bootRetryButtonRef, bootRefocusRef, retryBoot, markCarried };
 }
 
 export type Boot = ReturnType<typeof useBoot>;

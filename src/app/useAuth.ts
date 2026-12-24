@@ -1,6 +1,7 @@
 import { ApiError, AuthRequiredError, getAuthStatus, login, logout, type PasscodeKind, recoverNotebook, setupPassword } from "../lib/api";
 import { invalidateSnapshot } from "../lib/cache";
 import { clearLocalDeviceData } from "../lib/logoutCleanup";
+import { isUnreachable, offlineUnlockAvailable, unlockOffline } from "../lib/offlineUnlock";
 import type { OutboxQueue } from "../lib/outboxQueue";
 import { needsUpgrade } from "./model";
 import type { Notebook } from "./notebook";
@@ -35,7 +36,7 @@ export function useAuth({
   } = session;
   const { dismissToast } = toaster;
   const { showToast } = notebook;
-  const { enterApp } = boot;
+  const { enterApp, offlineGate } = boot;
 
   /** The gate's "enter your passcode again" toast has done its job once the passcode is in. */
   function dismissAuthToast() {
@@ -59,9 +60,22 @@ export function useAuth({
     }
   }
 
-  async function handleLogin(passcode: string, kind: PasscodeKind) {
+  /** The passcode against this device's own copy; the server is not asked. */
+  async function openOffline(passcode: string) {
     sessionEpochRef.current += 1;
-    const { mode } = await login(passcode, kind).catch(async (cause: unknown) => {
+    const opened = await unlockOffline(passcode);
+    if (opened === "wrong-passcode") throw new ApiError("INVALID_LOGIN", 401, "Incorrect passcode");
+    if (opened === "unavailable") throw new ApiError("NETWORK_ERROR", 0, "The server could not be reached.");
+    dismissAuthToast();
+    await enterApp(true, Promise.resolve({ kind: "offline", snapshot: opened.snapshot }));
+  }
+
+  async function handleLogin(passcode: string, kind: PasscodeKind) {
+    if (offlineGate) return openOffline(passcode);
+    sessionEpochRef.current += 1;
+    const answer = await login(passcode, kind).catch(async (cause: unknown) => {
+      // The connection went while the gate stood here.
+      if (isUnreachable(cause) && (await offlineUnlockAvailable())) return null;
       // Another device may have begun or finished the upgrade while this gate
       // stood here, and the passcode it asked for is no longer the one.
       if (gateMode !== "active" && cause instanceof ApiError && (cause.code === "INVALID_LOGIN" || cause.code === "CLIENT_OUTDATED")) {
@@ -73,6 +87,8 @@ export function useAuth({
       }
       throw cause;
     });
+    if (!answer) return openOffline(passcode);
+    const { mode } = answer;
     dismissAuthToast();
     if (mode === "legacy" || mode === "migrating") {
       setUpgradePasscode({ passcode, kind: mode === "legacy" ? "previous" : kind });

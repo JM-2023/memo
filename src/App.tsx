@@ -395,7 +395,7 @@ export default function App() {
     session, records, lens, review, coldLoad, setReveal, errorMessageRef, resetLocalWorkspaceState, setCursor, setSyncEpoch, syncStatus,
     snapshotWriter
   });
-  const { markCarried } = boot;
+  const { markCarried, offlineGate, reconnect } = boot;
 
   /** Session-expiry aware wrapper: any 401 mid-use drops back to the gate. */
   const guard = useCallback(
@@ -604,7 +604,9 @@ export default function App() {
         upgrading={gateMode === "migrating"}
         onLogin={handleLogin}
         onSetup={handleSetup}
-        onRecover={gateMode === "active" ? handleRecover : undefined}
+        // Resetting a passcode takes the server.
+        onRecover={gateMode === "active" && !offlineGate ? handleRecover : undefined}
+        onReconnect={offlineGate ? reconnect : undefined}
       />
     );
   }
