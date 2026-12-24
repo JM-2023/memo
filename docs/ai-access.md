@@ -1,8 +1,9 @@
 # AI access
 
 **Settings → AI access** makes access keys for assistants that speak
-[MCP](https://modelcontextprotocol.io/), such as Claude Code and Claude Desktop. Each key
-has its own rules, and the form counts the memos they open while you choose them.
+[MCP](https://modelcontextprotocol.io/), such as Claude Code, Claude Desktop, ChatGPT's
+desktop app and Codex. Each key has its own rules, and the form counts the memos they open
+while you choose them.
 
 <img src="screenshots/ai-access.png" width="360" alt="The form for a new access key">
 
@@ -23,7 +24,11 @@ next request. An assistant can never delete a memo for good.
 
 The MCP server is one file that runs on the computer the assistant runs on. It fetches
 sealed memos and decrypts them there, so the web server learns nothing from an AI being
-connected. For Claude Code (Node.js 20 or later), the dialog fills in both lines:
+connected. It needs Node.js 20 or later.
+
+### Claude Code
+
+The dialog fills in both lines:
 
 ```bash
 curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs
@@ -33,7 +38,28 @@ curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs
 claude mcp add memo --scope user --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
 ```
 
-For Claude Desktop, open `https://<your-memo>/mcp/memo.mcpb` and paste the key when asked.
+### Claude Desktop
+
+Open `https://<your-memo>/mcp/memo.mcpb` and paste the key when asked.
+
+### ChatGPT and Codex
+
+ChatGPT's desktop app, the Codex CLI and its IDE extension
+[share their MCP settings](https://developers.openai.com/codex/mcp), so adding MEMO to one adds
+it to all three. Download the server with the `curl` line above, then:
+
+```bash
+codex mcp add memo --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
+```
+
+Without the Codex CLI, open **Settings → MCP servers → Add server** in the ChatGPT app and choose
+**STDIO**. The command is `node`, its argument is the full path to `memo-mcp.mjs`, and
+`MEMO_ACCESS_KEY` goes in as an environment variable. Save, then restart the app.
+
+ChatGPT in the browser can't run a program on your computer, so it can't use this server.
+
+### Anything else
+
 Any other MCP client runs `node memo-mcp.mjs` with `MEMO_ACCESS_KEY` set.
 
 ## Tools
