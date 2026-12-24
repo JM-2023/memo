@@ -4998,13 +4998,14 @@ button.is-busy:disabled { opacity: 1; }
 @media (hover: hover) { .accent-button:hover:not(:disabled) { filter: brightness(1.06); box-shadow: var(--shadow); } }
 .accent-button:active:not(:disabled) { transform: scale(0.96); }
 
-/* Change passcode: the confirm card with three labelled passcode fields.
+/* Change passcode: three labelled passcode fields.
    The rule stands under the new passcode's label. Each field keeps a note
    row under it — a refusal, a match, Caps Lock — always there and empty at
    the start, so a note never moves the fields below and the three groups
    keep one rhythm. */
 .passcode-card { width: min(380px, 100%); }
-.passcode-card > p.is-error { color: var(--danger); }
+.passcode-card > p:first-child { margin: 0 0 16px; color: var(--muted); font-size: var(--fs-sm); line-height: 1.55; text-wrap: pretty; }
+.passcode-card > p:first-child.is-error { color: var(--danger); }
 .passcode-form { display: grid; margin-top: 4px; }
 .passcode-row { display: grid; gap: 6px; min-width: 0; }
 .passcode-row label { color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 500; }
@@ -5975,24 +5976,14 @@ button.stats-tag-row:active { scale: 0.992; }
 /* =========================================================================
    Storage — the D1 database against its ceiling, and every stored image
    --------------------------------------------------------------------------
-   The Statistics surface, narrower, read top-down: the file's size with how
+   Statistics' hand, in the Settings panel, read top-down: the file's size with how
    close it is said in words, a meter split by what fills it, Trash (the one
    share a single action gives back), then the image wall. The meter's
    shares come off the heat ramp — one accent family — with "other" in a
    neutral; state is in the words, never a traffic light.
    ========================================================================= */
-.storage-modal { width: min(860px, 100%); }
-/* Title and ✕ only: no middle column to centre. */
-.storage-modal .stats-head { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: none; }
-.storage-modal .stats-head h2,
-.storage-modal .stats-close { grid-area: auto; }
-/* On the Duplicates page a chevron leads the title back to Storage. It
-   mirrors the ✕'s pull, so both glyphs sit on the same inset. */
-.storage-modal .stats-head.has-back { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 6px; }
-.stats-back { margin-left: -6px; }
-/* Focus lands on the title when a page opens, to be read out; it is not a
-   control, so it wears no ring. */
-.storage-modal .stats-head h2:focus { outline: none; }
+.storage-pane { display: contents; }
+.storage-pane .stats-body { align-content: start; padding: 4px var(--pane-x) 28px; }
 
 /* Storage and Duplicates are two pages of one panel, stacked in one grid
    cell. Storage stays mounted under Duplicates (hidden and inert), so the
@@ -6191,15 +6182,19 @@ button.stats-tag-row:active { scale: 0.992; }
 }
 
 /* =========================================================================
-   Daily review settings dialog — Tier B floating surface. Sections rise in
-   with the stats modal's stagger; the tag picker unfolds on an animated
-   0fr→1fr track; the count wheel reuses the split-flap digits.
+   Settings — one panel: the sections down its side, the one picked beside
+   them. The side is told apart by its ground alone, no line; the panel keeps
+   one height, so going from section to section never resizes it. A narrow
+   window shows the list or the section, one page each (SettingsShell); a
+   phone gets both as one tall sheet.
    ========================================================================= */
-.review-modal {
-  display: flex;
-  flex-direction: column;
-  width: min(460px, 100%);
-  max-height: 100%;
+.settings-panel {
+  --pane-x: 24px;
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / 208px minmax(0, 1fr);
+  width: min(920px, 100%);
+  height: min(680px, 100%);
   background: var(--menu-fill);
   border: 1px solid var(--glass-rim-strong);
   border-radius: var(--r-xl);
@@ -6207,22 +6202,118 @@ button.stats-tag-row:active { scale: 0.992; }
   overflow: hidden;
   animation: modal-in var(--t-enter) var(--ease-out) both;
 }
-.overlay.is-closing .review-modal { animation: modal-out var(--t-exit) var(--ease) both; }
+.settings-overlay.is-closing .settings-panel { animation: modal-out var(--t-exit) var(--ease) both; }
+/* Every section shares the one ✕, on the title row's line at the panel's corner. */
+.settings-close { position: absolute; top: 13px; right: 14px; z-index: 2; }
+.settings-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 58px;
+  padding: 10px 56px 8px var(--pane-x);
+}
+.settings-head h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Focus lands on the title when a page opens, to be read out; it is not a
+   control, so it wears no ring. */
+.settings-head h2:focus { outline: none; }
+/* The chevron's glyph, not its box, stands on the title's line. */
+.settings-back { flex: none; margin-left: -10px; }
 
-.review-head {
+.settings-nav { --pane-x: 20px; min-width: 0; padding-bottom: 14px; background: var(--bg); overflow-y: auto; }
+.settings-sections { display: grid; gap: 2px; margin: 0; padding: 0 10px; list-style: none; }
+.settings-sections button {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 13px 14px 12px 16px;
-  border-bottom: 1px solid var(--glass-rim);
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  text-align: left;
+  border-radius: var(--r-md);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
 }
-.review-head h2 { flex: 1; margin: 0; font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; }
-.review-close { flex: none; }
+@media (hover: hover) { .settings-sections button:hover:not(.is-active, :disabled) { color: var(--ink); background: var(--wash); } }
+.settings-sections button:active:not(:disabled) { transform: scale(0.985); }
+.settings-sections button.is-active { --hue: var(--leaf); color: var(--leaf); font-weight: 600; background: var(--leaf-tint); }
+.settings-sections button:disabled { opacity: 0.5; }
+.settings-chevron { flex: none; margin-left: auto; color: var(--muted); }
 
+.settings-panes { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; }
+.settings-panes[hidden] { display: none; }
+.settings-pane { container: settings-pane / inline-size; display: flex; flex-direction: column; grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.settings-body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 28px;
+  min-height: 0;
+  padding: 4px var(--pane-x) 24px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.settings-group { display: grid; min-width: 0; }
+.settings-group-title { margin: 0 0 2px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+/* One thing to set per row: what it is on the left, its control on the right.
+   A hairline between rows, none around them. */
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 0;
+  text-align: left;
+}
+.settings-row + .settings-row { border-top: 1px solid var(--glass-rim); }
+.settings-row > .ghost-button { flex: none; background: var(--seg-track); }
+@media (hover: hover) { .settings-row > .ghost-button:hover { background: var(--wash-strong); } }
+.settings-row-text { display: grid; gap: 3px; min-width: 0; }
+.settings-row-label { color: var(--ink); font-size: var(--fs-md); font-weight: 500; }
+.settings-row-text > p,
+.settings-row-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; text-wrap: pretty; }
+.settings-link { transition: background var(--t) var(--ease); }
+.settings-link .settings-chevron { transition: translate var(--t) var(--ease); }
+@media (hover: hover) { .settings-link:hover .settings-chevron { translate: 3px 0; } }
+
+/* One page at a time: the list, or a section over its place. */
+.settings-panel.is-narrow { --pane-x: 20px; grid-template-columns: minmax(0, 1fr); width: min(560px, 100%); }
+.is-narrow > .settings-nav { background: none; }
+.is-narrow .settings-sections { gap: 0; }
+.is-narrow .settings-sections button { min-height: 48px; font-size: var(--fs-md); }
+.is-narrow .settings-pane.is-forward { animation: page-forward var(--t-enter) var(--ease-out) both; }
+.is-narrow > .settings-nav.is-back { animation: page-back var(--t-enter) var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  .is-narrow .settings-pane.is-forward,
+  .is-narrow > .settings-nav.is-back { animation: fade-in var(--t) var(--ease) both; }
+}
+
+/* =========================================================================
+   Daily review settings. Sections rise in with the stats modal's stagger;
+   the tag picker unfolds on an animated 0fr→1fr track; the count wheel
+   reuses the split-flap digits.
+   ========================================================================= */
+/* What a settings section scrolls (its head and foot stay put). */
 .review-body {
   display: grid;
-  gap: 16px;
-  padding: 14px 16px 16px;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 22px;
+  min-height: 0;
+  padding: 4px var(--pane-x) 24px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -6360,7 +6451,7 @@ button.stats-tag-row:active { scale: 0.992; }
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 16px 14px;
+  padding: 12px var(--pane-x) 14px;
   border-top: 1px solid var(--glass-rim);
 }
 /* Live pool figure — rolls as the draft changes; warns when it hits zero. */
@@ -6385,17 +6476,13 @@ button.stats-tag-row:active { scale: 0.992; }
 .review-foot-actions { display: flex; flex: none; gap: 8px; }
 
 /* =========================================================================
-   AI access: the review dialog's surface with a list of keys, the form that
-   sets what one may do, and the lines that connect an assistant.
+   AI access: a list of keys, the form that sets what one may do, and the
+   lines that connect an assistant.
    ========================================================================= */
-.access-modal { width: min(540px, 100%); }
-.access-modal .review-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; outline: none; }
-/* A long line scrolls inside its own box instead of widening the dialog. */
-.access-modal :is(.review-body, .review-section, .access-steps) { grid-template-columns: minmax(0, 1fr); }
-.access-form { display: flex; flex-direction: column; min-height: 0; }
-.access-form .review-body { gap: 20px; }
-/* A bounded dialog on a wide screen: turning a page doesn't resize it to nothing. */
-.access-modal > .review-body { min-height: 180px; align-content: start; }
+.access-pane { display: contents; }
+/* A long line scrolls inside its own box instead of widening the panel. */
+.access-pane :is(.review-body, .review-section, .access-steps) { grid-template-columns: minmax(0, 1fr); }
+.access-form { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
 .access-lead { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.55; text-wrap: pretty; }
 .access-empty { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 0; color: var(--muted); font-size: var(--fs-sm); }
 .access-failure {
@@ -7543,7 +7630,6 @@ button.stats-tag-row:active { scale: 0.992; }
   .stats-head h2 { grid-area: title; }
   .stats-year-nav { grid-area: year; }
   .stats-close { grid-area: close; margin-right: 0; }
-  .stats-back { margin-left: 0; }
   .bulk-tag-head { padding: 14px 12px 12px; }
   .bulk-tag-form { padding: 12px; }
   .related-body { padding: 4px 4px 8px; }
@@ -7844,7 +7930,7 @@ button.stats-tag-row:active { scale: 0.992; }
 }
 
 /* ---- Semantic Search panel ----------------------------------------------
-   The feature's one bespoke surface, redesigned: 640px, two columns. The
+   The feature's one bespoke surface: two columns inside Settings. The
    left is the present tense — the dotted orb as the main figure, a headline
    that swaps as the lifecycle moves, one true progress bar and an
    expandable stage ledger under it. The right is this device's facts. One
@@ -7855,32 +7941,21 @@ button.stats-tag-row:active { scale: 0.992; }
 .model-panel {
   /* The redesign's own instruments, themed here so every rule below can
      stay literal: hairline group lines, the progress track, and the attend
-     wash the Brain button pulses onto the progress block. Its elevation is
-     every dialog's (--menu-highlight over --shadow-lg), and its filled
-     buttons wear the filled buttons' --shadow-sm. */
+     wash the Brain button pulses onto the progress block. Its filled buttons
+     wear the filled buttons' --shadow-sm. */
   --hairline: rgba(20, 27, 45, 0.1);
   --track: rgba(22, 25, 34, 0.11);
   --attend: color-mix(in srgb, var(--primary) 10%, transparent);
   --attend-rim: color-mix(in srgb, var(--primary) 34%, transparent);
 
-  display: flex;
-  flex-direction: column;
-  width: min(640px, 100%);
-  max-height: 100%;
+  display: contents;
   color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--glass-rim-strong);
-  border-radius: var(--r-xl);
-  box-shadow: var(--menu-highlight), var(--shadow-lg);
-  overflow: hidden;
-  animation: modal-in var(--t-enter) var(--ease-out) both;
 }
 :root[data-theme="dark"] .model-panel {
   --hairline: rgba(255, 255, 255, 0.1);
   --track: rgba(233, 235, 241, 0.14);
   --attend: color-mix(in srgb, var(--primary) 12%, transparent);
 }
-.overlay.is-closing .model-panel { animation: modal-out var(--t-exit) var(--ease) both; }
 
 @keyframes model-swap-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes model-swap-out { to { opacity: 0; transform: translateY(-6px); } }
@@ -7889,26 +7964,11 @@ button.stats-tag-row:active { scale: 0.992; }
   to { background: transparent; box-shadow: inset 0 0 0 1px transparent; }
 }
 
-.model-panel-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 14px 14px 20px;
-  border-bottom: 1px solid var(--hairline);
-}
-.model-panel-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  font-size: var(--fs-lg);
-  font-weight: 700;
-  letter-spacing: -0.01em;
-}
-.model-panel-close { flex: none; border-radius: var(--r-md); }
-
 /* The body is the scroll container; header and footer stay put. */
 .model-panel-scroll {
   display: grid;
+  flex: 1 1 auto;
+  align-content: start;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -8279,8 +8339,7 @@ button.stats-tag-row:active { scale: 0.992; }
   padding: 10px 16px 12px;
   border-top: 1px solid var(--hairline);
 }
-/* Only the Advanced fold: the header's × is the dialog's one way out, as in
-   Statistics, Storage and Share. */
+/* Only the Advanced fold: the ✕ is the panel's one way out. */
 .model-panel-foot > .model-fold-toggle { padding: 7px 10px; }
 
 /* The dotted thought-orb (src/lib/thinkingOrb.ts). Depth is painted from a
@@ -8305,7 +8364,7 @@ button.stats-tag-row:active { scale: 0.992; }
   --orb-far-mute: #3b4250;
 }
 
-@media (max-width: 620px) {
+@container settings-pane (max-width: 580px) {
   /* One column: the device facts fall below the stage, hairline above. */
   .model-panel-columns { grid-template-columns: minmax(0, 1fr); }
   .model-stage-col { padding: 28px 20px 24px; }
@@ -8358,7 +8417,7 @@ button.stats-tag-row:active { scale: 0.992; }
   /* --sheet-exit is how long a let-go sheet takes to leave, --sheet-exit-ease
      the spring it leaves on (useSheet); a plain close takes the standard exit. */
   .overlay:not(.lightbox).is-closing::before { animation: scrim-out var(--sheet-exit, var(--t-exit)) var(--ease) both; }
-  .overlay > :is(.confirm-card, .stats-modal, .review-modal, .model-panel, .share-modal) {
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) {
     width: 100%;
     max-height: 100%;
     padding-bottom: var(--sheet-safe-bottom);
@@ -8367,16 +8426,17 @@ button.stats-tag-row:active { scale: 0.992; }
     animation: sheet-up var(--t-enter) var(--ease-out) both;
   }
   .overlay > .confirm-card { padding-bottom: calc(16px + var(--sheet-safe-bottom)); }
+  .overlay > .settings-panel { height: 100%; }
   .overlay > .confirm-card:is(.bulk-tag-card, .related-card) { padding-bottom: var(--sheet-safe-bottom); }
-  .overlay.is-closing > :is(.confirm-card, .stats-modal, .review-modal, .model-panel, .share-modal) {
+  .overlay.is-closing > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) {
     animation: sheet-down var(--sheet-exit, var(--t-exit)) var(--sheet-exit-ease, var(--ease)) both;
   }
   /* The grabber says the sheet can be pulled down; the header row under it
      is where a pull starts at once (useSheet; the body joins when it is
      scrolled to its top). Those rows keep the touch to themselves, so the
      drag is never taken for a page pan. */
-  .overlay > :is(.confirm-card, .stats-modal, .review-modal, .model-panel, .share-modal) { position: relative; }
-  .overlay > :is(.confirm-card, .stats-modal, .review-modal, .model-panel, .share-modal)::before {
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) { position: relative; }
+  .overlay > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal)::before {
     content: "";
     position: absolute;
     top: 8px;
@@ -8392,8 +8452,7 @@ button.stats-tag-row:active { scale: 0.992; }
   .overlay > .confirm-card > h2,
   .overlay .bulk-tag-head,
   .overlay .stats-head,
-  .overlay .review-head,
-  .overlay .model-panel-head,
+  .overlay .settings-head,
   .overlay .share-head { touch-action: none; }
 }
 /* Reduced motion keeps the sheet's dissolve, carried by the scrim and the
@@ -8405,8 +8464,8 @@ button.stats-tag-row:active { scale: 0.992; }
   .overlay:not(.lightbox).is-closing { animation: none !important; }
   .overlay:not(.lightbox)::before { animation: scrim-in var(--t) var(--ease) backwards !important; }
   .overlay:not(.lightbox).is-closing::before { animation: scrim-out var(--t-fast) var(--ease) both !important; }
-  .overlay:not(.lightbox) > :is(.confirm-card, .stats-modal, .review-modal, .model-panel, .share-modal) { animation: fade-in var(--t) var(--ease) both !important; }
-  .overlay:not(.lightbox).is-closing > :is(.confirm-card, .stats-modal, .review-modal, .model-panel, .share-modal) { animation: fade-out var(--t-fast) var(--ease) both !important; }
+  .overlay:not(.lightbox) > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) { animation: fade-in var(--t) var(--ease) both !important; }
+  .overlay:not(.lightbox).is-closing > :is(.confirm-card, .stats-modal, .settings-panel, .share-modal) { animation: fade-out var(--t-fast) var(--ease) both !important; }
 }
 
 /* The semantic toggle sits between the searchbox and the filter funnel and

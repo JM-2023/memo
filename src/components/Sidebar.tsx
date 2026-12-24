@@ -9,9 +9,10 @@ import type { TagNode } from "../lib/tags";
 import type { Memo } from "../lib/types";
 import type { ThemeChoice } from "../lib/theme";
 import { Heatmap, type HeatmapPage } from "./Heatmap";
-import { LiveIcon, type LiveMark } from "./LiveIcon";
+import { LiveIcon } from "./LiveIcon";
 import { Menu } from "./Menu";
 import { CompactNumber } from "./CompactNumber";
+import { ThemeSeg } from "./PreferenceSegs";
 import { RollingText } from "./RollingText";
 import { SwapText } from "./SwapText";
 import { TagTree } from "./TagTree";
@@ -38,16 +39,9 @@ interface SidebarProps {
   onShowAll: () => void;
   onOpenTrash: () => void;
   onOpenReview: () => void;
-  onOpenReviewSettings: () => void;
-  onOpenModelSettings: () => void;
+  onOpenSettings: () => void;
   onOpenStats: () => void;
-  onOpenStorage: () => void;
   onSetTheme: (choice: ThemeChoice) => void;
-  onChangePasscode: () => void;
-  onRecoveryCode: () => void;
-  onOpenAccess: () => void;
-  onExportData: () => void;
-  onImportData: () => void;
   onLogout: () => void;
   /** Mobile drawer state; supplied by the shell so Escape can dismiss it. */
   drawerOpen?: boolean;
@@ -68,14 +62,6 @@ const PERIOD_NAMES: Record<PeriodKind, { en: string; zhThis: string; zhThat: str
   month: { en: "month", zhThis: "本月", zhThat: "这个月" },
   year: { en: "year", zhThis: "今年", zhThat: "这一年" }
 };
-
-/* One cell per choice, in the order the eye reads them: follow the system,
-   then the two fixed looks. */
-const THEME_OPTIONS: ({ choice: ThemeChoice; en: string; zh: string } & LiveMark)[] = [
-  { choice: "system", live: "monitor", hue: "sky", en: "Follow system", zh: "跟随系统" },
-  { choice: "light", live: "sun", hue: "amber", en: "Light", zh: "浅色" },
-  { choice: "dark", live: "moon", hue: "indigo", en: "Dark", zh: "深色" }
-];
 
 const GLIDE_EASING = EASE_OUT;
 
@@ -298,188 +284,33 @@ function SidebarView(props: SidebarProps) {
         >
           {(close) => (
             <>
-              {/* Theme is a choice among three, so it is shown as one — the
-                  same track the language row uses — instead of a button that
-                  named the current theme and quietly stepped to the next. */}
-              <div className="action-menu__row" data-hue="coral" role="group" aria-label={tr("Theme", "主题")}>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  close();
+                  props.onOpenSettings();
+                }}
+              >
+                <LiveIcon name="sliders" on="pointed" />
+                <SwapText id={language} className="locale-swap">
+                  {tr("Settings", "设置")}
+                </SwapText>
+              </button>
+              {/* The one setting people change by the hour stays a press away. */}
+              <div className="action-menu__row" role="group" aria-label={tr("Theme", "主题")}>
                 <LiveIcon name="contrast" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Theme", "主题")}
                 </SwapText>
-                <span className="lang-seg theme-seg" data-theme-choice={theme}>
-                  <span className="lang-seg-thumb" aria-hidden="true" />
-                  {THEME_OPTIONS.map((option) => {
-                    const active = theme === option.choice;
-                    return (
-                      <button
-                        key={option.choice}
-                        type="button"
-                        role="menuitemradio"
-                        className={active ? "is-active" : ""}
-                        data-hue={option.hue}
-                        aria-checked={active}
-                        aria-label={tr(option.en, option.zh)}
-                        {...tip.bind({ text: tr(option.en, option.zh) })}
-                        onClick={() => props.onSetTheme(option.choice)}
-                      >
-                        <LiveIcon name={option.live} on={active} size={16} />
-                      </button>
-                    );
-                  })}
-                </span>
+                <ThemeSeg theme={theme} onSetTheme={props.onSetTheme} inMenu />
               </div>
-              <div className="action-menu__row" data-hue="sky" role="group" aria-label={tr("Language", "语言")}>
-                <LiveIcon name="globe" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {tr("Language", "语言")}
-                </SwapText>
-                <span className="lang-seg" data-lang={language}>
-                  <span className="lang-seg-thumb" aria-hidden="true" />
-                  <button
-                    type="button"
-                    lang="en"
-                    role="menuitemradio"
-                    className={language === "en" ? "is-active" : ""}
-                    aria-checked={language === "en"}
-                    aria-label={tr("English interface", "英文界面")}
-                    onClick={() => setLanguage("en")}
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    lang="zh-CN"
-                    role="menuitemradio"
-                    className={language === "zh-CN" ? "is-active" : ""}
-                    aria-checked={language === "zh-CN"}
-                    aria-label={tr("Simplified Chinese interface", "简体中文界面")}
-                    onClick={() => setLanguage("zh-CN")}
-                  >
-                    中文
-                  </button>
-                </span>
-              </div>
-              <button
-                type="button"
-                role="menuitem"
-                data-hue="amber"
-                onClick={() => {
-                  close();
-                  props.onOpenReviewSettings();
-                }}
-              >
-                <LiveIcon name="sparkle" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {/* The same name as everywhere else, in this menu's Title Case. */}
-                  {tr("Daily review settings", "每日回顾设置")}
-                </SwapText>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                data-hue="rose"
-                onClick={() => {
-                  close();
-                  props.onOpenModelSettings();
-                }}
-              >
-                <LiveIcon name="brain" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {tr("Semantic search", "语义搜索")}
-                </SwapText>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                data-hue="violet"
-                onClick={() => {
-                  close();
-                  props.onChangePasscode();
-                }}
-              >
-                <LiveIcon name="lock" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {tr("Change passcode", "修改密码")}
-                </SwapText>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                data-hue="amber"
-                onClick={() => {
-                  close();
-                  props.onRecoveryCode();
-                }}
-              >
-                <LiveIcon name="key" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {tr("Recovery code", "恢复码")}
-                </SwapText>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                data-hue="coral"
-                onClick={() => {
-                  close();
-                  props.onOpenAccess();
-                }}
-              >
-                <LiveIcon name="bot" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {tr("AI access", "AI 访问")}
-                </SwapText>
-              </button>
-              <span className="action-menu__sep" />
-              <button
-                type="button"
-                role="menuitem"
-                data-hue="indigo"
-                onClick={() => {
-                  close();
-                  props.onOpenStorage();
-                }}
-              >
-                <LiveIcon name="drive" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {tr("Storage", "存储空间")}
-                </SwapText>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                data-hue="leaf"
-                onClick={() => {
-                  close();
-                  props.onExportData();
-                }}
-              >
-                <LiveIcon name="export" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {tr("Export data", "导出数据")}
-                </SwapText>
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                data-hue="cyan"
-                onClick={() => {
-                  close();
-                  props.onImportData();
-                }}
-              >
-                <LiveIcon name="import" on="pointed" />
-                <SwapText id={language} className="locale-swap">
-                  {tr("Import data", "导入数据")}
-                </SwapText>
-              </button>
               {DEMO_MODE ? (
                 // The demo's notebook lives in this browser only; this lays
                 // the sample notebook out again.
                 <button
                   type="button"
                   role="menuitem"
-                  data-hue="sky"
                   onClick={() => {
                     close();
                     void resetDemo();
@@ -495,7 +326,6 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
-                data-hue="coral"
                 onClick={() => {
                   close();
                   props.onLogout();

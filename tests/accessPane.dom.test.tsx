@@ -3,13 +3,14 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccessModal } from "../src/components/AccessModal";
+import { AccessPane } from "../src/components/settings/AccessPane";
 import { TipProvider } from "../src/components/Tip";
 import type { AccessKey } from "../src/lib/accessKeys";
 import { DEFAULT_POLICY, parseAccessKey, type AccessPolicy } from "../src/lib/accessPolicy";
 import { ApiError, AuthRequiredError } from "../src/lib/api";
 import { LanguageProvider } from "../src/lib/i18n";
 import type { Memo } from "../src/lib/types";
+import { InSettings } from "./inSettings";
 
 const mocks = vi.hoisted(() => ({
   listAccessKeys: vi.fn(),
@@ -64,13 +65,15 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
-function open(props: Partial<Parameters<typeof AccessModal>[0]> = {}) {
+function open(props: Partial<Parameters<typeof AccessPane>[0]> = {}) {
   const onClose = vi.fn();
   const onAuthLost = vi.fn();
   render(
     <LanguageProvider>
       <TipProvider>
-        <AccessModal memos={MEMOS} knownTags={["home", "work/pay", "work/plan"]} loadingMemos={false} onAuthLost={onAuthLost} onClose={onClose} {...props} />
+        <InSettings section="access" onClose={onClose}>
+          <AccessPane memos={MEMOS} knownTags={["home", "work/pay", "work/plan"]} loadingMemos={false} onAuthLost={onAuthLost} {...props} />
+        </InSettings>
       </TipProvider>
     </LanguageProvider>
   );

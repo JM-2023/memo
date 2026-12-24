@@ -1,23 +1,20 @@
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import { boopCard, useBackdropDismiss } from "../hooks/useBackdropDismiss";
-import { useKeyboardInset } from "../hooks/useKeyboardInset";
-import { useModalA11y } from "../hooks/useModalA11y";
-import { nudgeRefusal, useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
-import { useReducedMotion } from "../hooks/useReducedMotion";
-import { ApiError, AuthRequiredError, changePassword, verifyPasscode } from "../lib/api";
-import { useI18n } from "../lib/i18n";
-import { DONE_HOLD_MS } from "../lib/motion";
-import { passcodeIssueText, passcodeRuleText } from "../lib/passcodeCopy";
-import { passcodeIssue } from "../lib/passcodeRules";
-import { PasscodeField } from "./PasscodeField";
+import { nudgeRefusal } from "../../hooks/useOverlayExit";
+import { useReducedMotion } from "../../hooks/useReducedMotion";
+import { ApiError, AuthRequiredError, changePassword, verifyPasscode } from "../../lib/api";
+import { useI18n } from "../../lib/i18n";
+import { DONE_HOLD_MS } from "../../lib/motion";
+import { passcodeIssueText, passcodeRuleText } from "../../lib/passcodeCopy";
+import { passcodeIssue } from "../../lib/passcodeRules";
+import { PasscodeField } from "../PasscodeField";
+import { PaneHead, useSettingsPane } from "./SettingsShell";
 
-interface ChangePasscodeProps {
-  onClose: () => void;
+interface PasscodePaneProps {
+  /** Back to Security, nothing changed. */
+  onBack: () => void;
   onDone: () => void;
   onAuthLost: () => void;
-  /** Bumped by Back: leave as Cancel would (held while busy or while anything is typed). */
-  closeSignal?: number;
 }
 
 type Field = "current" | "next" | "confirm";
@@ -44,7 +41,7 @@ const isWrongCurrent = (cause: unknown) => cause instanceof ApiError && cause.co
  * soon as the reader moves on from it, so a typo is caught before the new
  * one has been typed twice; the change itself checks it again.
  */
-export function ChangePasscode({ onClose, onDone, onAuthLost, closeSignal }: ChangePasscodeProps) {
+export function PasscodePane({ onBack, onDone, onAuthLost }: PasscodePaneProps) {
   const { errorMessage, tr } = useI18n();
   const reducedMotion = useReducedMotion();
   const [values, setValues] = useState<Values>(EMPTY);
@@ -59,11 +56,11 @@ export function ChangePasscode({ onClose, onDone, onAuthLost, closeSignal }: Cha
   const [done, setDone] = useState(false);
   const busyLook = busy || done;
 
-  const titleId = useId();
   const leadId = useId();
   const baseId = useId();
+  const currentRef = useRef<HTMLInputElement>(null);
   const fieldRefs: Record<Field, RefObject<HTMLInputElement | null>> = {
-    current: useRef<HTMLInputElement>(null),
+    current: currentRef,
     next: useRef<HTMLInputElement>(null),
     confirm: useRef<HTMLInputElement>(null)
   };
@@ -73,45 +70,30 @@ export function ChangePasscode({ onClose, onDone, onAuthLost, closeSignal }: Cha
   const checkedRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const doneTimerRef = useRef(0);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   const authLostRef = useRef(onAuthLost);
   authLostRef.current = onAuthLost;
-  const dirtyRef = useRef(false);
-  dirtyRef.current = FIELDS.some((field) => values[field] !== "");
-
-  const overlayRef = useModalA11y<HTMLDivElement>({
-    onEscape: requestClose,
-    escapeDisabled: busyLook,
-    initialFocusRef: fieldRefs.current
+  const dirty = FIELDS.some((field) => values[field] !== "");
+  const { leave } = useSettingsPane({
+    locked: busyLook,
+    // Typed passcodes aren't thrown away by a stray tap on the backdrop, a
+    // sheet pulled down or Back; Esc and Cancel still go.
+    holds: (way) => way === "stray" && dirty,
+    step: () => {
+      onBack();
+      return true;
+    }
   });
-  const { closing, closingRef, leave } = useOverlayExit(overlayRef);
-  useKeyboardInset(overlayRef);
-  // Typed passcodes aren't thrown away by a stray tap on the backdrop, a
-  // sheet pulled down or Back; Esc, Cancel still go.
-  const backdrop = useBackdropDismiss(requestClose, { resist: () => dirtyRef.current });
-  useCloseSignal(closeSignal, requestBack);
 
   useEffect(() => {
     mountedRef.current = true;
+    currentRef.current?.focus({ preventScroll: true });
     return () => {
       mountedRef.current = false;
       window.clearTimeout(doneTimerRef.current);
     };
   }, []);
-
-  function requestClose() {
-    if (busyRef.current || closingRef.current) return;
-    leave(() => closeRef.current());
-  }
-
-  function requestBack() {
-    if (closingRef.current) return;
-    if (dirtyRef.current || busyRef.current) boopCard(overlayRef.current);
-    else requestClose();
-  }
 
   function noteFor(field: Field, judged: Flags): Note | null {
     const { current, next, confirm } = values;
@@ -170,7 +152,7 @@ export function ChangePasscode({ onClose, onDone, onAuthLost, closeSignal }: Cha
   }
 
   async function submit() {
-    if (busyRef.current || closingRef.current) return;
+    if (busyRef.current) return;
     setFormError(null);
     // Enter in a field moves on to the next empty one before anything is
     // judged; a press that skipped a field is refused there.
@@ -196,7 +178,7 @@ export function ChangePasscode({ onClose, onDone, onAuthLost, closeSignal }: Cha
       await changePassword(current, next);
       leaving = true;
       if (!mountedRef.current) return;
-      // The button says it went through for a beat, then the dialog leaves.
+      // The button says it went through for a beat, then the panel leaves.
       setDone(true);
       doneTimerRef.current = window.setTimeout(() => {
         if (mountedRef.current) leave(() => doneRef.current());
@@ -235,103 +217,96 @@ export function ChangePasscode({ onClose, onDone, onAuthLost, closeSignal }: Cha
   const names: Record<Field, string> = { current: "current-password", next: "new-password", confirm: "confirm-password" };
 
   return (
-    <div
-      ref={overlayRef}
-      className={`overlay${closing ? " is-closing" : ""}`}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      aria-describedby={leadId}
-      aria-busy={busyLook || undefined}
-      tabIndex={-1}
-      {...backdrop}
-    >
-      <div className="confirm-card passcode-card" onClick={(event) => event.stopPropagation()}>
-        <h2 id={titleId}>{tr("Change passcode", "修改密码")}</h2>
-        <p id={leadId} className={formError ? "is-error" : undefined} role={formError ? "alert" : undefined}>
-          {formError ?? tr("Your other signed-in devices will ask for the new passcode.", "修改后，其他已登录的设备需要输入新密码。")}
-        </p>
-        <form
-          className="passcode-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          {/* Password-only forms save more reliably with a fixed account name. */}
-          <input type="text" name="username" autoComplete="username" value="MEMO" readOnly hidden />
-          {FIELDS.map((field) => {
-            const id = `${baseId}-${field}`;
-            const noteId = `${id}-note`;
-            const hintId = `${id}-hint`;
-            const judged = noteFor(field, touched);
-            const note = capsIn === field && judged?.tone !== "error" ? { text: tr("Caps Lock is on.", "大写锁定已打开"), tone: "caps" as const } : judged;
-            return (
-              <div key={field} className="passcode-row">
-                {field === "next" ? (
-                  // The rule stands under its label from the start, so every
-                  // note row below a field opens empty and the three groups
-                  // keep one rhythm.
-                  <div className="passcode-label">
+    <>
+      <PaneHead title={tr("Change passcode", "修改密码")} onBack={onBack} backLabel={tr("Back to Security", "返回安全")} backDisabled={busyLook} />
+      <div className="settings-body scroll-edges">
+        <div className="passcode-card">
+          <p id={leadId} className={formError ? "is-error" : undefined} role={formError ? "alert" : undefined}>
+            {formError ?? tr("Your other signed-in devices will ask for the new passcode.", "修改后，其他已登录的设备需要输入新密码。")}
+          </p>
+          <form
+            className="passcode-form"
+            aria-describedby={leadId}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            {/* Password-only forms save more reliably with a fixed account name. */}
+            <input type="text" name="username" autoComplete="username" value="MEMO" readOnly hidden />
+            {FIELDS.map((field) => {
+              const id = `${baseId}-${field}`;
+              const noteId = `${id}-note`;
+              const hintId = `${id}-hint`;
+              const judged = noteFor(field, touched);
+              const note = capsIn === field && judged?.tone !== "error" ? { text: tr("Caps Lock is on.", "大写锁定已打开"), tone: "caps" as const } : judged;
+              return (
+                <div key={field} className="passcode-row">
+                  {field === "next" ? (
+                    // The rule stands under its label from the start, so every
+                    // note row below a field opens empty and the three groups
+                    // keep one rhythm.
+                    <div className="passcode-label">
+                      <label htmlFor={id}>{labels[field]}</label>
+                      <p id={hintId} className="passcode-hint">
+                        {passcodeRuleText(tr)}
+                      </p>
+                    </div>
+                  ) : (
                     <label htmlFor={id}>{labels[field]}</label>
-                    <p id={hintId} className="passcode-hint">
-                      {passcodeRuleText(tr)}
-                    </p>
-                  </div>
-                ) : (
-                  <label htmlFor={id}>{labels[field]}</label>
-                )}
-                <PasscodeField
-                  ref={fieldRefs[field]}
-                  id={id}
-                  name={names[field]}
-                  value={values[field]}
-                  onChange={(value) => setField(field, value)}
-                  autoComplete={field === "current" ? "current-password" : "new-password"}
-                  enterKeyHint={field === "confirm" ? "done" : "next"}
-                  invalid={judged?.tone === "error"}
-                  describedBy={field === "next" ? `${hintId} ${noteId}` : noteId}
-                  readOnly={busyLook}
-                  onCapsLock={(on) => setCapsIn((shown) => (on ? field : shown === field ? null : shown))}
-                  onBlur={() => {
-                    if (values[field]) setTouched((previous) => (previous[field] ? previous : { ...previous, [field]: true }));
-                    if (field === "current") checkCurrent();
-                  }}
-                />
-                {/* Always there, so a note arriving or leaving never moves
-                    the fields below it. */}
-                <p id={noteId} className={`passcode-note${note ? ` is-${note.tone}` : ""}`} aria-live="polite">
-                  {note ? (
-                    <span key={`${note.tone}:${note.text}`}>
-                      {note.tone === "ok" ? <Check size={13} aria-hidden="true" /> : null}
-                      {note.text}
-                    </span>
-                  ) : null}
-                </p>
-              </div>
-            );
-          })}
-          <div className="confirm-actions">
-            <button type="button" className="ghost-button" onClick={requestClose} disabled={busyLook}>
-              {tr("Cancel", "取消")}
-            </button>
-            <button type="submit" className={`accent-button${busyLook ? " is-busy" : ""}`} disabled={busyLook}>
-              <span className="busy-swap" data-done={done || undefined}>
-                <span aria-hidden={busyLook || undefined}>{tr("Change passcode", "修改密码")}</span>
-                <span aria-hidden={!busyLook || done || undefined}>
-                  <Loader2 size={14} className="spin busy-spinner" aria-hidden="true" />
-                  {tr("Changing…", "正在修改…")}
+                  )}
+                  <PasscodeField
+                    ref={fieldRefs[field]}
+                    id={id}
+                    name={names[field]}
+                    value={values[field]}
+                    onChange={(value) => setField(field, value)}
+                    autoComplete={field === "current" ? "current-password" : "new-password"}
+                    enterKeyHint={field === "confirm" ? "done" : "next"}
+                    invalid={judged?.tone === "error"}
+                    describedBy={field === "next" ? `${hintId} ${noteId}` : noteId}
+                    readOnly={busyLook}
+                    onCapsLock={(on) => setCapsIn((shown) => (on ? field : shown === field ? null : shown))}
+                    onBlur={() => {
+                      if (values[field]) setTouched((previous) => (previous[field] ? previous : { ...previous, [field]: true }));
+                      if (field === "current") checkCurrent();
+                    }}
+                  />
+                  {/* Always there, so a note arriving or leaving never moves
+                      the fields below it. */}
+                  <p id={noteId} className={`passcode-note${note ? ` is-${note.tone}` : ""}`} aria-live="polite">
+                    {note ? (
+                      <span key={`${note.tone}:${note.text}`}>
+                        {note.tone === "ok" ? <Check size={13} aria-hidden="true" /> : null}
+                        {note.text}
+                      </span>
+                    ) : null}
+                  </p>
+                </div>
+              );
+            })}
+            <div className="confirm-actions">
+              <button type="button" className="ghost-button" onClick={onBack} disabled={busyLook}>
+                {tr("Cancel", "取消")}
+              </button>
+              <button type="submit" className={`accent-button${busyLook ? " is-busy" : ""}`} disabled={busyLook}>
+                <span className="busy-swap" data-done={done || undefined}>
+                  <span aria-hidden={busyLook || undefined}>{tr("Change passcode", "修改密码")}</span>
+                  <span aria-hidden={!busyLook || done || undefined}>
+                    <Loader2 size={14} className="spin busy-spinner" aria-hidden="true" />
+                    {tr("Changing…", "正在修改…")}
+                  </span>
+                  <span aria-hidden={!done || undefined}>
+                    <Check size={14} className="busy-spinner" aria-hidden="true" />
+                    {tr("Changed", "已修改")}
+                  </span>
                 </span>
-                <span aria-hidden={!done || undefined}>
-                  <Check size={14} className="busy-spinner" aria-hidden="true" />
-                  {tr("Changed", "已修改")}
-                </span>
-              </span>
-            </button>
-          </div>
-        </form>
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

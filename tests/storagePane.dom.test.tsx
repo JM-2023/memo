@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { StorageModal } from "../src/components/StorageModal";
+import { StoragePane } from "../src/components/settings/StoragePane";
 import { TipProvider } from "../src/components/Tip";
 import { ApiError, type StorageReport } from "../src/lib/api";
 import { LanguageProvider } from "../src/lib/i18n";
@@ -13,6 +13,7 @@ import { memoVectorsOf } from "../src/lib/semanticNeighbors";
 import { forgetSimilarPairs } from "../src/lib/similarPairs";
 import type { Memo, MemoImage } from "../src/lib/types";
 import { imageServer, openTestVault } from "./notebook";
+import { InSettings } from "./inSettings";
 
 const DAY = 86_400_000;
 
@@ -59,7 +60,7 @@ function storageReport(overrides: Partial<StorageReport> = {}): StorageReport {
   };
 }
 
-function renderStorage(props: Partial<Parameters<typeof StorageModal>[0]> = {}) {
+function renderStorage(props: Partial<Parameters<typeof StoragePane>[0]> & { onClose?: () => void } = {}) {
   const handlers = {
     loadReport: vi.fn(async () => storageReport()),
     onClose: vi.fn(),
@@ -70,7 +71,9 @@ function renderStorage(props: Partial<Parameters<typeof StorageModal>[0]> = {}) 
   };
   const view = render(
     <Providers>
-      <StorageModal memos={memos} {...handlers} />
+      <InSettings section="storage" onClose={handlers.onClose}>
+        <StoragePane memos={memos} {...handlers} />
+      </InSettings>
     </Providers>
   );
   return { ...view, ...handlers };
@@ -230,8 +233,8 @@ describe("duplicates", () => {
     expect(document.querySelectorAll(".dupe-open")).toHaveLength(0);
 
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
-    const dialog = screen.getByRole("dialog", { name: "Storage" });
-    expect(within(dialog).getByRole("heading", { level: 2 }).textContent).toBe("Duplicates");
+    // The panel is named after the page it shows.
+    expect(screen.getByRole("dialog", { name: "Duplicates" })).toBeTruthy();
     await waitFor(() => expect(document.activeElement?.textContent).toBe("Duplicates"));
     expect(screen.getByRole("heading", { name: "Very similar" })).toBeTruthy();
     expect(screen.getByText("1 group")).toBeTruthy();
@@ -240,36 +243,14 @@ describe("duplicates", () => {
 
     // Esc steps back to Storage rather than closing the panel.
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-    expect(within(dialog).getByRole("heading", { level: 2 }).textContent).toBe("Storage");
+    expect(screen.getByRole("dialog", { name: "Storage" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Very similar" })).toBeNull();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Review" })));
 
     // And the chevron does the same.
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     fireEvent.click(screen.getByRole("button", { name: "Back to Storage" }));
-    expect(within(dialog).getByRole("heading", { level: 2 }).textContent).toBe("Storage");
-  });
-
-  it("holds Storage at the panel's height while Duplicates is open, and lets it go on the way back", async () => {
-    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!;
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-      configurable: true,
-      get(this: HTMLElement) {
-        return this.classList.contains("storage-pages") ? 612 : 0;
-      }
-    });
-    try {
-      renderStorage({ vectors: nearCopies(), semanticStatus: "ready" });
-      fireEvent.click(await screen.findByRole("button", { name: "Review" }));
-      const storagePage = document.querySelector<HTMLElement>(".storage-page.is-away")!;
-      // A bin pressed on Duplicates grows Storage's Trash line out of sight:
-      // held, it can't lift the sheet.
-      expect(storagePage.style.height).toBe("612px");
-      fireEvent.click(screen.getByRole("button", { name: "Back to Storage" }));
-      expect(storagePage.style.height).toBe("");
-    } finally {
-      Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeight);
-    }
+    expect(screen.getByRole("dialog", { name: "Storage" })).toBeTruthy();
   });
 
   it("opens a memo from the Duplicates page once the panel has left", async () => {
@@ -297,7 +278,9 @@ describe("duplicates", () => {
     };
     const view = render(
       <Providers>
-        <StorageModal memos={notebook} {...handlers} />
+        <InSettings section="storage" onClose={handlers.onClose}>
+          <StoragePane memos={notebook} {...handlers} />
+        </InSettings>
       </Providers>
     );
     const line = await screen.findByText((_, element) => element?.classList.contains("dupe-line") ?? false);
@@ -319,7 +302,9 @@ describe("duplicates", () => {
     const trashedAt = new Date(now).toISOString();
     view.rerender(
       <Providers>
-        <StorageModal memos={notebook.map((item) => (item.id === "one" ? { ...item, deletedAt: trashedAt } : item))} {...handlers} />
+        <InSettings section="storage" onClose={handlers.onClose}>
+          <StoragePane memos={notebook.map((item) => (item.id === "one" ? { ...item, deletedAt: trashedAt } : item))} {...handlers} />
+        </InSettings>
       </Providers>
     );
     const left = screen.getAllByRole("button", { name: /^Move to Trash/ });

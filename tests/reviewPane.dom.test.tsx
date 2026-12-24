@@ -8,10 +8,11 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ReviewSettingsModal } from "../src/components/ReviewSettingsModal";
+import { ReviewPane } from "../src/components/settings/ReviewPane";
 import { LanguageProvider } from "../src/lib/i18n";
 import type { ReviewSettings } from "../src/lib/review";
 import type { Memo } from "../src/lib/types";
+import { InSettings } from "./inSettings";
 
 function memo(id: string, content: string): Memo {
   const at = "2026-07-16T08:00:00.000Z";
@@ -25,13 +26,9 @@ function renderModal(settings: Partial<ReviewSettings> = {}) {
   const onSave = vi.fn();
   const view = render(
     <LanguageProvider>
-      <ReviewSettingsModal
-        settings={{ scope: "include", tags: [], range: "all", count: 10, ...settings }}
-        memos={memos}
-        knownTags={knownTags}
-        onSave={onSave}
-        onClose={vi.fn()}
-      />
+      <InSettings section="review">
+        <ReviewPane settings={{ scope: "include", tags: [], range: "all", count: 10, ...settings }} memos={memos} knownTags={knownTags} onSave={onSave} />
+      </InSettings>
     </LanguageProvider>
   );
   return { onSave, view };
@@ -122,20 +119,24 @@ describe("review settings save", () => {
 describe("review settings with unsaved changes", () => {
   function renderDirty(closeSignal = 0) {
     const onClose = vi.fn();
-    const props = { settings: { scope: "all", tags: [], range: "all", count: 10 } as ReviewSettings, memos, knownTags, onSave: vi.fn(), onClose };
+    const props = { settings: { scope: "all", tags: [], range: "all", count: 10 } as ReviewSettings, memos, knownTags, onSave: vi.fn() };
     const view = render(
       <LanguageProvider>
-        <ReviewSettingsModal {...props} closeSignal={closeSignal} />
+        <InSettings section="review" onClose={onClose} closeSignal={closeSignal}>
+          <ReviewPane {...props} />
+        </InSettings>
       </LanguageProvider>
     );
     fireEvent.click(screen.getByRole("radio", { name: "Past month" }));
     const rerenderWith = (signal: number) =>
       view.rerender(
         <LanguageProvider>
-          <ReviewSettingsModal {...props} closeSignal={signal} />
+          <InSettings section="review" onClose={onClose} closeSignal={signal}>
+          <ReviewPane {...props} />
+        </InSettings>
         </LanguageProvider>
       );
-    return { onClose, rerenderWith, overlay: screen.getByRole("dialog", { name: "Daily review settings" }) };
+    return { onClose, rerenderWith, overlay: screen.getByRole("dialog", { name: "Daily review" }) };
   }
 
   it("boops instead of closing on a backdrop click or Back", () => {
@@ -148,7 +149,7 @@ describe("review settings with unsaved changes", () => {
     expect(card.classList.contains("is-flash")).toBe(true);
     rerenderWith(1);
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog", { name: "Daily review settings" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Daily review" })).toBeTruthy();
   });
 
   it("still closes from Cancel, ✕ and Escape", () => {
@@ -171,10 +172,12 @@ describe("review settings with unsaved changes", () => {
     const onClose = vi.fn();
     render(
       <LanguageProvider>
-        <ReviewSettingsModal settings={{ scope: "all", tags: [], range: "all", count: 10 }} memos={memos} knownTags={knownTags} onSave={vi.fn()} onClose={onClose} />
+        <InSettings section="review" onClose={onClose}>
+          <ReviewPane settings={{ scope: "all", tags: [], range: "all", count: 10 }} memos={memos} knownTags={knownTags} onSave={vi.fn()} />
+        </InSettings>
       </LanguageProvider>
     );
-    const overlay = screen.getByRole("dialog", { name: "Daily review settings" });
+    const overlay = screen.getByRole("dialog", { name: "Daily review" });
     fireEvent.pointerDown(overlay);
     fireEvent.click(overlay);
     expect(onClose).toHaveBeenCalledTimes(1);

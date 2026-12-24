@@ -5,12 +5,13 @@ import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
-import { ChangePasscode } from "../src/components/ChangePasscode";
+import { PasscodePane } from "../src/components/settings/PasscodePane";
 import { LoginScreen } from "../src/components/LoginScreen";
 import { TipProvider } from "../src/components/Tip";
 import { ApiError, AuthRequiredError } from "../src/lib/api";
 import { defaultLanguage, LanguageProvider } from "../src/lib/i18n";
 import type { Memo } from "../src/lib/types";
+import { InSettings } from "./inSettings";
 
 const mocks = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),
@@ -513,7 +514,9 @@ describe("changing the passcode", () => {
     const onAuthLost = vi.fn();
     render(
       <Providers>
-        <ChangePasscode onClose={onClose} onDone={onDone} onAuthLost={onAuthLost} />
+        <InSettings section="security" page="passcode">
+          <PasscodePane onBack={onClose} onDone={onDone} onAuthLost={onAuthLost} />
+        </InSettings>
       </Providers>
     );
     return {

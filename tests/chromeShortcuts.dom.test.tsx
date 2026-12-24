@@ -243,14 +243,9 @@ describe("sidebar memory", () => {
     onShowAll: vi.fn(),
     onOpenTrash: vi.fn(),
     onOpenReview: vi.fn(),
-    onOpenReviewSettings: vi.fn(),
-    onOpenModelSettings: vi.fn(),
+    onOpenSettings: vi.fn(),
     onOpenStats: vi.fn(),
-    onOpenStorage: vi.fn(),
     onSetTheme: vi.fn(),
-    onChangePasscode: vi.fn(),
-    onExportData: vi.fn(),
-    onImportData: vi.fn(),
     onLogout: vi.fn()
   };
 

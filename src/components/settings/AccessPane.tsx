@@ -1,29 +1,23 @@
-import { ArrowLeft, KeyRound, Loader2, Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { boopCard, useBackdropDismiss } from "../hooks/useBackdropDismiss";
-import { useKeyboardInset } from "../hooks/useKeyboardInset";
-import { useModalA11y } from "../hooks/useModalA11y";
-import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
-import { describePolicy } from "../lib/accessCopy";
-import { createAccessKey, listAccessKeys, pauseAccessKey, revokeAccessKey, syncAccessShares, updateAccessKey, type AccessKey } from "../lib/accessKeys";
-import { DEFAULT_POLICY, serverRules } from "../lib/accessPolicy";
-import { ApiError, AuthRequiredError } from "../lib/api";
-import { formatTime } from "../lib/dates";
-import { useI18n } from "../lib/i18n";
-import type { Memo } from "../lib/types";
-import { AccessKeyForm, type AccessDraft } from "./AccessKeyForm";
-import { AccessKeySetup } from "./AccessKeySetup";
+import { KeyRound, Loader2, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { describePolicy } from "../../lib/accessCopy";
+import { createAccessKey, listAccessKeys, pauseAccessKey, revokeAccessKey, syncAccessShares, updateAccessKey, type AccessKey } from "../../lib/accessKeys";
+import { DEFAULT_POLICY, serverRules } from "../../lib/accessPolicy";
+import { ApiError, AuthRequiredError } from "../../lib/api";
+import { formatTime } from "../../lib/dates";
+import { useI18n } from "../../lib/i18n";
+import type { Memo } from "../../lib/types";
+import { AccessKeyForm, type AccessDraft } from "../AccessKeyForm";
+import { AccessKeySetup } from "../AccessKeySetup";
+import { PaneHead, useSettingsPane } from "./SettingsShell";
 
-interface AccessModalProps {
+export interface AccessPaneProps {
   /** The notebook as the server holds it, Trash included. */
   memos: Memo[];
   knownTags: string[];
   /** Older memos are still on their way: a key would miss them. */
   loadingMemos: boolean;
   onAuthLost: () => void;
-  onClose: () => void;
-  /** Bumped by Back: step back a page, then leave. */
-  closeSignal?: number;
 }
 
 type View = { kind: "list" } | { kind: "form"; key: AccessKey | null } | { kind: "setup"; key: AccessKey };
@@ -36,7 +30,7 @@ const ARM_BEAT_MS = 450;
  * and how to connect one. The rules decide which memos a key can open; this
  * device seals those for it (lib/accessKeys.ts).
  */
-export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClose, closeSignal = 0 }: AccessModalProps) {
+export function AccessPane({ memos, knownTags, loadingMemos, onAuthLost }: AccessPaneProps) {
   const { count, errorMessage, locale, tr } = useI18n();
   const [keys, setKeys] = useState<AccessKey[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -48,22 +42,20 @@ export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClos
   const armedAtRef = useRef(0);
   const dirtyRef = useRef(false);
   const mountedRef = useRef(true);
-  const titleId = useId();
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const latest = useRef({ memos, loadingMemos, onAuthLost, onClose, errorMessage, tr });
-  latest.current = { memos, loadingMemos, onAuthLost, onClose, errorMessage, tr };
+  const latest = useRef({ memos, loadingMemos, onAuthLost, errorMessage, tr });
+  latest.current = { memos, loadingMemos, onAuthLost, errorMessage, tr };
 
-  const overlayRef = useModalA11y<HTMLDivElement>({ onEscape: requestStep, escapeDisabled: busy !== null, initialFocusRef: closeButtonRef });
-  const { closing, leave } = useOverlayExit(overlayRef);
-  useKeyboardInset(overlayRef);
-  const holds = () => busy !== null || (view.kind === "form" && dirtyRef.current);
-  const backdrop = useBackdropDismiss(requestClose, { resist: holds });
-  useCloseSignal(closeSignal, requestBack);
-
-  function requestClose() {
-    if (busy === null) leave(() => latest.current.onClose());
-  }
+  useSettingsPane({
+    locked: busy !== null,
+    // A half-filled form isn't thrown away by a stray tap or Back.
+    holds: (way) => way === "stray" && view.kind === "form" && dirtyRef.current,
+    step: () => {
+      if (view.kind === "list") return false;
+      show({ kind: "list" });
+      return true;
+    }
+  });
 
   const show = useCallback((next: View) => {
     dirtyRef.current = false;
@@ -78,17 +70,6 @@ export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClos
     if (previousView.current !== view) titleRef.current?.focus({ preventScroll: true });
     previousView.current = view;
   }, [view]);
-
-  /** Esc and the arrow: one page back, then out. */
-  function requestStep() {
-    if (view.kind === "list") requestClose();
-    else show({ kind: "list" });
-  }
-
-  function requestBack() {
-    if (holds()) boopCard(overlayRef.current);
-    else requestStep();
-  }
 
   const load = useCallback(async () => {
     const listed = await listAccessKeys();
@@ -265,97 +246,80 @@ export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClos
   }
 
   return (
-    <div
-      ref={overlayRef}
-      className={`overlay access-overlay${closing ? " is-closing" : ""}`}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      aria-busy={busy !== null || undefined}
-      tabIndex={-1}
-      {...backdrop}
-    >
-      <div className="review-modal access-modal" onClick={(event) => event.stopPropagation()}>
-        <header className="review-head">
-          {view.kind !== "list" ? (
-            <button type="button" className="icon-button" onClick={requestStep} disabled={busy === "save"} aria-label={tr("Back to all keys", "返回密钥列表")}>
-              <ArrowLeft size={18} aria-hidden="true" />
-            </button>
-          ) : null}
-          <h2 id={titleId} ref={titleRef} tabIndex={-1}>
-            {title}
-          </h2>
-          <button ref={closeButtonRef} type="button" className="icon-button review-close" onClick={requestClose} aria-label={tr("Close", "关闭")}>
-            <X size={18} aria-hidden="true" />
-          </button>
-        </header>
-        {failure ? (
-          <p className="access-failure" role="alert">
-            {failure}
-          </p>
-        ) : null}
+    <div className="access-pane">
+      <PaneHead
+        title={title}
+        titleRef={titleRef}
+        onBack={view.kind !== "list" ? () => show({ kind: "list" }) : undefined}
+        backLabel={tr("Back to all keys", "返回密钥列表")}
+        backDisabled={busy === "save"}
+      />
+      {failure ? (
+        <p className="access-failure" role="alert">
+          {failure}
+        </p>
+      ) : null}
 
-        {view.kind === "form" ? (
-          <AccessKeyForm
-            key={view.key?.id ?? "new"}
-            initial={view.key ? { name: view.key.name, policy: view.key.policy } : { name: "", policy: DEFAULT_POLICY }}
-            accessId={view.key?.id ?? ""}
-            memos={memos}
-            knownTags={knownTags}
-            busy={busy === "save"}
-            submitLabel={view.key ? tr("Save", "保存") : tr("Create key", "创建密钥")}
-            onDirty={(dirty) => (dirtyRef.current = dirty)}
-            onCancel={() => show({ kind: "list" })}
-            onSubmit={(draft) => void save(draft)}
-          />
-        ) : view.kind === "setup" ? (
-          <>
-            <AccessKeySetup key={view.key.id} access={view.key} />
-            <footer className="review-foot">
-              <p className="review-note">{describePolicy(view.key.policy, tr, locale).join(" · ")}</p>
-              <div className="review-foot-actions">
-                <button type="button" className="accent-button" onClick={() => show({ kind: "list" })}>
-                  {tr("Done", "完成")}
-                </button>
-              </div>
-            </footer>
-          </>
-        ) : (
-          <>
-            <div className="review-body">
-              <p className="access-lead">
-                {tr(
-                  "Let an AI assistant work with your memos over MCP. Each key opens only what you allow, and the memos are decrypted on the computer the assistant runs on, never on this server. What it reads there does go to the AI’s provider.",
-                  "通过 MCP 让 AI 助手使用你的笔记。每个密钥只能打开你允许的内容，笔记在运行 AI 的那台电脑上解密，服务器始终看不到。AI 读到的内容会发给它的服务商。"
-                )}
-              </p>
-              {keys === null ? (
-                failure === null ? (
-                  <p className="access-empty" role="status">
-                    <Loader2 size={16} className="spin" aria-hidden="true" />
-                    {tr("Loading…", "正在加载…")}
-                  </p>
-                ) : null
-              ) : keys.length === 0 ? (
-                <p className="access-empty">{tr("No access keys yet.", "还没有访问密钥")}</p>
-              ) : (
-                <ul className="access-keys">{keys.map(renderKey)}</ul>
-              )}
+      {view.kind === "form" ? (
+        <AccessKeyForm
+          key={view.key?.id ?? "new"}
+          initial={view.key ? { name: view.key.name, policy: view.key.policy } : { name: "", policy: DEFAULT_POLICY }}
+          accessId={view.key?.id ?? ""}
+          memos={memos}
+          knownTags={knownTags}
+          busy={busy === "save"}
+          submitLabel={view.key ? tr("Save", "保存") : tr("Create key", "创建密钥")}
+          onDirty={(dirty) => (dirtyRef.current = dirty)}
+          onCancel={() => show({ kind: "list" })}
+          onSubmit={(draft) => void save(draft)}
+        />
+      ) : view.kind === "setup" ? (
+        <>
+          <AccessKeySetup key={view.key.id} access={view.key} />
+          <footer className="review-foot">
+            <p className="review-note">{describePolicy(view.key.policy, tr, locale).join(" · ")}</p>
+            <div className="review-foot-actions">
+              <button type="button" className="accent-button" onClick={() => show({ kind: "list" })}>
+                {tr("Done", "完成")}
+              </button>
             </div>
-            <footer className="review-foot">
-              <p className="review-note" aria-live="polite">
-                {loadingMemos ? tr("Older memos are still loading.", "较早的笔记仍在加载") : ""}
-              </p>
-              <div className="review-foot-actions">
-                <button type="button" className="accent-button access-new" onClick={() => show({ kind: "form", key: null })} disabled={keys === null || busy !== null}>
-                  <Plus size={15} aria-hidden="true" />
-                  {tr("New access key", "新建访问密钥")}
-                </button>
-              </div>
-            </footer>
-          </>
-        )}
-      </div>
+          </footer>
+        </>
+      ) : (
+        <>
+          <div className="review-body">
+            <p className="access-lead">
+              {tr(
+                "Let an AI assistant work with your memos over MCP. Each key opens only what you allow, and the memos are decrypted on the computer the assistant runs on, never on this server. What it reads there does go to the AI’s provider.",
+                "通过 MCP 让 AI 助手使用你的笔记。每个密钥只能打开你允许的内容，笔记在运行 AI 的那台电脑上解密，服务器始终看不到。AI 读到的内容会发给它的服务商。"
+              )}
+            </p>
+            {keys === null ? (
+              failure === null ? (
+                <p className="access-empty" role="status">
+                  <Loader2 size={16} className="spin" aria-hidden="true" />
+                  {tr("Loading…", "正在加载…")}
+                </p>
+              ) : null
+            ) : keys.length === 0 ? (
+              <p className="access-empty">{tr("No access keys yet.", "还没有访问密钥")}</p>
+            ) : (
+              <ul className="access-keys">{keys.map(renderKey)}</ul>
+            )}
+          </div>
+          <footer className="review-foot">
+            <p className="review-note" aria-live="polite">
+              {loadingMemos ? tr("Older memos are still loading.", "较早的笔记仍在加载") : ""}
+            </p>
+            <div className="review-foot-actions">
+              <button type="button" className="accent-button access-new" onClick={() => show({ kind: "form", key: null })} disabled={keys === null || busy !== null}>
+                <Plus size={15} aria-hidden="true" />
+                {tr("New access key", "新建访问密钥")}
+              </button>
+            </div>
+          </footer>
+        </>
+      )}
     </div>
   );
 }

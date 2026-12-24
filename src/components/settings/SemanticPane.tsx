@@ -1,17 +1,14 @@
-import { ChevronDown, Download, FileDown, RefreshCw, Trash2, Upload, X } from "lucide-react";
+import { ChevronDown, Download, FileDown, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
-import { useModalA11y } from "../hooks/useModalA11y";
-import { useReducedMotion } from "../hooks/useReducedMotion";
-import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
+import { useReducedMotion } from "../../hooks/useReducedMotion";
 import {
   useSemanticProgress,
   type SemanticProgressSource,
   type SemanticQueryProgress,
   type SemanticSearchStatus
-} from "../hooks/useSemanticSearch";
-import { useI18n } from "../lib/i18n";
-import { T_SLOW } from "../lib/motion";
+} from "../../hooks/useSemanticSearch";
+import { useI18n } from "../../lib/i18n";
+import { T_SLOW } from "../../lib/motion";
 import {
   cancelModelDownload,
   classifyModelFailure,
@@ -21,16 +18,16 @@ import {
   startModelDownload,
   useModelDownload,
   type ModelFailureCause
-} from "../lib/modelDownload";
-import { clearModelFiles, importModelFiles, presentModelFiles, readModelFileBytes, type MirrorFailure } from "../lib/modelLoader";
-import { MODEL_MANIFEST, modelTotalBytes, type ModelFileSpec } from "../lib/modelManifest";
-import { getModelRuntimeProgress, resetModelRuntime, subscribeModelRuntimeProgress } from "../lib/modelRuntime";
-import { deleteSemanticIndexDb, EMBED_BATCH_TEXTS, type SemanticIndexProgress } from "../lib/semanticIndex";
-import type { OrbState } from "../lib/thinkingOrb";
-import { ThinkingOrb } from "./ThinkingOrb";
+} from "../../lib/modelDownload";
+import { clearModelFiles, importModelFiles, presentModelFiles, readModelFileBytes, type MirrorFailure } from "../../lib/modelLoader";
+import { MODEL_MANIFEST, modelTotalBytes, type ModelFileSpec } from "../../lib/modelManifest";
+import { getModelRuntimeProgress, resetModelRuntime, subscribeModelRuntimeProgress } from "../../lib/modelRuntime";
+import { deleteSemanticIndexDb, EMBED_BATCH_TEXTS, type SemanticIndexProgress } from "../../lib/semanticIndex";
+import type { OrbState } from "../../lib/thinkingOrb";
+import { ThinkingOrb } from "../ThinkingOrb";
+import { PaneHead, useSettingsPane } from "./SettingsShell";
 
-interface ModelSettingsModalProps {
-  onClose: () => void;
+export interface SemanticPaneProps {
   onModelCleared: () => void;
   /** Completes a Brain-toggle request that first had to download the model. */
   onModelReady?: () => void;
@@ -57,8 +54,6 @@ interface ModelSettingsModalProps {
    * the progress block plays its attention wash and is scrolled into view.
    */
   attend?: number;
-  /** Bumped by Back: leave as the ✕ would (a download keeps running). */
-  closeSignal?: number;
 }
 
 /** What only this panel instance knows: it is still reading the device, or
@@ -162,7 +157,7 @@ interface Subline {
 }
 
 /**
- * The Semantic Search panel, redesigned: a 640px surface split into the
+ * Semantic search's settings, split into the
  * present tense (left — the orb, one true progress bar, an expandable stage
  * list) and this device's facts (right). Downloading, verifying, activating,
  * importing and exporting the on-device embedding model all live here;
@@ -170,8 +165,7 @@ interface Subline {
  * The download itself belongs to the app, not the panel: closing this
  * surface leaves it running, and reopening picks the live progress back up.
  */
-export function ModelSettingsModal({
-  onClose,
+export function SemanticPane({
   onModelCleared,
   onModelReady,
   onSemanticRetry,
@@ -184,9 +178,8 @@ export function ModelSettingsModal({
   semanticIndexedMemos = 0,
   semanticRebuilding = false,
   semanticQuery = "",
-  attend = 0,
-  closeSignal
-}: ModelSettingsModalProps) {
+  attend = 0
+}: SemanticPaneProps) {
   const { tr, formatNumber } = useI18n();
   const runtimeProgress = useSyncExternalStore(
     subscribeModelRuntimeProgress,
@@ -212,7 +205,6 @@ export function ModelSettingsModal({
   const [stagesOpen, setStagesOpen] = useState(false);
   const [advOpen, setAdvOpen] = useState(false);
 
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const progressBlockRef = useRef<HTMLDivElement>(null);
@@ -232,8 +224,6 @@ export function ModelSettingsModal({
   const disposedRef = useRef(false);
   const readyReportedRef = useRef(false);
   const cancelledHereRef = useRef(false);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
   const modelReadyRef = useRef(onModelReady);
   modelReadyRef.current = onModelReady;
 
@@ -281,14 +271,7 @@ export function ModelSettingsModal({
     modelReadyRef.current?.();
   }, [downloadPhase]);
 
-  function requestClose() {
-    leave(() => closeRef.current());
-  }
-
-  const overlayRef = useModalA11y<HTMLDivElement>({ onEscape: requestClose, initialFocusRef: closeButtonRef });
-  const { closing, leave } = useOverlayExit(overlayRef);
-  const backdrop = useBackdropDismiss(requestClose);
-  useCloseSignal(closeSignal, requestClose);
+  useSettingsPane();
 
   async function handleImport(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -902,413 +885,392 @@ export function ModelSettingsModal({
   }, [advOpen, revealUnfolding]);
 
   return (
-    <div
-      ref={overlayRef}
-      className={`overlay review-overlay${closing ? " is-closing" : ""}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label={tr("Semantic search", "语义搜索")}
-      tabIndex={-1}
-      {...backdrop}
-    >
-      <div className="model-panel" onClick={(event) => event.stopPropagation()}>
-        <header className="model-panel-head">
-          <h2 className="model-panel-title">{tr("Semantic search", "语义搜索")}</h2>
-          <button
-            ref={closeButtonRef}
-            type="button"
-            className="icon-button model-panel-close"
-            onClick={requestClose}
-            aria-label={tr("Close", "关闭")}
-          >
-            <X size={18} aria-hidden="true" />
-          </button>
-        </header>
+    <div className="model-panel">
+      <PaneHead title={tr("Semantic search", "语义搜索")} />
 
-        <div ref={scrollRef} className="model-panel-scroll scroll-edges">
-          <div className="model-panel-columns">
-            <div className="model-stage-col">
-              <ThinkingOrb state={ORB[stateId]} size={112} mute={orbMute} />
-              {/* The live region holds only the words that name the state:
-                  the headline and the subline's words, which change with the
-                  state. The figures that tick inside one — the index count per
-                  batch, the time left — are drawn aria-hidden here and read
-                  from the progressbar's value text, so neither the bar nor a
-                  batch re-announces the panel. */}
-              <div className="model-live" role="status" aria-live="polite">
-                <span className="model-headline-swap">
-                  <span key={stateId} className="model-headline">
-                    {headline}
-                  </span>
-                  {oldHeadline ? (
-                    <span
-                      key={`out-${oldHeadline.serial}`}
-                      className="model-headline-prev"
-                      aria-hidden="true"
-                      onAnimationEnd={() => setOldHeadline(null)}
-                    >
-                      {oldHeadline.text}
-                    </span>
-                  ) : null}
+      <div ref={scrollRef} className="model-panel-scroll scroll-edges">
+        <div className="model-panel-columns">
+          <div className="model-stage-col">
+            <ThinkingOrb state={ORB[stateId]} size={112} mute={orbMute} />
+            {/* The live region holds only the words that name the state:
+                the headline and the subline's words, which change with the
+                state. The figures that tick inside one — the index count per
+                batch, the time left — are drawn aria-hidden here and read
+                from the progressbar's value text, so neither the bar nor a
+                batch re-announces the panel. */}
+            <div className="model-live" role="status" aria-live="polite">
+              <span className="model-headline-swap">
+                <span key={stateId} className="model-headline">
+                  {headline}
                 </span>
-                <p key={`sub-${stateId}`} className="model-subline">
-                  {subline.lead ? <span aria-hidden="true">{subline.lead}</span> : null}
-                  {subline.text}
-                  {subline.tail ? <span aria-hidden="true">{subline.tail}</span> : null}
-                </p>
-              </div>
+                {oldHeadline ? (
+                  <span
+                    key={`out-${oldHeadline.serial}`}
+                    className="model-headline-prev"
+                    aria-hidden="true"
+                    onAnimationEnd={() => setOldHeadline(null)}
+                  >
+                    {oldHeadline.text}
+                  </span>
+                ) : null}
+              </span>
+              <p key={`sub-${stateId}`} className="model-subline">
+                {subline.lead ? <span aria-hidden="true">{subline.lead}</span> : null}
+                {subline.text}
+                {subline.tail ? <span aria-hidden="true">{subline.tail}</span> : null}
+              </p>
+            </div>
 
-              <div
-                ref={progressBlockRef}
-                className={`model-collapse model-progress-collapse${showProgress ? " is-open" : ""}`}
-              >
-                <div>
-                  <div className="model-progress-pad">
-                    <div
-                      key={`box-${stateId}-${attend}`}
-                      className={`model-progress-box${attend > 0 ? " is-attend" : ""}`}
-                    >
-                      <div className="model-progress-top">
-                        <span key={`label-${stateId}`} className="model-progress-label">
-                          {progress.label}
-                        </span>
-                        <span className="model-progress-value">{progress.value}</span>
-                      </div>
-                      <div
-                        className="model-progress-track"
-                        {...(showProgress
-                          ? {
-                              role: "progressbar",
-                              "aria-valuemin": 0,
-                              "aria-valuemax": 100,
-                              "aria-valuenow": Math.max(0, Math.min(100, Math.round(progress.percent))),
-                              // The time left is said here, out of the live line.
-                              "aria-valuetext":
-                                stateId === "downloading" && etaLine ? tr(`${progress.value}, ${etaLine}`, `${progress.value}，${etaLine}`) : progress.value,
-                              "aria-label": progress.label
-                            }
-                          : {})}
-                      >
-                        <span
-                          className="model-progress-fill"
-                          style={{ width: `${Math.max(0, Math.min(100, progress.percent)).toFixed(2)}%` }}
-                        />
-                      </div>
-                      <p className="model-progress-meta">{progress.meta}</p>
+            <div
+              ref={progressBlockRef}
+              className={`model-collapse model-progress-collapse${showProgress ? " is-open" : ""}`}
+            >
+              <div>
+                <div className="model-progress-pad">
+                  <div
+                    key={`box-${stateId}-${attend}`}
+                    className={`model-progress-box${attend > 0 ? " is-attend" : ""}`}
+                  >
+                    <div className="model-progress-top">
+                      <span key={`label-${stateId}`} className="model-progress-label">
+                        {progress.label}
+                      </span>
+                      <span className="model-progress-value">{progress.value}</span>
                     </div>
+                    <div
+                      className="model-progress-track"
+                      {...(showProgress
+                        ? {
+                            role: "progressbar",
+                            "aria-valuemin": 0,
+                            "aria-valuemax": 100,
+                            "aria-valuenow": Math.max(0, Math.min(100, Math.round(progress.percent))),
+                            // The time left is said here, out of the live line.
+                            "aria-valuetext":
+                              stateId === "downloading" && etaLine ? tr(`${progress.value}, ${etaLine}`, `${progress.value}，${etaLine}`) : progress.value,
+                            "aria-label": progress.label
+                          }
+                        : {})}
+                    >
+                      <span
+                        className="model-progress-fill"
+                        style={{ width: `${Math.max(0, Math.min(100, progress.percent)).toFixed(2)}%` }}
+                      />
+                    </div>
+                    <p className="model-progress-meta">{progress.meta}</p>
+                  </div>
 
-                    <div className="model-stages">
-                      <div className="model-stages-bar">
+                  <div className="model-stages">
+                    <div className="model-stages-bar">
+                      <button
+                        type="button"
+                        className="model-fold-toggle"
+                        aria-expanded={stagesOpen}
+                        aria-controls="model-stage-list"
+                        onClick={() => setStagesOpen((open) => !open)}
+                      >
+                        <ChevronDown size={14} className="model-caret" aria-hidden="true" />
+                        {tr("Stages", "阶段")}
+                      </button>
+                      {/* Stopping is a pause, not a loss — verified files
+                          stay — so it wears the quiet ghost, never red. */}
+                      {canCancel ? (
                         <button
                           type="button"
-                          className="model-fold-toggle"
-                          aria-expanded={stagesOpen}
-                          aria-controls="model-stage-list"
-                          onClick={() => setStagesOpen((open) => !open)}
+                          className="ghost-button model-cancel-download"
+                          aria-label={tr("Cancel the download", "取消下载")}
+                          onClick={() => {
+                            cancelledHereRef.current = true;
+                            cancelModelDownload();
+                          }}
                         >
-                          <ChevronDown size={14} className="model-caret" aria-hidden="true" />
-                          {tr("Stages", "阶段")}
+                          {tr("Cancel", "取消")}
                         </button>
-                        {/* Stopping is a pause, not a loss — verified files
-                            stay — so it wears the quiet ghost, never red. */}
-                        {canCancel ? (
-                          <button
-                            type="button"
-                            className="ghost-button model-cancel-download"
-                            aria-label={tr("Cancel the download", "取消下载")}
-                            onClick={() => {
-                              cancelledHereRef.current = true;
-                              cancelModelDownload();
-                            }}
-                          >
-                            {tr("Cancel", "取消")}
-                          </button>
-                        ) : null}
-                      </div>
-                      <div
-                        ref={stagesRegionRef}
-                        id="model-stage-list"
-                        className={`model-collapse model-stages-collapse${stagesOpen && showProgress ? " is-open" : ""}`}
-                      >
-                        <div>
-                          <div key={`stages-${stateId}`} className="model-stage-list">
-                            {progress.stages.map((stage) => (
-                              <div key={stage.name} className="model-stage-row" data-tone={stage.tone}>
-                                <span className="model-stage-dot" aria-hidden="true" />
-                                <span className="model-stage-name">{stage.name}</span>
-                                <span className="model-stage-note">{stage.note}</span>
-                              </div>
-                            ))}
-                          </div>
+                      ) : null}
+                    </div>
+                    <div
+                      ref={stagesRegionRef}
+                      id="model-stage-list"
+                      className={`model-collapse model-stages-collapse${stagesOpen && showProgress ? " is-open" : ""}`}
+                    >
+                      <div>
+                        <div key={`stages-${stateId}`} className="model-stage-list">
+                          {progress.stages.map((stage) => (
+                            <div key={stage.name} className="model-stage-row" data-tone={stage.tone}>
+                              <span className="model-stage-dot" aria-hidden="true" />
+                              <span className="model-stage-name">{stage.name}</span>
+                              <span className="model-stage-note">{stage.note}</span>
+                            </div>
+                          ))}
                         </div>
                       </div>
                     </div>
                   </div>
                 </div>
               </div>
+            </div>
 
-              <div
-                ref={actionRegionRef}
-                className={`model-collapse model-action-collapse${showAction ? " is-open" : ""}`}
-              >
-                <div>
-                  <div className="model-action-row">
-                    <button ref={actionButtonRef} type="button" className="model-cta" onClick={onAction}>
-                      {stateId === "failed" ? (
-                        <RefreshCw size={15} aria-hidden="true" />
-                      ) : (
-                        <Download size={15} aria-hidden="true" />
-                      )}
-                      {actionLabel}
-                    </button>
-                    {actionNote ? <span className="model-action-note">{actionNote}</span> : null}
-                  </div>
-                </div>
-              </div>
-
-              <div
-                ref={rebuildRegionRef}
-                className={`model-collapse model-rebuild-collapse${showRebuild ? " is-open" : ""}${
-                  showAction ? " is-tight" : ""
-                }`}
-              >
-                <div>
-                  {confirmingRebuild ? (
-                    <div
-                      key="rebuild-confirm"
-                      className="model-rebuild-row is-confirming"
-                      role="group"
-                      aria-label={tr("Confirm rebuilding the index", "确认重建索引")}
-                    >
-                      <span className="model-rebuild-ask">{rebuildAsk}</span>
-                      {/* The pair travels together, so a narrow column drops
-                          both buttons below the ask instead of splitting them. */}
-                      <span className="model-rebuild-actions">
-                        <button
-                          ref={rebuildConfirmRef}
-                          type="button"
-                          className="ghost-button model-rebuild-cancel"
-                          onClick={() => {
-                            returnFocusRef.current = "rebuild";
-                            setConfirmingRebuild(false);
-                          }}
-                        >
-                          {tr("Cancel", "取消")}
-                        </button>
-                        <button
-                          type="button"
-                          className="model-rebuild-go"
-                          onClick={() => {
-                            setConfirmingRebuild(false);
-                            onSemanticReindex?.();
-                          }}
-                        >
-                          {tr("Rebuild", "重建")}
-                        </button>
-                      </span>
-                    </div>
-                  ) : (
-                    <div key="rebuild-rest" className="model-rebuild-row">
-                      <button
-                        ref={rebuildButtonRef}
-                        type="button"
-                        className="model-wash-button model-rebuild-button"
-                        onClick={() => setConfirmingRebuild(true)}
-                      >
-                        <RefreshCw size={14} className="model-rebuild-icon" aria-hidden="true" />
-                        {tr("Rebuild index", "重建索引")}
-                      </button>
-                      <span className="model-action-note">{rebuildNote}</span>
-                    </div>
-                  )}
+            <div
+              ref={actionRegionRef}
+              className={`model-collapse model-action-collapse${showAction ? " is-open" : ""}`}
+            >
+              <div>
+                <div className="model-action-row">
+                  <button ref={actionButtonRef} type="button" className="model-cta" onClick={onAction}>
+                    {stateId === "failed" ? (
+                      <RefreshCw size={15} aria-hidden="true" />
+                    ) : (
+                      <Download size={15} aria-hidden="true" />
+                    )}
+                    {actionLabel}
+                  </button>
+                  {actionNote ? <span className="model-action-note">{actionNote}</span> : null}
                 </div>
               </div>
             </div>
 
-            <aside className="model-device-col">
-              <span className="model-device-title">{tr("On this device", "本机")}</span>
-              <div className="model-device-field">
-                <span>{tr("Model", "模型")}</span>
-                <code>{MODEL_MANIFEST.version}</code>
-              </div>
-              <div className="model-device-field">
-                <span>{tr("Verified files", "已验证文件")}</span>
-                <b className="model-device-files">{filesLine}</b>
-              </div>
-              <div className="model-device-field">
-                <span>{tr("Semantic index", "语义索引")}</span>
-                <b className="model-device-files">{indexFact}</b>
-              </div>
-              <span className="model-device-caps">{tr("Understands 52 languages", "支持 52 种语言")}</span>
-              <p className="model-device-note">
-                {tr(
-                  "Every file is checked against a pinned SHA-256 hash before it is stored. Memo text and embeddings never leave this device.",
-                  "每个文件在存储前都会核对固定的 SHA-256 哈希；笔记文本和向量不会离开此设备。"
+            <div
+              ref={rebuildRegionRef}
+              className={`model-collapse model-rebuild-collapse${showRebuild ? " is-open" : ""}${
+                showAction ? " is-tight" : ""
+              }`}
+            >
+              <div>
+                {confirmingRebuild ? (
+                  <div
+                    key="rebuild-confirm"
+                    className="model-rebuild-row is-confirming"
+                    role="group"
+                    aria-label={tr("Confirm rebuilding the index", "确认重建索引")}
+                  >
+                    <span className="model-rebuild-ask">{rebuildAsk}</span>
+                    {/* The pair travels together, so a narrow column drops
+                        both buttons below the ask instead of splitting them. */}
+                    <span className="model-rebuild-actions">
+                      <button
+                        ref={rebuildConfirmRef}
+                        type="button"
+                        className="ghost-button model-rebuild-cancel"
+                        onClick={() => {
+                          returnFocusRef.current = "rebuild";
+                          setConfirmingRebuild(false);
+                        }}
+                      >
+                        {tr("Cancel", "取消")}
+                      </button>
+                      <button
+                        type="button"
+                        className="model-rebuild-go"
+                        onClick={() => {
+                          setConfirmingRebuild(false);
+                          onSemanticReindex?.();
+                        }}
+                      >
+                        {tr("Rebuild", "重建")}
+                      </button>
+                    </span>
+                  </div>
+                ) : (
+                  <div key="rebuild-rest" className="model-rebuild-row">
+                    <button
+                      ref={rebuildButtonRef}
+                      type="button"
+                      className="model-wash-button model-rebuild-button"
+                      onClick={() => setConfirmingRebuild(true)}
+                    >
+                      <RefreshCw size={14} className="model-rebuild-icon" aria-hidden="true" />
+                      {tr("Rebuild index", "重建索引")}
+                    </button>
+                    <span className="model-action-note">{rebuildNote}</span>
+                  </div>
                 )}
-              </p>
-            </aside>
+              </div>
+            </div>
           </div>
 
-          <div
-            ref={advRegionRef}
-            id="model-advanced"
-            className={`model-collapse model-adv-collapse${advOpen ? " is-open" : ""}`}
-          >
-            <div>
-              <div className="model-adv">
-                <div className="model-adv-head">
-                  <span className="model-adv-title">{tr("Device storage", "设备存储")}</span>
-                  <span className="model-adv-total">{storageLine}</span>
-                </div>
-                <div className="model-files">
-                  {MODEL_MANIFEST.files.map((file) => {
-                    const here = displayStored.has(file.requestPath);
-                    return (
-                      <div key={file.requestPath} className="model-file-row">
-                        <span className={`model-file-dot${here ? " is-present" : ""}`} aria-hidden="true" />
-                        <span className="model-file-name">{file.asset}</span>
-                        <span className="model-file-size">{fileSize(file.bytes)}</span>
-                        <button
-                          type="button"
-                          className={`icon-button model-file-save${here ? "" : " is-absent"}`}
-                          disabled={!present.has(file.requestPath) || busy}
-                          onClick={() => void handleExportFile(file)}
-                          aria-label={tr(`Save ${file.asset} to a file`, `将 ${file.asset} 保存为文件`)}
-                        >
-                          <FileDown size={15} aria-hidden="true" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-                <span className="model-adv-caps">{tr("384 dimensions · 8-bit quantized", "384 维 · 8 位量化")}</span>
-                {errorDetail ? (
-                  /* The raw reason, for whoever needs it — beside the ledger,
-                     never in the headline. */
-                  <div className="model-error-detail">
-                    <span className="model-error-detail-label">{tr("Last error", "最近一次错误")}</span>
-                    <ul className="model-failures">
-                      {errorDetail.failures.length > 0 ? (
-                        errorDetail.failures.map((failure) => (
-                          <li key={failure.url}>
-                            {failureHost(failure.url)} — {failure.reason}
-                          </li>
-                        ))
-                      ) : (
-                        <li>{errorDetail.message}</li>
-                      )}
-                    </ul>
-                  </div>
-                ) : null}
-                <div className="model-adv-actions">
-                  <button
-                    type="button"
-                    className="model-wash-button"
-                    disabled={busy}
-                    onClick={() => importInputRef.current?.click()}
-                  >
-                    <Upload size={15} aria-hidden="true" />
-                    {tr("Import files", "导入文件")}
-                  </button>
-                  <button
-                    ref={clearButtonRef}
-                    type="button"
-                    className="model-wash-button is-danger"
-                    disabled={present.size === 0 || busy}
-                    onClick={() => setConfirmingClear(true)}
-                  >
-                    <Trash2 size={15} aria-hidden="true" />
-                    {tr("Clear model", "清除模型")}
-                  </button>
-                </div>
-                {/* Notes and the inline confirm fold open and shut on the
-                    grid-rows track like every other block here, both ways:
-                    mounted outright they grew the ledger ~90px in a frame and
-                    vanished the same way. Each keeps its words while it folds
-                    shut, and the status lines stand in the page from the start
-                    so a screen reader hears them arrive. */}
-                <div className={`model-collapse model-note-collapse${importNote ? " is-open" : ""}`}>
-                  <div>
-                    <p className="model-note" role="status">
-                      <span aria-hidden={!importNote || undefined}>{importNote ?? lastImportNoteRef.current}</span>
-                    </p>
-                  </div>
-                </div>
-                <div className={`model-collapse model-note-collapse${clearNote ? " is-open" : ""}`}>
-                  <div>
-                    <p className="model-note model-clear-note" role="status">
-                      <span aria-hidden={!clearNote || undefined}>{clearNote ?? lastClearNoteRef.current}</span>
-                    </p>
-                  </div>
-                </div>
-                <div
-                  ref={clearRegionRef}
-                  className={`model-collapse model-clear-collapse${confirmingClear ? " is-open" : ""}`}
-                  aria-hidden={!confirmingClear || undefined}
-                >
-                  <div>
-                    {/* A plain row, as the rebuild's ask is: the question in ink,
-                        what it costs in grey, and the one red on the button
-                        that does it. */}
-                    <div className="model-clear-confirm" role="group" aria-label={tr("Confirm clearing the model", "确认清除模型")}>
-                      <span className="model-clear-confirm-copy">
-                        <strong>{tr("Clear model from this device?", "从此设备清除模型？")}</strong>
-                        <span>
-                          {tr(
-                            "This removes the model files and encrypted semantic index. You can download them again later.",
-                            "这会删除模型文件和加密语义索引，之后仍可重新下载。"
-                          )}
-                        </span>
-                      </span>
-                      <span className="model-clear-confirm-actions">
-                        <button
-                          ref={clearCancelRef}
-                          type="button"
-                          className="ghost-button"
-                          onClick={() => {
-                            returnFocusRef.current = "clear";
-                            setConfirmingClear(false);
-                          }}
-                        >
-                          {tr("Cancel", "取消")}
-                        </button>
-                        <button type="button" className="danger-button" onClick={() => void clearModel()}>
-                          {tr("Clear model", "清除模型")}
-                        </button>
-                      </span>
+          <aside className="model-device-col">
+            <span className="model-device-title">{tr("On this device", "本机")}</span>
+            <div className="model-device-field">
+              <span>{tr("Model", "模型")}</span>
+              <code>{MODEL_MANIFEST.version}</code>
+            </div>
+            <div className="model-device-field">
+              <span>{tr("Verified files", "已验证文件")}</span>
+              <b className="model-device-files">{filesLine}</b>
+            </div>
+            <div className="model-device-field">
+              <span>{tr("Semantic index", "语义索引")}</span>
+              <b className="model-device-files">{indexFact}</b>
+            </div>
+            <span className="model-device-caps">{tr("Understands 52 languages", "支持 52 种语言")}</span>
+            <p className="model-device-note">
+              {tr(
+                "Every file is checked against a pinned SHA-256 hash before it is stored. Memo text and embeddings never leave this device.",
+                "每个文件在存储前都会核对固定的 SHA-256 哈希；笔记文本和向量不会离开此设备。"
+              )}
+            </p>
+          </aside>
+        </div>
+
+        <div
+          ref={advRegionRef}
+          id="model-advanced"
+          className={`model-collapse model-adv-collapse${advOpen ? " is-open" : ""}`}
+        >
+          <div>
+            <div className="model-adv">
+              <div className="model-adv-head">
+                <span className="model-adv-title">{tr("Device storage", "设备存储")}</span>
+                <span className="model-adv-total">{storageLine}</span>
+              </div>
+              <div className="model-files">
+                {MODEL_MANIFEST.files.map((file) => {
+                  const here = displayStored.has(file.requestPath);
+                  return (
+                    <div key={file.requestPath} className="model-file-row">
+                      <span className={`model-file-dot${here ? " is-present" : ""}`} aria-hidden="true" />
+                      <span className="model-file-name">{file.asset}</span>
+                      <span className="model-file-size">{fileSize(file.bytes)}</span>
+                      <button
+                        type="button"
+                        className={`icon-button model-file-save${here ? "" : " is-absent"}`}
+                        disabled={!present.has(file.requestPath) || busy}
+                        onClick={() => void handleExportFile(file)}
+                        aria-label={tr(`Save ${file.asset} to a file`, `将 ${file.asset} 保存为文件`)}
+                      >
+                        <FileDown size={15} aria-hidden="true" />
+                      </button>
                     </div>
+                  );
+                })}
+              </div>
+              <span className="model-adv-caps">{tr("384 dimensions · 8-bit quantized", "384 维 · 8 位量化")}</span>
+              {errorDetail ? (
+                /* The raw reason, for whoever needs it — beside the ledger,
+                   never in the headline. */
+                <div className="model-error-detail">
+                  <span className="model-error-detail-label">{tr("Last error", "最近一次错误")}</span>
+                  <ul className="model-failures">
+                    {errorDetail.failures.length > 0 ? (
+                      errorDetail.failures.map((failure) => (
+                        <li key={failure.url}>
+                          {failureHost(failure.url)} — {failure.reason}
+                        </li>
+                      ))
+                    ) : (
+                      <li>{errorDetail.message}</li>
+                    )}
+                  </ul>
+                </div>
+              ) : null}
+              <div className="model-adv-actions">
+                <button
+                  type="button"
+                  className="model-wash-button"
+                  disabled={busy}
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  <Upload size={15} aria-hidden="true" />
+                  {tr("Import files", "导入文件")}
+                </button>
+                <button
+                  ref={clearButtonRef}
+                  type="button"
+                  className="model-wash-button is-danger"
+                  disabled={present.size === 0 || busy}
+                  onClick={() => setConfirmingClear(true)}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  {tr("Clear model", "清除模型")}
+                </button>
+              </div>
+              {/* Notes and the inline confirm fold open and shut on the
+                  grid-rows track like every other block here, both ways:
+                  mounted outright they grew the ledger ~90px in a frame and
+                  vanished the same way. Each keeps its words while it folds
+                  shut, and the status lines stand in the page from the start
+                  so a screen reader hears them arrive. */}
+              <div className={`model-collapse model-note-collapse${importNote ? " is-open" : ""}`}>
+                <div>
+                  <p className="model-note" role="status">
+                    <span aria-hidden={!importNote || undefined}>{importNote ?? lastImportNoteRef.current}</span>
+                  </p>
+                </div>
+              </div>
+              <div className={`model-collapse model-note-collapse${clearNote ? " is-open" : ""}`}>
+                <div>
+                  <p className="model-note model-clear-note" role="status">
+                    <span aria-hidden={!clearNote || undefined}>{clearNote ?? lastClearNoteRef.current}</span>
+                  </p>
+                </div>
+              </div>
+              <div
+                ref={clearRegionRef}
+                className={`model-collapse model-clear-collapse${confirmingClear ? " is-open" : ""}`}
+                aria-hidden={!confirmingClear || undefined}
+              >
+                <div>
+                  {/* A plain row, as the rebuild's ask is: the question in ink,
+                      what it costs in grey, and the one red on the button
+                      that does it. */}
+                  <div className="model-clear-confirm" role="group" aria-label={tr("Confirm clearing the model", "确认清除模型")}>
+                    <span className="model-clear-confirm-copy">
+                      <strong>{tr("Clear model from this device?", "从此设备清除模型？")}</strong>
+                      <span>
+                        {tr(
+                          "This removes the model files and encrypted semantic index. You can download them again later.",
+                          "这会删除模型文件和加密语义索引，之后仍可重新下载。"
+                        )}
+                      </span>
+                    </span>
+                    <span className="model-clear-confirm-actions">
+                      <button
+                        ref={clearCancelRef}
+                        type="button"
+                        className="ghost-button"
+                        onClick={() => {
+                          returnFocusRef.current = "clear";
+                          setConfirmingClear(false);
+                        }}
+                      >
+                        {tr("Cancel", "取消")}
+                      </button>
+                      <button type="button" className="danger-button" onClick={() => void clearModel()}>
+                        {tr("Clear model", "清除模型")}
+                      </button>
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
-
-        <footer className="model-panel-foot">
-          <button
-            type="button"
-            className="model-fold-toggle"
-            aria-expanded={advOpen}
-            aria-controls="model-advanced"
-            onClick={() => setAdvOpen((open) => !open)}
-          >
-            <ChevronDown size={14} className="model-caret" aria-hidden="true" />
-            {tr("Advanced", "高级")}
-          </button>
-        </footer>
-
-        <input
-          ref={importInputRef}
-          type="file"
-          multiple
-          hidden
-          onChange={(event) => {
-            const files = event.target.files;
-            void handleImport(files);
-            event.target.value = "";
-          }}
-        />
       </div>
+
+      <footer className="model-panel-foot">
+        <button
+          type="button"
+          className="model-fold-toggle"
+          aria-expanded={advOpen}
+          aria-controls="model-advanced"
+          onClick={() => setAdvOpen((open) => !open)}
+        >
+          <ChevronDown size={14} className="model-caret" aria-hidden="true" />
+          {tr("Advanced", "高级")}
+        </button>
+      </footer>
+
+      <input
+        ref={importInputRef}
+        type="file"
+        multiple
+        hidden
+        onChange={(event) => {
+          const files = event.target.files;
+          void handleImport(files);
+          event.target.value = "";
+        }}
+      />
     </div>
   );
 }

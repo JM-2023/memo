@@ -23,8 +23,6 @@ import {
 } from "lucide-react";
 import { Component, lazy, memo as reactMemo, startTransition, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { ChangePasscode } from "./components/ChangePasscode";
-import { RecoveryCodeDialog } from "./components/RecoveryCodeDialog";
 import { UpgradeScreen } from "./components/UpgradeScreen";
 import { BulkTagDialog } from "./components/BulkTagDialog";
 import { ComposeFab } from "./components/ComposeFab";
@@ -47,6 +45,7 @@ import { ScrollTopButton } from "./components/ScrollTopButton";
 import { FACET_ROWS, SearchFilter, type FilterOpenTarget } from "./components/SearchFilter";
 import { useSearchJump, type JumpRow } from "./components/SearchJump";
 import { SendStatus, sendStatusLabel, sendStatusTone, type SendStatusKind } from "./components/SendStatus";
+import type { SettingsPlace } from "./components/settings/SettingsShell";
 import { ShortcutsSheet } from "./components/ShortcutsSheet";
 import { Sidebar } from "./components/Sidebar";
 import { SwapText } from "./components/SwapText";
@@ -848,17 +847,11 @@ const SMALL_FEED = 24;
 const lazyLoaders = {
   share: () => import("./components/ShareDialog"),
   stats: () => import("./components/StatsModal"),
-  storage: () => import("./components/StorageModal"),
-  access: () => import("./components/AccessModal"),
-  review: () => import("./components/ReviewSettingsModal"),
-  model: () => import("./components/ModelSettingsModal")
+  settings: () => import("./components/settings/SettingsDialog")
 };
 const ShareDialog = lazy(() => lazyLoaders.share().then((module) => ({ default: module.ShareDialog })));
 const StatsModal = lazy(() => lazyLoaders.stats().then((module) => ({ default: module.StatsModal })));
-const StorageModal = lazy(() => lazyLoaders.storage().then((module) => ({ default: module.StorageModal })));
-const AccessModal = lazy(() => lazyLoaders.access().then((module) => ({ default: module.AccessModal })));
-const ReviewSettingsModal = lazy(() => lazyLoaders.review().then((module) => ({ default: module.ReviewSettingsModal })));
-const ModelSettingsModal = lazy(() => lazyLoaders.model().then((module) => ({ default: module.ModelSettingsModal })));
+const SettingsDialog = lazy(() => lazyLoaders.settings().then((module) => ({ default: module.SettingsDialog })));
 
 function prefetchLazyDialogs(): () => void {
   const run = () => {
@@ -1206,8 +1199,8 @@ export default function App() {
     }
     return next;
   }, []);
-  const [reviewSettingsOpen, setReviewSettingsOpen] = useState(false);
-  const [modelSettingsOpen, setModelSettingsOpen] = useState(false);
+  /** Where the Settings panel stands; null while it is closed. */
+  const [settings, setSettings] = useState<SettingsPlace | null>(null);
   // Non-zero when the Brain button opened the panel to show unfinished work:
   // the panel washes its progress block and scrolls it into view. Reset on
   // close so a plain menu open stays quiet.
@@ -1358,13 +1351,11 @@ export default function App() {
   // Memo being shared as an image card; holds a snapshot until dismissed.
   const [shareMemo, setShareMemo] = useState<Memo | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
-  const [storageOpen, setStorageOpen] = useState(false);
   // Back over an open Stats panel or lightbox asks it to leave with its own
   // exit (bumped here, watched by both) rather than unmounting it mid-frame.
   const [layerCloseSignal, setLayerCloseSignal] = useState(0);
-  const [changingPasscode, setChangingPasscode] = useState(false);
-  const [recoveryCodeOpen, setRecoveryCodeOpen] = useState(false);
-  const [accessOpen, setAccessOpen] = useState(false);
+  /** Sync and sending wait while the passcode page is open: the change re-seals the session under them. */
+  const changingPasscode = settings?.page === "passcode";
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1643,14 +1634,9 @@ export default function App() {
     setLightbox(null);
     setShareMemo(null);
     setStatsOpen(false);
-    setStorageOpen(false);
-    setReviewSettingsOpen(false);
-    setModelSettingsOpen(false);
+    setSettings(null);
     setModelSettingsAttend(0);
     setEnableSemanticWhenReady(false);
-    setChangingPasscode(false);
-    setRecoveryCodeOpen(false);
-    setAccessOpen(false);
     setConfirmLogout(false);
     setDrawerOpen(false);
     setDrawerClosing(false);
@@ -2561,7 +2547,7 @@ export default function App() {
     if (semantic.status !== "model-missing") return;
     setSemanticOn(false);
     setEnableSemanticWhenReady(true);
-    setModelSettingsOpen(true);
+    setSettings({ section: "semantic" });
   }, [semantic.status]);
 
   // The live feed lenses, for async work that lands later (checkbox toggle
@@ -2653,7 +2639,7 @@ export default function App() {
   // One vector per memo, from the index semantic search keeps: built only
   // while a surface that compares memos is up, and cached on the index object
   // (lib/semanticNeighbors), so reopening one costs nothing.
-  const comparingMemos = relatedMemo !== null || storageOpen || tagMemo !== null || bulkTagOpen;
+  const comparingMemos = relatedMemo !== null || settings?.section === "storage" || tagMemo !== null || bulkTagOpen;
   const semanticVectors = useMemo(
     () => (comparingMemos && semantic.index ? memoVectorsOf(semantic.index) : null),
     [comparingMemos, semantic.index]
@@ -3954,32 +3940,25 @@ export default function App() {
     bulkTagOpen ||
     tagMemo !== null ||
     relatedMemo !== null ||
-    reviewSettingsOpen ||
-    modelSettingsOpen ||
     importTarget !== null ||
     renameTagTarget !== null ||
     revealTag !== null ||
     savingFilter ||
-    changingPasscode ||
-    recoveryCodeOpen ||
     confirmLogout ||
     shortcutsOpen;
   const dialogMayRefuse =
     shareMemo !== null ||
     bulkTagOpen ||
     tagMemo !== null ||
-    reviewSettingsOpen ||
     importTarget !== null ||
     renameTagTarget !== null ||
     revealTag !== null ||
     savingFilter ||
-    changingPasscode ||
-    recoveryCodeOpen ||
     confirmLogout;
   useLayer(drawerOpen, () => closeDrawer(), { leaving: drawerClosing });
   useLayer(statsOpen, () => setLayerCloseSignal((count) => count + 1), { coversBottom: true });
-  useLayer(storageOpen, () => setLayerCloseSignal((count) => count + 1), { coversBottom: true });
-  useLayer(accessOpen, () => setLayerCloseSignal((count) => count + 1), { mayRefuse: true, coversBottom: true });
+  // Back steps through the panel's own pages first, so its entry stays until it has really closed.
+  useLayer(settings !== null, () => setLayerCloseSignal((count) => count + 1), { mayRefuse: true, coversBottom: true });
   useLayer(lightbox !== null, () => setLayerCloseSignal((count) => count + 1));
   useLayer(dialogUp, () => setDialogCloseSignal((count) => count + 1), { mayRefuse: dialogMayRefuse, coversBottom: true });
 
@@ -4047,7 +4026,6 @@ export default function App() {
     for (const layer of standingLayers().reverse()) layer.close();
     if (drawerOpen) closeDrawer();
     setStatsOpen(false);
-    setStorageOpen(false);
     setLightbox(null);
     if (lensesEqual(lens, current)) {
       if (entry?.place) restoreFeedPlace(entry.place);
@@ -4110,8 +4088,23 @@ export default function App() {
     return () => window.clearTimeout(layerBackTimerRef.current);
   }, [phase, layerOpen]);
 
+  function closeSettings() {
+    setSettings(null);
+    setModelSettingsAttend(0);
+    setEnableSemanticWhenReady(false);
+  }
+
+  function navigateSettings(place: SettingsPlace) {
+    if (place.page === "passcode" && !changingPasscode) {
+      sessionEpochRef.current += 1;
+      passcodeChangesRef.current += 1;
+      changingPasscodeRef.current = true;
+    }
+    setSettings(place);
+  }
+
   function handleSaveReviewSettings(next: ReviewSettings) {
-    setReviewSettingsOpen(false);
+    setSettings(null);
     showToast(tr("Saved daily review settings", "已保存每日回顾设置"));
     adoptReviewSettings(next);
   }
@@ -5482,7 +5475,7 @@ export default function App() {
    */
   function storageFullHelp(cause: unknown): ToastOptions {
     if (!(cause instanceof ApiError) || cause.code !== "STORAGE_FULL") return {};
-    return { action: { label: tr("Free up space", "释放空间"), run: () => setStorageOpen(true), movesFocus: true } };
+    return { action: { label: tr("Free up space", "释放空间"), run: () => setSettings({ section: "storage" }), movesFocus: true } };
   }
 
   /** The Storage view's report, through the session guard like every other call. */
@@ -5802,25 +5795,8 @@ export default function App() {
       closeDrawer();
       openReview();
     },
-    onOpenReviewSettings: () => closeDrawer(() => setReviewSettingsOpen(true)),
-    onOpenModelSettings: () =>
-      closeDrawer(() => {
-        setEnableSemanticWhenReady(false);
-        setModelSettingsOpen(true);
-      }),
+    onOpenSettings: () => closeDrawer(() => setSettings({ section: null })),
     onOpenStats: () => closeDrawer(() => setStatsOpen(true)),
-    onOpenStorage: () => closeDrawer(() => setStorageOpen(true)),
-    onChangePasscode: () =>
-      closeDrawer(() => {
-        sessionEpochRef.current += 1;
-        passcodeChangesRef.current += 1;
-        changingPasscodeRef.current = true;
-        setChangingPasscode(true);
-      }),
-    onRecoveryCode: () => closeDrawer(() => setRecoveryCodeOpen(true)),
-    onOpenAccess: () => closeDrawer(() => setAccessOpen(true)),
-    onExportData: () => closeDrawer(() => void handleExport()),
-    onImportData: () => closeDrawer(() => importFileRef.current?.click()),
     onLogout: () => closeDrawer(() => setConfirmLogout(true))
   };
   const sidebarActionsRef = useRef(sidebarActions);
@@ -5830,10 +5806,7 @@ export default function App() {
   const lazyDialogFailed = useCallback(() => {
     setShareMemo(null);
     setStatsOpen(false);
-    setStorageOpen(false);
-    setAccessOpen(false);
-    setReviewSettingsOpen(false);
-    setModelSettingsOpen(false);
+    setSettings(null);
     showToast(tr("Couldn’t open this panel. Reload the page and try again.", "无法打开此面板，请刷新页面后重试"), "error");
   }, [showToast, tr]);
   useEffect(() => prefetchLazyDialogs(), []);
@@ -7054,7 +7027,7 @@ export default function App() {
                 // Named outright, like Empty Trash: on phones the text goes
                 // and only the icon is left.
                 aria-label={tr("Daily review settings", "每日回顾设置")}
-                onClick={() => setReviewSettingsOpen(true)}
+                onClick={() => setSettings({ section: "review" })}
               >
                 <SlidersHorizontal size={14} aria-hidden="true" />
                 <span>{tr("Daily review settings", "每日回顾设置")}</span>
@@ -7314,14 +7287,14 @@ export default function App() {
                 })}
                 onClick={() => {
                   if (semantic.status === "error") {
-                    setModelSettingsOpen(true);
+                    setSettings({ section: "semantic" });
                     return;
                   }
                   // While work is unfinished the Brain is a monitor, not a
                   // switch: it opens the panel and marks the progress block.
                   if (semanticBusy) {
                     setModelSettingsAttend((count) => count + 1);
-                    setModelSettingsOpen(true);
+                    setSettings({ section: "semantic" });
                     return;
                   }
                   // Switching the lens off drops every semantic-only row and
@@ -7605,7 +7578,7 @@ export default function App() {
                 <>
                   <p className="feed-empty-title">{tr("Nothing to review today", "今天没有可回顾的笔记")}</p>
                   <p>{tr("Widen the scope or time range to draw more memos.", "试试放宽回顾范围或时间范围")}</p>
-                  <button type="button" className="ghost-button feed-empty-action" onClick={() => setReviewSettingsOpen(true)}>
+                  <button type="button" className="ghost-button feed-empty-action" onClick={() => setSettings({ section: "review" })}>
                     <SlidersHorizontal size={15} aria-hidden="true" />
                     {tr("Daily review settings", "每日回顾设置")}
                   </button>
@@ -7774,37 +7747,80 @@ export default function App() {
           />
         </LazyDialog>
       ) : null}
-      {storageOpen ? (
+      {settings ? (
         <LazyDialog onFail={lazyDialogFailed}>
-          <StorageModal
-            memos={memos}
-            loadReport={loadStorageReport}
-            onClose={() => setStorageOpen(false)}
-            onOpenMemo={(id) => {
-              setStorageOpen(false);
-              revealMemo(id, undefined, true);
-            }}
-            onOpenTrash={() => {
-              setStorageOpen(false);
-              openTrash();
-            }}
-            onPurge={purgeFromStorage}
-            vectors={semanticVectors}
-            semanticStatus={semanticOn ? semantic.status : "off"}
-            onTrashMemo={trashFromStorage}
+          <SettingsDialog
+            place={settings}
+            onNavigate={navigateSettings}
+            onClose={closeSettings}
             closeSignal={layerCloseSignal}
-          />
-        </LazyDialog>
-      ) : null}
-      {accessOpen ? (
-        <LazyDialog onFail={lazyDialogFailed}>
-          <AccessModal
-            memos={memos}
-            knownTags={knownTags}
-            loadingMemos={bootstrapLoad !== null}
-            onAuthLost={dropToLogin}
-            onClose={() => setAccessOpen(false)}
-            closeSignal={layerCloseSignal}
+            general={{
+              theme,
+              onSetTheme: setTheme,
+              onExportData: () => {
+                closeSettings();
+                void handleExport();
+              },
+              onImportData: () => {
+                closeSettings();
+                importFileRef.current?.click();
+              }
+            }}
+            review={{
+              settings: reviewSettings,
+              memos: activeMemos,
+              knownTags,
+              onSave: handleSaveReviewSettings,
+              hiddenCount: reviewHiddenCount,
+              onRestoreHidden: () => unhideFromReview(reviewHidden)
+            }}
+            semantic={{
+              onModelReady: () => {
+                setModelOnDevice(true);
+                if (!enableSemanticWhenReady) return;
+                setEnableSemanticWhenReady(false);
+                setSemanticOn(true);
+              },
+              onModelCleared: () => {
+                setModelOnDevice(false);
+                setEnableSemanticWhenReady(false);
+                setSemanticOn(false);
+              },
+              onSemanticRetry: semantic.retry,
+              onSemanticReindex: semantic.rebuild,
+              semanticStatus: semantic.status,
+              semanticLive: semantic.live,
+              semanticError: semantic.error,
+              semanticIndexedMemos: semantic.indexedMemos,
+              semanticRebuilding: semantic.rebuilding,
+              semanticQuery: view === "memos" ? feedQuery : "",
+              attend: modelSettingsAttend
+            }}
+            security={{
+              onPasscodeChanged: () => {
+                closeSettings();
+                showToast(tr("Updated your passcode. Other devices will ask for the new one.", "已更新密码，其他设备需要输入新密码"));
+              },
+              onRecoveryRenewed: () => showToast(tr("The new recovery code is in use. The old one no longer works.", "新的恢复码已启用，旧的已失效")),
+              onAuthLost: dropToLogin
+            }}
+            access={{ memos, knownTags, loadingMemos: bootstrapLoad !== null, onAuthLost: dropToLogin }}
+            storage={{
+              memos,
+              loadReport: loadStorageReport,
+              onOpenMemo: (id) => {
+                closeSettings();
+                revealMemo(id, undefined, true);
+              },
+              onOpenTrash: () => {
+                closeSettings();
+                openTrash();
+              },
+              onPurge: purgeFromStorage,
+              vectors: semanticVectors,
+              semanticStatus: semanticOn ? semantic.status : "off",
+              onTrashMemo: trashFromStorage
+            }}
           />
         </LazyDialog>
       ) : null}
@@ -7838,52 +7854,6 @@ export default function App() {
           onApplied={finishTagApply}
           closeSignal={dialogCloseSignal}
         />
-      ) : null}
-      {reviewSettingsOpen ? (
-        <LazyDialog onFail={lazyDialogFailed}>
-          <ReviewSettingsModal
-            settings={reviewSettings}
-            memos={activeMemos}
-            knownTags={knownTags}
-            onSave={handleSaveReviewSettings}
-            onClose={() => setReviewSettingsOpen(false)}
-            closeSignal={dialogCloseSignal}
-            hiddenCount={reviewHiddenCount}
-            onRestoreHidden={() => unhideFromReview(reviewHidden)}
-          />
-        </LazyDialog>
-      ) : null}
-      {modelSettingsOpen ? (
-        <LazyDialog onFail={lazyDialogFailed}>
-          <ModelSettingsModal
-            onClose={() => {
-              setModelSettingsOpen(false);
-              setModelSettingsAttend(0);
-              setEnableSemanticWhenReady(false);
-            }}
-            onModelReady={() => {
-              setModelOnDevice(true);
-              if (!enableSemanticWhenReady) return;
-              setEnableSemanticWhenReady(false);
-              setSemanticOn(true);
-            }}
-            onModelCleared={() => {
-              setModelOnDevice(false);
-              setEnableSemanticWhenReady(false);
-              setSemanticOn(false);
-            }}
-            onSemanticRetry={semantic.retry}
-            onSemanticReindex={semantic.rebuild}
-            semanticStatus={semantic.status}
-            semanticLive={semantic.live}
-            semanticError={semantic.error}
-            semanticIndexedMemos={semantic.indexedMemos}
-            semanticRebuilding={semantic.rebuilding}
-            semanticQuery={view === "memos" ? feedQuery : ""}
-            attend={modelSettingsAttend}
-            closeSignal={dialogCloseSignal}
-          />
-        </LazyDialog>
       ) : null}
       <input
         ref={importFileRef}
@@ -8029,25 +7999,6 @@ export default function App() {
           closeSignal={dialogCloseSignal}
         />
       ) : null}
-      {changingPasscode ? (
-        <ChangePasscode
-          onClose={() => setChangingPasscode(false)}
-          onAuthLost={dropToLogin}
-          closeSignal={dialogCloseSignal}
-          onDone={() => {
-            setChangingPasscode(false);
-            showToast(tr("Updated your passcode. Other devices will ask for the new one.", "已更新密码，其他设备需要输入新密码"));
-          }}
-        />
-      ) : null}
-      {recoveryCodeOpen ? (
-        <RecoveryCodeDialog
-          onClose={() => setRecoveryCodeOpen(false)}
-          onRenewed={() => showToast(tr("The new recovery code is in use. The old one no longer works.", "新的恢复码已启用，旧的已失效"))}
-          onAuthLost={dropToLogin}
-          closeSignal={dialogCloseSignal}
-        />
-      ) : null}
       {relatedMemo ? (
         <RelatedMemosDialog
           source={relatedMemo}
@@ -8060,7 +8011,7 @@ export default function App() {
           }}
           onOpenSettings={() => {
             setRelatedMemoId(null);
-            setModelSettingsOpen(true);
+            setSettings({ section: "semantic" });
           }}
           onClose={() => setRelatedMemoId(null)}
           closeSignal={dialogCloseSignal}

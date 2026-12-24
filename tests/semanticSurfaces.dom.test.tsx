@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BulkTagDialog } from "../src/components/BulkTagDialog";
 import { MemoCard } from "../src/components/MemoCard";
 import { RelatedMemosDialog } from "../src/components/RelatedMemosDialog";
-import { StorageModal } from "../src/components/StorageModal";
+import { StoragePane } from "../src/components/settings/StoragePane";
 import { TipProvider } from "../src/components/Tip";
 import type { StorageReport } from "../src/lib/api";
 import { LanguageProvider } from "../src/lib/i18n";
@@ -19,6 +19,7 @@ import { EMBEDDING_DIM } from "../src/lib/modelRuntime";
 import type { SemanticIndex, SemanticRow } from "../src/lib/semanticIndex";
 import { memoVectorsOf } from "../src/lib/semanticNeighbors";
 import type { Memo } from "../src/lib/types";
+import { InSettings } from "./inSettings";
 
 function Providers({ children }: { children: ReactNode }) {
   return (
@@ -244,7 +245,7 @@ describe("Duplicates in Storage", () => {
     memo("c", "Unrelated", "2026-05-01T09:00:00.000Z")
   ];
 
-  function renderStorage(props: Partial<Parameters<typeof StorageModal>[0]> = {}) {
+  function renderStorage(props: Partial<Parameters<typeof StoragePane>[0]> & { onClose?: () => void } = {}) {
     const handlers = {
       loadReport: vi.fn(async () => report),
       onClose: vi.fn(),
@@ -255,7 +256,9 @@ describe("Duplicates in Storage", () => {
     };
     render(
       <Providers>
-        <StorageModal memos={notebook} {...handlers} {...props} />
+        <InSettings section="storage" onClose={handlers.onClose}>
+          <StoragePane memos={notebook} {...handlers} {...props} />
+        </InSettings>
       </Providers>
     );
     return handlers;

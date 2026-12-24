@@ -1,18 +1,14 @@
-import { ChevronLeft, ChevronRight, Loader2, RotateCw, Trash2, X } from "lucide-react";
+import { ChevronRight, Loader2, RotateCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
-import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
-import { useLayer } from "../hooks/useLayer";
-import type { SemanticSearchStatus } from "../hooks/useSemanticSearch";
-import { useModalA11y } from "../hooks/useModalA11y";
-import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
-import type { StorageReport } from "../lib/api";
-import { displayUrl } from "../lib/content";
-import { dateFormat } from "../lib/dates";
-import { groupDuplicates, linkKey, type DuplicateReason } from "../lib/duplicates";
-import { useI18n } from "../lib/i18n";
-import { memoExcerpt, memoLabelLead } from "../lib/selection";
-import type { MemoVectors } from "../lib/semanticNeighbors";
-import { findSimilarPairs, knownSimilarPairs, type SimilarPair } from "../lib/similarPairs";
+import type { SemanticSearchStatus } from "../../hooks/useSemanticSearch";
+import type { StorageReport } from "../../lib/api";
+import { displayUrl } from "../../lib/content";
+import { dateFormat } from "../../lib/dates";
+import { groupDuplicates, linkKey, type DuplicateReason } from "../../lib/duplicates";
+import { useI18n } from "../../lib/i18n";
+import { memoExcerpt, memoLabelLead } from "../../lib/selection";
+import type { MemoVectors } from "../../lib/semanticNeighbors";
+import { findSimilarPairs, knownSimilarPairs, type SimilarPair } from "../../lib/similarPairs";
 import {
   daysInTrash,
   formatBytes,
@@ -28,17 +24,17 @@ import {
   type ImageSort,
   type StoragePartKey,
   type StoredImageEntry
-} from "../lib/storage";
-import type { Memo } from "../lib/types";
-import { StoredImageButton } from "./StoredImage";
-import { useTip } from "./Tip";
+} from "../../lib/storage";
+import type { Memo } from "../../lib/types";
+import { StoredImageButton } from "../StoredImage";
+import { useTip } from "../Tip";
+import { PaneHead, useSettingsPane } from "./SettingsShell";
 
-interface StorageModalProps {
+export interface StoragePaneProps {
   /** The notebook as the server holds it, Trash included. */
   memos: Memo[];
   /** Fetches the report through the owner's session guard; undefined when the session went. */
   loadReport: () => Promise<StorageReport | undefined>;
-  onClose: () => void;
   /** Brings a memo's card into view — in Trash when it is there. */
   onOpenMemo: (id: string) => void;
   onOpenTrash: () => void;
@@ -50,8 +46,6 @@ interface StorageModalProps {
   semanticStatus?: SemanticSearchStatus;
   /** Moves one memo to Trash, as its ⋯ does (Undo toast and all); settles once the move has — false when it did not go. */
   onTrashMemo?: (id: string) => void | Promise<boolean | void>;
-  /** Bumped by the owner to close the panel the way its own ✕ does (Back). */
-  closeSignal?: number;
 }
 
 /** Tiles per page of the wall: divides evenly into 3–6 columns. */
@@ -84,18 +78,16 @@ function splitSize(text: string): { value: string; unit: string } {
   return at < 0 ? { value: text, unit: "" } : { value: text.slice(0, at), unit: text.slice(at + 1) };
 }
 
-export function StorageModal({
+export function StoragePane({
   memos,
   loadReport,
-  onClose,
   onOpenMemo,
   onOpenTrash,
   onPurge,
   vectors = null,
   semanticStatus = "off",
-  onTrashMemo,
-  closeSignal = 0
-}: StorageModalProps) {
+  onTrashMemo
+}: StoragePaneProps) {
   const { count, errorMessage, formatNumber, locale, tr } = useI18n();
   const tip = useTip();
   const [report, setReport] = useState<StorageReport | null>(null);
@@ -120,24 +112,29 @@ export function StorageModal({
   const armedAtRef = useRef(0);
   const now = useMemo(() => Date.now(), []);
 
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const reviewRef = useRef<HTMLButtonElement>(null);
-  const pagesRef = useRef<HTMLDivElement>(null);
   const mainPageRef = useRef<HTMLDivElement>(null);
   const dupePageRef = useRef<HTMLDivElement>(null);
   /** The row whose bin was pressed, and where it stood among the bins. */
   const leavingRowRef = useRef<{ id: string; index: number } | null>(null);
   /** The set in Trash changed since the report was last asked for. */
   const reportStaleRef = useRef(false);
-  const callbacksRef = useRef({ onClose, onOpenMemo, onOpenTrash, loadReport });
-  callbacksRef.current = { onClose, onOpenMemo, onOpenTrash, loadReport };
-  // Esc steps back out of Duplicates before it closes the panel.
-  const overlayRef = useModalA11y<HTMLDivElement>({ onEscape: () => (page === "dupes" ? backToStorage() : requestClose()), initialFocusRef: closeButtonRef });
-  const exit = useOverlayExit(overlayRef);
-  const closing = exit.closing;
-  const backdrop = useBackdropDismiss(requestClose);
-  useCloseSignal(closeSignal, requestClose);
+  const callbacksRef = useRef({ onOpenMemo, onOpenTrash, loadReport });
+  callbacksRef.current = { onOpenMemo, onOpenTrash, loadReport };
+  // Esc and Back step out of Duplicates before they close the panel.
+  const pane = useSettingsPane({
+    holds: (way) => way === "stray" && purging,
+    step: () => {
+      if (page !== "dupes") return false;
+      backToStorage();
+      return true;
+    }
+  });
+  // A bubble over a picture goes with the panel.
+  useEffect(() => {
+    if (pane.closing) tip.hide();
+  }, [pane.closing, tip]);
 
   const loadSeqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -171,16 +168,6 @@ export function StorageModal({
     };
   }, [refresh]);
 
-  function leave(callback: () => void) {
-    if (exit.closingRef.current) return;
-    tip.hide();
-    exit.leave(callback);
-  }
-
-  function requestClose() {
-    leave(() => callbacksRef.current.onClose());
-  }
-
   // Duplicates is a page inside the panel, not a dialog over it: Storage
   // stays mounted underneath (hidden and inert), so its scroll, its image
   // wall and its entrance stay as they were; Back, Esc and the chevron
@@ -195,23 +182,15 @@ export function StorageModal({
     setTurn("back");
     setPage("main");
   }
-  useLayer(page === "dupes", backToStorage, { leaving: closing });
   useLayoutEffect(() => {
     const main = mainPageRef.current;
     if (!main) return;
     main.inert = page !== "main";
-    // Under Duplicates, Storage keeps the height the panel had as the page
-    // turned. A memo binned there is in Trash at once, and Storage, growing
-    // its Trash line out of sight, would lift a phone's sheet (sized to its
-    // content, held to the bottom) under the reader's thumb. Back on
-    // Storage it takes its own height again, as the page turns.
-    const held = page === "dupes" ? (pagesRef.current?.offsetHeight ?? 0) : 0;
-    main.style.height = held > 0 ? `${held}px` : "";
   }, [page]);
   useEffect(() => {
     if (turn === null) return;
     if (page === "dupes") titleRef.current?.focus({ preventScroll: true });
-    else (reviewRef.current ?? closeButtonRef.current)?.focus({ preventScroll: true });
+    else (reviewRef.current ?? titleRef.current)?.focus({ preventScroll: true });
   }, [page, turn]);
 
   // Sizes are shown once they are known: the report's, or — when it could
@@ -306,11 +285,11 @@ export function StorageModal({
     if (!leaving || memoById.has(leaving.id)) return;
     leavingRowRef.current = null;
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && active !== overlayRef.current && active.isConnected) return;
+    if (active instanceof HTMLElement && active !== document.body && active.getAttribute("role") !== "dialog" && active.isConnected) return;
     const bins = dupePageRef.current?.querySelectorAll<HTMLElement>(".dupe-trash") ?? [];
     const next = bins.length > 0 ? bins[Math.min(leaving.index, bins.length - 1)] : titleRef.current;
     next?.focus({ preventScroll: true });
-  }, [memoById, overlayRef]);
+  }, [memoById]);
 
   function trashRow(id: string, bin: HTMLElement) {
     if (!onTrashMemo || trashing.has(id)) return;
@@ -514,7 +493,7 @@ export function StorageModal({
           type="button"
           className="dupe-open"
           aria-label={tr(`Open memo: ${lead}, ${day}`, `打开笔记：${lead}，${day}`)}
-          onClick={() => leave(() => callbacksRef.current.onOpenMemo(id))}
+          onClick={() => pane.leave(() => callbacksRef.current.onOpenMemo(id))}
         >
           <span className="dupe-excerpt">{excerpt}</span>
           <time className="dupe-when" dateTime={memo.createdAt}>
@@ -544,314 +523,298 @@ export function StorageModal({
       : tr("Delete forever", "彻底删除");
 
   return (
-    <div
-      ref={overlayRef}
-      className={`overlay stats-overlay${closing ? " is-closing" : ""}`}
-      role="dialog"
-      aria-modal="true"
-      aria-label={tr("Storage", "存储空间")}
-      aria-busy={purging || undefined}
-      tabIndex={-1}
-      {...backdrop}
-    >
-      <div className="stats-modal storage-modal" onClick={(event) => event.stopPropagation()}>
-        <header className={`stats-head${page === "dupes" ? " has-back" : ""}`}>
-          {page === "dupes" ? (
-            <button type="button" className="icon-button stats-back" onClick={backToStorage} aria-label={tr("Back to Storage", "返回存储空间")}>
-              <ChevronLeft size={18} aria-hidden="true" />
-            </button>
-          ) : null}
-          <h2 ref={titleRef} tabIndex={-1}>
-            <span key={page} className={turn ? "stats-swap" : undefined}>
-              {page === "dupes" ? tr("Duplicates", "重复笔记") : tr("Storage", "存储空间")}
-            </span>
-          </h2>
-          <button ref={closeButtonRef} type="button" className="icon-button stats-close" onClick={requestClose} aria-label={tr("Close", "关闭")}>
-            <X size={18} aria-hidden="true" />
-          </button>
-        </header>
+    <div className="storage-pane">
+      <PaneHead
+        title={
+          <span key={page} className={turn ? "stats-swap" : undefined}>
+            {page === "dupes" ? tr("Duplicates", "重复笔记") : tr("Storage", "存储空间")}
+          </span>
+        }
+        titleRef={titleRef}
+        onBack={page === "dupes" ? backToStorage : undefined}
+        backLabel={tr("Back to Storage", "返回存储空间")}
+      />
 
-        <div ref={pagesRef} className="storage-pages">
-          <div
-            ref={mainPageRef}
-            className={`storage-page${page !== "main" ? " is-away" : turn === "back" ? " is-back" : ""}`}
-            aria-hidden={page !== "main" || undefined}
-          >
-            <div className="stats-body scroll-edges">
-              {/* The database against its ceiling: one figure, a sentence that
-                  says how close it is in words, and the meter split by what
-                  fills it. */}
-              <section className="stats-section storage-overview" aria-busy={loading || undefined}>
-                <div className="storage-hero">
-                  <p className="storage-hero-line">
-                    {used ? (
-                      <span key={used.value + used.unit} className="stats-swap">
-                        <span className="stats-hero-value">{used.value}</span>
-                        <span className="stats-hero-unit"> {used.unit}</span>
-                      </span>
-                    ) : (
-                      <span className="stats-hero-value is-pending" aria-hidden="true">
-                        —
-                      </span>
-                    )}
-                    {summary ? <span className="storage-hero-limit">{tr(`of ${bytes(summary.limit)}`, `/ ${bytes(summary.limit)}`)}</span> : null}
-                    {summary && !summary.measured ? <span className="storage-hero-limit">{tr("(estimated)", "（估算）")}</span> : null}
-                  </p>
-                  {/* The sentence is what is read out when the figure lands or
-                      fails, not every number around it. */}
-                  <p className="stats-hero-note storage-hero-note" aria-live="polite">
-                    <span key={summary ? `${summary.used}|${summary.limit}` : failure ?? "pending"} className="stats-swap">
-                      {heroNote()}
+      <div className="storage-pages">
+        <div
+          ref={mainPageRef}
+          className={`storage-page${page !== "main" ? " is-away" : turn === "back" ? " is-back" : ""}`}
+          aria-hidden={page !== "main" || undefined}
+        >
+          <div className="stats-body scroll-edges">
+            {/* The database against its ceiling: one figure, a sentence that
+                says how close it is in words, and the meter split by what
+                fills it. */}
+            <section className="stats-section storage-overview" aria-busy={loading || undefined}>
+              <div className="storage-hero">
+                <p className="storage-hero-line">
+                  {used ? (
+                    <span key={used.value + used.unit} className="stats-swap">
+                      <span className="stats-hero-value">{used.value}</span>
+                      <span className="stats-hero-unit"> {used.unit}</span>
                     </span>
-                    {failure && !loading ? (
-                      <button type="button" className="ghost-button storage-retry" onClick={refresh}>
-                        <RotateCw size={14} aria-hidden="true" />
-                        {tr("Try again", "重试")}
-                      </button>
-                    ) : null}
-                  </p>
-                </div>
-                <div className="storage-meter" role="img" aria-label={meterLabel}>
-                  {drawnParts ? (
-                    <span className="storage-meter-fill">
-                      {drawnParts
-                        .filter((part) => part.bytes > 0)
-                        .map((part) => (
-                          <span
-                            key={part.key}
-                            className={`storage-meter-part is-${part.key}`}
-                            style={{ "--share": `${(part.bytes / summary!.limit) * 100}%` } as CSSProperties}
-                          />
-                        ))}
+                  ) : (
+                    <span className="stats-hero-value is-pending" aria-hidden="true">
+                      —
                     </span>
-                  ) : summary ? (
-                    <span className="storage-meter-nub" />
-                  ) : null}
-                </div>
-                <dl className="stats-kpis storage-kpis">
-                  {summary?.parts.map((part) => {
-                    const size = splitSize(bytes(part.bytes));
-                    return (
-                      <div key={part.key} className="stats-kpi">
-                        <dt className="stats-kpi-label">
-                          <span className={`storage-swatch is-${part.key}`} aria-hidden="true" />
-                          {partNames[part.key]}
-                        </dt>
-                        <dd className="stats-kpi-value">
-                          <span key={size.value} className="stats-swap">
-                            {size.value}
-                            <span className="stats-kpi-unit"> {size.unit}</span>
-                          </span>
-                        </dd>
-                        <dd className="stats-kpi-sub">{partSubs[part.key] || " "}</dd>
-                      </div>
-                    );
-                  }) ??
-                    (["images", "text", "trash", "other"] as const).map((key) => (
-                      <div key={key} className="stats-kpi">
-                        <dt className="stats-kpi-label">
-                          <span className={`storage-swatch is-${key}`} aria-hidden="true" />
-                          {partNames[key]}
-                        </dt>
-                        <dd className="stats-kpi-value is-pending">—</dd>
-                        <dd className="stats-kpi-sub"> </dd>
-                      </div>
-                    ))}
-                </dl>
-              </section>
-
-              {/* Trash is the one share a single action gives back. What has
-                  sat there longest goes first; the rest stays a visit away. */}
-              <section className="stats-section" style={{ animationDelay: "0.03s" }}>
-                {/* No count beside the title: the Trash figure above already
-                    gives it, memos and bytes. */}
-                <div className="stats-section-head">
-                  <h3 className="stats-section-title">{tr("Trash", "回收站")}</h3>
-                </div>
-                <div className="storage-trash">
-                  <p className="storage-trash-line">{trashLine()}</p>
-                  {trashed.length > 0 ? (
-                    <div className="storage-trash-actions">
-                      {stale.length > 0 ? (
-                        <button
-                          type="button"
-                          className={`trash-empty-button${armed || purging ? " is-confirm" : ""}`}
-                          aria-disabled={purging || undefined}
-                          onClick={(event) => void pressPurge(event)}
-                          onBlur={() => {
-                            if (!purging) setArmed(false);
-                          }}
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                          <span>{purgeLabel}</span>
-                        </button>
-                      ) : null}
-                      <button type="button" className="ghost-button storage-go" onClick={() => leave(() => callbacksRef.current.onOpenTrash())}>
-                        {tr("Open Trash", "打开回收站")}
-                        <ChevronRight size={15} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-
-              {/* Memos that repeat each other — identical text, a near-copy
-                  (semantic search's vectors, compared on this device) or the
-                  same link — said in one sentence; the groups themselves are a
-                  page of their own, so a notebook full of look-alikes never
-                  stretches Storage. */}
-              <section className="stats-section" style={{ animationDelay: "0.06s" }} aria-busy={semanticPending || undefined}>
-                <div className="stats-section-head">
-                  <h3 className="stats-section-title">{tr("Duplicates", "重复笔记")}</h3>
-                </div>
-                <div className="dupe-summary">
-                  <div className="dupe-summary-text">
-                    <p className="dupe-line" aria-live={page === "main" ? "polite" : undefined}>
-                      {dupes.length === 0 && semanticPending ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
-                      <span>{dupeLine()}</span>
-                    </p>
-                    {comparingNote()}
-                  </div>
-                  {dupes.length > 0 ? (
-                    <button ref={reviewRef} type="button" className="ghost-button dupe-review" onClick={openDuplicates}>
-                      {tr("Review", "查看")}
-                      <ChevronRight size={15} aria-hidden="true" />
+                  )}
+                  {summary ? <span className="storage-hero-limit">{tr(`of ${bytes(summary.limit)}`, `/ ${bytes(summary.limit)}`)}</span> : null}
+                  {summary && !summary.measured ? <span className="storage-hero-limit">{tr("(estimated)", "（估算）")}</span> : null}
+                </p>
+                {/* The sentence is what is read out when the figure lands or
+                    fails, not every number around it. */}
+                <p className="stats-hero-note storage-hero-note" aria-live="polite">
+                  <span key={summary ? `${summary.used}|${summary.limit}` : failure ?? "pending"} className="stats-swap">
+                    {heroNote()}
+                  </span>
+                  {failure && !loading ? (
+                    <button type="button" className="ghost-button storage-retry" onClick={refresh}>
+                      <RotateCw size={14} aria-hidden="true" />
+                      {tr("Try again", "重试")}
                     </button>
                   ) : null}
-                </div>
-              </section>
-
-              {/* Every stored attachment, newest or largest first; each opens
-                  the memo it belongs to. Linked pictures are not stored here. */}
-              <section className="stats-section" style={{ animationDelay: "0.09s" }}>
-                <div className="stats-section-head storage-wall-head">
-                  <div className="storage-wall-title">
-                    <h3 className="stats-section-title">{tr("Images", "图片")}</h3>
-                    {/* The count repeats the Images figure above unless the wall
-                        holds something else: Trash's images too, or Trash's alone. */}
-                    {entries.length > 0 && (scoped || trashImageCount > 0) ? (
-                      <p className="storage-wall-note">{`${count(wall.length, "image")}${sized ? ` · ${bytes(wallBytes)}` : ""}`}</p>
-                    ) : null}
-                  </div>
-                  {entries.length > 0 ? (
-                    <div className="storage-wall-controls">
-                      {trashImageCount > 0 ? (
-                        <span className="lang-seg storage-seg" data-on={scoped ? "second" : "first"} role="group" aria-label={tr("Show images from", "显示范围")}>
-                          <span className="lang-seg-thumb" aria-hidden="true" />
-                          <button type="button" className={scoped ? "" : "is-active"} aria-pressed={!scoped} onClick={() => setTrashOnly(false)}>
-                            {tr("All", "全部")}
-                          </button>
-                          <button type="button" className={scoped ? "is-active" : ""} aria-pressed={scoped} onClick={() => setTrashOnly(true)}>
-                            {tr("In Trash", "回收站")}
-                          </button>
+                </p>
+              </div>
+              <div className="storage-meter" role="img" aria-label={meterLabel}>
+                {drawnParts ? (
+                  <span className="storage-meter-fill">
+                    {drawnParts
+                      .filter((part) => part.bytes > 0)
+                      .map((part) => (
+                        <span
+                          key={part.key}
+                          className={`storage-meter-part is-${part.key}`}
+                          style={{ "--share": `${(part.bytes / summary!.limit) * 100}%` } as CSSProperties}
+                        />
+                      ))}
+                  </span>
+                ) : summary ? (
+                  <span className="storage-meter-nub" />
+                ) : null}
+              </div>
+              <dl className="stats-kpis storage-kpis">
+                {summary?.parts.map((part) => {
+                  const size = splitSize(bytes(part.bytes));
+                  return (
+                    <div key={part.key} className="stats-kpi">
+                      <dt className="stats-kpi-label">
+                        <span className={`storage-swatch is-${part.key}`} aria-hidden="true" />
+                        {partNames[part.key]}
+                      </dt>
+                      <dd className="stats-kpi-value">
+                        <span key={size.value} className="stats-swap">
+                          {size.value}
+                          <span className="stats-kpi-unit"> {size.unit}</span>
                         </span>
-                      ) : null}
-                      <span className="lang-seg storage-seg" data-on={sort === "largest" ? "second" : "first"} role="group" aria-label={tr("Sort images", "图片排序")}>
-                        <span className="lang-seg-thumb" aria-hidden="true" />
-                        <button type="button" className={sort === "newest" ? "is-active" : ""} aria-pressed={sort === "newest"} onClick={() => setSort("newest")}>
-                          {tr("Newest", "最新")}
-                        </button>
-                        <button type="button" className={sort === "largest" ? "is-active" : ""} aria-pressed={sort === "largest"} onClick={() => setSort("largest")}>
-                          {tr("Largest", "最大")}
-                        </button>
-                      </span>
+                      </dd>
+                      <dd className="stats-kpi-sub">{partSubs[part.key] || " "}</dd>
                     </div>
-                  ) : null}
-                </div>
-                {/* Said as a sentence, like Trash's and Duplicates', not as the
-                    count's small print under the title. */}
-                {entries.length === 0 ? (
-                  <p className="storage-wall-empty">
-                    {tr("No stored images. Linked images aren’t stored and take no space.", "没有存储的图片。图片链接不占用存储空间。")}
-                  </p>
-                ) : null}
-                {visible.length > 0 ? (
-                  <ul key={`${sort}|${scoped}`} className="storage-wall" aria-label={tr("Stored images", "已存储的图片")}>
-                    {visible.map((entry) => {
-                      const lead = memoLabelLead(entry.memo.content);
-                      const hover = lead ? tip.bind({ text: lead }) : null;
-                      return (
-                        <li
-                          key={entry.image.id}
-                          className={`storage-tile${entry.memo.deletedAt ? " is-trashed" : ""}`}
-                          onPointerEnter={hover?.onPointerEnter}
-                          onPointerLeave={hover?.onPointerLeave}
-                        >
-                          <StoredImageButton
-                            image={entry.image}
-                            sizing="thumb"
-                            label={tileLabel(entry)}
-                            onOpen={() => leave(() => callbacksRef.current.onOpenMemo(entry.memo.id))}
-                          />
-                          <span className="storage-tile-size" aria-hidden="true">
-                            {sized ? bytes(entry.bytes) : " "}
-                          </span>
-                          <span className="storage-tile-when" aria-hidden="true">
-                            {tileWhen(entry.memo)}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-                {more > 0 ? (
-                  <button type="button" className="ghost-button storage-more" onClick={() => setShown((value) => value + WALL_PAGE)}>
-                    {tr(`Show ${formatNumber(Math.min(WALL_PAGE, more))} more`, `再显示 ${formatNumber(Math.min(WALL_PAGE, more))} 张`)}
-                  </button>
-                ) : null}
-              </section>
-            </div>
-          </div>
+                  );
+                }) ??
+                  (["images", "text", "trash", "other"] as const).map((key) => (
+                    <div key={key} className="stats-kpi">
+                      <dt className="stats-kpi-label">
+                        <span className={`storage-swatch is-${key}`} aria-hidden="true" />
+                        {partNames[key]}
+                      </dt>
+                      <dd className="stats-kpi-value is-pending">—</dd>
+                      <dd className="stats-kpi-sub"> </dd>
+                    </div>
+                  ))}
+              </dl>
+            </section>
 
-          {/* Duplicates, drilled into from Storage: the sentence again, then
-              the groups under one heading per kind. Each row opens its memo
-              or moves that one memo to Trash; nothing is merged for the
-              reader. */}
-          {page === "dupes" ? (
-            <div className={`storage-page${turn === "forward" ? " is-forward" : ""}`}>
-              <div ref={dupePageRef} className="stats-body scroll-edges dupe-page" aria-busy={semanticPending || undefined}>
-                <div className="dupe-intro">
-                  <p className="dupe-line" aria-live="polite">
+            {/* Trash is the one share a single action gives back. What has
+                sat there longest goes first; the rest stays a visit away. */}
+            <section className="stats-section" style={{ animationDelay: "0.03s" }}>
+              {/* No count beside the title: the Trash figure above already
+                  gives it, memos and bytes. */}
+              <div className="stats-section-head">
+                <h3 className="stats-section-title">{tr("Trash", "回收站")}</h3>
+              </div>
+              <div className="storage-trash">
+                <p className="storage-trash-line">{trashLine()}</p>
+                {trashed.length > 0 ? (
+                  <div className="storage-trash-actions">
+                    {stale.length > 0 ? (
+                      <button
+                        type="button"
+                        className={`trash-empty-button${armed || purging ? " is-confirm" : ""}`}
+                        aria-disabled={purging || undefined}
+                        onClick={(event) => void pressPurge(event)}
+                        onBlur={() => {
+                          if (!purging) setArmed(false);
+                        }}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                        <span>{purgeLabel}</span>
+                      </button>
+                    ) : null}
+                    <button type="button" className="ghost-button storage-go" onClick={() => pane.leave(() => callbacksRef.current.onOpenTrash())}>
+                      {tr("Open Trash", "打开回收站")}
+                      <ChevronRight size={15} aria-hidden="true" />
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </section>
+
+            {/* Memos that repeat each other — identical text, a near-copy
+                (semantic search's vectors, compared on this device) or the
+                same link — said in one sentence; the groups themselves are a
+                page of their own, so a notebook full of look-alikes never
+                stretches Storage. */}
+            <section className="stats-section" style={{ animationDelay: "0.06s" }} aria-busy={semanticPending || undefined}>
+              <div className="stats-section-head">
+                <h3 className="stats-section-title">{tr("Duplicates", "重复笔记")}</h3>
+              </div>
+              <div className="dupe-summary">
+                <div className="dupe-summary-text">
+                  <p className="dupe-line" aria-live={page === "main" ? "polite" : undefined}>
                     {dupes.length === 0 && semanticPending ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
                     <span>{dupeLine()}</span>
                   </p>
-                  {dupes.length > 0 ? (
-                    <p className="dupe-hint">
-                      {tr("Open a memo to see it in place, or move the copy you don’t need to Trash.", "打开笔记可在原处查看；不需要的副本可以移入回收站。")}
-                    </p>
-                  ) : null}
                   {comparingNote()}
                 </div>
-                {DUPE_KINDS.map((kind) => {
-                  const groups = shownDupes.filter((group) => group.reason === kind);
-                  if (groups.length === 0) return null;
-                  const total = dupes.reduce((sum, group) => sum + (group.reason === kind ? 1 : 0), 0);
-                  return (
-                    <section key={kind} className="stats-section dupe-kind">
-                      <div className="stats-section-head">
-                        <h3 className="stats-section-title">{reasonLabels[kind]}</h3>
-                        <p className="stats-section-note">{count(total, "group")}</p>
-                      </div>
-                      <ul className="dupe-groups">
-                        {groups.map((group) => (
-                          <li key={group.ids.join(",")} className="dupe-group">
-                            {group.link ? <p className="dupe-link">{sharedAddress(group.link)}</p> : null}
-                            <ul className="dupe-memos">{group.ids.map(dupeRow)}</ul>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  );
-                })}
-                {moreDupes > 0 ? (
-                  <button type="button" className="ghost-button storage-more" onClick={() => setDupesShown((value) => value + DUPE_PAGE)}>
-                    {tr(`Show ${formatNumber(Math.min(DUPE_PAGE, moreDupes))} more`, `再显示 ${formatNumber(Math.min(DUPE_PAGE, moreDupes))} 组`)}
+                {dupes.length > 0 ? (
+                  <button ref={reviewRef} type="button" className="ghost-button dupe-review" onClick={openDuplicates}>
+                    {tr("Review", "查看")}
+                    <ChevronRight size={15} aria-hidden="true" />
                   </button>
                 ) : null}
               </div>
-            </div>
-          ) : null}
+            </section>
+
+            {/* Every stored attachment, newest or largest first; each opens
+                the memo it belongs to. Linked pictures are not stored here. */}
+            <section className="stats-section" style={{ animationDelay: "0.09s" }}>
+              <div className="stats-section-head storage-wall-head">
+                <div className="storage-wall-title">
+                  <h3 className="stats-section-title">{tr("Images", "图片")}</h3>
+                  {/* The count repeats the Images figure above unless the wall
+                      holds something else: Trash's images too, or Trash's alone. */}
+                  {entries.length > 0 && (scoped || trashImageCount > 0) ? (
+                    <p className="storage-wall-note">{`${count(wall.length, "image")}${sized ? ` · ${bytes(wallBytes)}` : ""}`}</p>
+                  ) : null}
+                </div>
+                {entries.length > 0 ? (
+                  <div className="storage-wall-controls">
+                    {trashImageCount > 0 ? (
+                      <span className="lang-seg storage-seg" data-on={scoped ? "second" : "first"} role="group" aria-label={tr("Show images from", "显示范围")}>
+                        <span className="lang-seg-thumb" aria-hidden="true" />
+                        <button type="button" className={scoped ? "" : "is-active"} aria-pressed={!scoped} onClick={() => setTrashOnly(false)}>
+                          {tr("All", "全部")}
+                        </button>
+                        <button type="button" className={scoped ? "is-active" : ""} aria-pressed={scoped} onClick={() => setTrashOnly(true)}>
+                          {tr("In Trash", "回收站")}
+                        </button>
+                      </span>
+                    ) : null}
+                    <span className="lang-seg storage-seg" data-on={sort === "largest" ? "second" : "first"} role="group" aria-label={tr("Sort images", "图片排序")}>
+                      <span className="lang-seg-thumb" aria-hidden="true" />
+                      <button type="button" className={sort === "newest" ? "is-active" : ""} aria-pressed={sort === "newest"} onClick={() => setSort("newest")}>
+                        {tr("Newest", "最新")}
+                      </button>
+                      <button type="button" className={sort === "largest" ? "is-active" : ""} aria-pressed={sort === "largest"} onClick={() => setSort("largest")}>
+                        {tr("Largest", "最大")}
+                      </button>
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+              {/* Said as a sentence, like Trash's and Duplicates', not as the
+                  count's small print under the title. */}
+              {entries.length === 0 ? (
+                <p className="storage-wall-empty">
+                  {tr("No stored images. Linked images aren’t stored and take no space.", "没有存储的图片。图片链接不占用存储空间。")}
+                </p>
+              ) : null}
+              {visible.length > 0 ? (
+                <ul key={`${sort}|${scoped}`} className="storage-wall" aria-label={tr("Stored images", "已存储的图片")}>
+                  {visible.map((entry) => {
+                    const lead = memoLabelLead(entry.memo.content);
+                    const hover = lead ? tip.bind({ text: lead }) : null;
+                    return (
+                      <li
+                        key={entry.image.id}
+                        className={`storage-tile${entry.memo.deletedAt ? " is-trashed" : ""}`}
+                        onPointerEnter={hover?.onPointerEnter}
+                        onPointerLeave={hover?.onPointerLeave}
+                      >
+                        <StoredImageButton
+                          image={entry.image}
+                          sizing="thumb"
+                          label={tileLabel(entry)}
+                          onOpen={() => pane.leave(() => callbacksRef.current.onOpenMemo(entry.memo.id))}
+                        />
+                        <span className="storage-tile-size" aria-hidden="true">
+                          {sized ? bytes(entry.bytes) : " "}
+                        </span>
+                        <span className="storage-tile-when" aria-hidden="true">
+                          {tileWhen(entry.memo)}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : null}
+              {more > 0 ? (
+                <button type="button" className="ghost-button storage-more" onClick={() => setShown((value) => value + WALL_PAGE)}>
+                  {tr(`Show ${formatNumber(Math.min(WALL_PAGE, more))} more`, `再显示 ${formatNumber(Math.min(WALL_PAGE, more))} 张`)}
+                </button>
+              ) : null}
+            </section>
+          </div>
         </div>
+
+        {/* Duplicates, drilled into from Storage: the sentence again, then
+            the groups under one heading per kind. Each row opens its memo
+            or moves that one memo to Trash; nothing is merged for the
+            reader. */}
+        {page === "dupes" ? (
+          <div className={`storage-page${turn === "forward" ? " is-forward" : ""}`}>
+            <div ref={dupePageRef} className="stats-body scroll-edges dupe-page" aria-busy={semanticPending || undefined}>
+              <div className="dupe-intro">
+                <p className="dupe-line" aria-live="polite">
+                  {dupes.length === 0 && semanticPending ? <Loader2 size={14} className="spin" aria-hidden="true" /> : null}
+                  <span>{dupeLine()}</span>
+                </p>
+                {dupes.length > 0 ? (
+                  <p className="dupe-hint">
+                    {tr("Open a memo to see it in place, or move the copy you don’t need to Trash.", "打开笔记可在原处查看；不需要的副本可以移入回收站。")}
+                  </p>
+                ) : null}
+                {comparingNote()}
+              </div>
+              {DUPE_KINDS.map((kind) => {
+                const groups = shownDupes.filter((group) => group.reason === kind);
+                if (groups.length === 0) return null;
+                const total = dupes.reduce((sum, group) => sum + (group.reason === kind ? 1 : 0), 0);
+                return (
+                  <section key={kind} className="stats-section dupe-kind">
+                    <div className="stats-section-head">
+                      <h3 className="stats-section-title">{reasonLabels[kind]}</h3>
+                      <p className="stats-section-note">{count(total, "group")}</p>
+                    </div>
+                    <ul className="dupe-groups">
+                      {groups.map((group) => (
+                        <li key={group.ids.join(",")} className="dupe-group">
+                          {group.link ? <p className="dupe-link">{sharedAddress(group.link)}</p> : null}
+                          <ul className="dupe-memos">{group.ids.map(dupeRow)}</ul>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+              {moreDupes > 0 ? (
+                <button type="button" className="ghost-button storage-more" onClick={() => setDupesShown((value) => value + DUPE_PAGE)}>
+                  {tr(`Show ${formatNumber(Math.min(DUPE_PAGE, moreDupes))} more`, `再显示 ${formatNumber(Math.min(DUPE_PAGE, moreDupes))} 组`)}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

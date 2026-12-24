@@ -53,9 +53,10 @@ vi.mock("../src/lib/semanticIndex", () => ({
   deleteSemanticIndexDb: mocks.deleteSemanticIndexDb
 }));
 
-import { ModelSettingsModal } from "../src/components/ModelSettingsModal";
+import { SemanticPane } from "../src/components/settings/SemanticPane";
 import { resetModelDownload } from "../src/lib/modelDownload";
 import { ModelUnavailableError } from "../src/lib/modelLoader";
+import { InSettings } from "./inSettings";
 
 const TOTAL_BYTES = modelTotalBytes();
 
@@ -73,10 +74,12 @@ function spokenStatus(): string {
   return copy.textContent ?? "";
 }
 
-function panel(props: Partial<React.ComponentProps<typeof ModelSettingsModal>> = {}) {
+function panel({ onClose, ...props }: Partial<React.ComponentProps<typeof SemanticPane>> & { onClose?: () => void } = {}) {
   return (
     <LanguageProvider>
-      <ModelSettingsModal onClose={vi.fn()} onModelCleared={vi.fn()} {...props} />
+      <InSettings section="semantic" onClose={onClose}>
+        <SemanticPane onModelCleared={vi.fn()} {...props} />
+      </InSettings>
     </LanguageProvider>
   );
 }
@@ -146,9 +149,6 @@ describe("semantic search settings", () => {
 
     expect(screen.getByRole("dialog", { name: "Semantic search" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Semantic search" })).toBeTruthy();
-    // The header is the title alone, like the other dialogs: no icon tile.
-    expect(document.querySelector(".model-panel-head")?.children).toHaveLength(2);
-    expect(document.querySelector(".model-panel-logo")).toBeNull();
     expect(screen.getByText("On this device")).toBeTruthy();
     expect(screen.getByText("Understands 52 languages")).toBeTruthy();
     // The engineering facts wait in Advanced, out of the main line.
