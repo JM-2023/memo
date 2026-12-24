@@ -1,0 +1,253 @@
+/* =========================================================================
+   Shared controls
+   ========================================================================= */
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--muted);
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease);
+}
+@media (hover: hover) { .icon-button:hover:not(:disabled) { background: var(--wash); color: var(--ink); } }
+.icon-button:active:not(:disabled) { transform: scale(0.9); }
+
+/* Dialog actions. These three declared no size, so they took the browser's
+   16px default and came out larger than the body copy they act on — the one
+   place in a dialog where size should not be leading. On the scale they sit
+   with the other dense controls; intent is carried by fill, not by size. */
+.ghost-button {
+  padding: 8px 14px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease);
+}
+@media (hover: hover) { .ghost-button:hover:not(:disabled) { background: var(--wash); color: var(--ink); } }
+.ghost-button:active:not(:disabled) { transform: scale(0.96); }
+
+.danger-button {
+  padding: 8px 16px;
+  color: var(--danger-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  background: var(--danger);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
+  transition: filter var(--t) var(--ease), transform var(--t-fast) var(--ease), box-shadow var(--t) var(--ease), opacity var(--t) var(--ease);
+}
+@media (hover: hover) { .danger-button:hover:not(:disabled) { filter: brightness(1.08); box-shadow: var(--shadow); } }
+.danger-button:active:not(:disabled) { transform: scale(0.96); }
+
+/* Popover action menu (opaque floating surface; flat rows inside). */
+.menu-root { position: relative; display: inline-grid; }
+.menu-root.is-open { z-index: 70; }
+.action-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 75;
+  display: grid;
+  gap: 2px;
+  min-width: 176px;
+  padding: 7px;
+  color: var(--ink);
+  background: var(--menu-fill);
+  border: 1px solid var(--glass-rim-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--menu-highlight), var(--shadow-lg);
+  transform-origin: top right;
+  animation: menu-morph var(--t-slow) var(--ease-spring) both;
+}
+.action-menu.is-closing {
+  animation: menu-out var(--t-fast) var(--ease) both;
+  pointer-events: none;
+}
+.action-menu.settings-menu {
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  overflow: clip;
+}
+.action-menu.memo-action-menu { min-width: 220px; }
+.action-menu.align-right { right: 0; }
+.action-menu.align-left { left: 0; transform-origin: top left; }
+/* In-flow panels that would run past the viewport bottom open upward (Menu
+   measures before paint). The bottom edge pins to the trigger, so a confirm
+   swap that changes the panel's height keeps it glued there; the morph
+   mirrors too, rising from the trigger instead of dropping from it. */
+.action-menu.is-up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom right; animation-name: menu-morph-up; }
+.action-menu.is-up.align-left { transform-origin: bottom left; }
+.action-menu.is-up.is-closing { animation-name: menu-out-up; }
+/* Body-portaled panels (tag menus): fixed coords set inline; must clear the
+   mobile drawer (z 150). */
+.action-menu.is-portal { z-index: 170; }
+.action-menu > button {
+  display: flex;
+  width: 100%;
+  min-height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  color: var(--ink-soft);
+  font-weight: 500;
+  font-size: var(--fs-md);
+  text-align: left;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+/* Every row (buttons, group rows, separators) joins the entrance cascade:
+   12ms apart, the fifth row on as one beat, so the last row is in while the
+   panel is still settling and a row the pointer reaches is never still
+   faint. Opened from the keyboard, or again within a second of closing, the
+   rows are simply there (.is-instant, Menu.tsx). */
+.action-menu > * { animation: menu-item var(--t) var(--ease) both; }
+.action-menu > :nth-child(2) { animation-delay: 12ms; }
+.action-menu > :nth-child(3) { animation-delay: 24ms; }
+.action-menu > :nth-child(4) { animation-delay: 36ms; }
+.action-menu > :nth-child(n+5) { animation-delay: 48ms; }
+.action-menu.is-instant > * { animation: none; }
+.action-menu > button svg { flex: none; color: var(--muted); stroke-width: 1.75; transition: color var(--t) var(--ease); }
+@media (hover: hover) {
+  .action-menu > button:hover { background: var(--wash-strong); color: var(--ink); }
+  .action-menu > button:hover svg { color: var(--ink); }
+  /* While the keyboard holds a row, a resting pointer's row stays quiet. */
+  .action-menu:has(> button:focus-visible) > button:hover:not(:focus-visible) { background: transparent; }
+}
+/* Keyboard focus is the hover wash, not the page's ring: rows sit 2px
+   apart, so a 2px outside ring spilled into the neighbour. Menu.tsx moves
+   focus with the pointer, so the two are always the same row. */
+.action-menu > button:focus-visible { outline: none; background: var(--wash-strong); color: var(--ink); }
+.action-menu > button:focus-visible svg { color: var(--ink); }
+.action-menu > button:active { transform: scale(0.985); }
+.action-menu > button.danger, .action-menu > button.danger svg { color: var(--danger); }
+@media (hover: hover) { .action-menu > button.danger:hover { background: color-mix(in srgb, var(--danger) 12%, transparent); } }
+.action-menu > button.danger:focus-visible { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.action-menu > button.is-selected { color: var(--primary-dark); }
+.action-menu .menu-check { margin-left: auto; color: var(--primary-dark); }
+.action-menu__sep { display: block; height: 1px; margin: 5px 8px; background: var(--glass-rim); }
+.memo-menu-meta {
+  display: grid;
+  gap: 2px;
+  padding: 4px 11px 5px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.45;
+  user-select: none;
+}
+.memo-menu-meta time { white-space: nowrap; }
+/* Small section caption inside a menu (e.g. "排序方式" above the radios). */
+.action-menu__title {
+  display: block;
+  padding: 5px 11px 1px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+
+/* Two-step delete: the question row above the confirm/cancel pair. */
+.action-menu__prompt {
+  display: block;
+  max-width: 236px;
+  padding: 6px 11px 4px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+/* Under a removal question: the sub-tags that go with it, named. */
+.action-menu__prompt-detail {
+  display: block;
+  max-width: 236px;
+  margin-top: -3px;
+  padding: 0 11px 6px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Non-interactive menu row hosting an inline control (language switch). */
+.action-menu__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 6px 8px 6px 11px;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* One segmented control, three homes: the language and theme rows here, the
+   sidebar's period switch (.period-seg) and the share sheet's setup strip
+   (.share-seg). Each keeps its own track and sizes; the hand is set once —
+   a cell presses to .96 on --t-fast, and the thumb glides on --t-slow. */
+:is(.lang-seg, .period-seg, .share-seg) button {
+  transition: color var(--t) var(--ease), background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+:is(.lang-seg, .period-seg, .share-seg) button:active:not(:disabled) { transform: scale(0.96); }
+:is(.lang-seg-thumb, .period-seg-thumb, .share-seg-thumb) { transition: transform var(--t-slow) var(--ease-spring); }
+
+/* Compact menu-sized variant of project-manager-pwa's Settings SegControl:
+   the same neutral material and spring, scaled to the 36px action row. */
+.lang-seg {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  margin-left: auto;
+  padding: 2px;
+  isolation: isolate;
+  background: var(--seg-track);
+  border-radius: var(--r-md);
+}
+.lang-seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / 2);
+  background: var(--seg-thumb);
+  /* Concentric with the 2px-padded track. */
+  border-radius: calc(var(--r-md) - 2px);
+  box-shadow: var(--shadow-sm);
+  transform: translateX(0);
+}
+.lang-seg[data-lang="zh-CN"] .lang-seg-thumb { transform: translateX(100%); }
+.lang-seg button {
+  position: relative;
+  z-index: 1;
+  min-width: 46px;
+  padding: 4px 10px;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: center;
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--r-md) - 2px);
+  white-space: nowrap;
+}
+@media (hover: hover) { .lang-seg button:hover:not(.is-active) { color: var(--ink-soft); } }
+/* The ring sits inside the cell so it never clips on the track's edge. */
+.lang-seg button:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 78%, transparent); outline-offset: -2px; }
+.lang-seg button.is-active { color: var(--ink); font-weight: 600; }
+/* Theme takes the same track, three cells wide, one glyph per choice —
+   follow the system, light, dark. Label and state are one control, where
+   the old row showed the current theme and quietly cycled to the next. */
+.theme-seg .lang-seg-thumb { width: calc((100% - 4px) / 3); }
+.theme-seg[data-theme-choice="light"] .lang-seg-thumb { transform: translateX(100%); }
+.theme-seg[data-theme-choice="dark"] .lang-seg-thumb { transform: translateX(200%); }
+.theme-seg button { display: grid; place-items: center; min-width: 34px; padding: 5px 0; }
+/* 16px drawn on 14, so the track keeps its height. */
+.theme-seg .live-icon { margin: -1px; }

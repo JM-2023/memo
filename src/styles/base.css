@@ -1,0 +1,227 @@
+/* =========================================================================
+   Base
+   ========================================================================= */
+* { box-sizing: border-box; }
+
+::selection { background: var(--primary-tint-strong); color: var(--primary-dark); }
+
+html, body, #root { min-height: 100%; margin: 0; }
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* `font: inherit` is a shorthand, so it resets font-variant-numeric to normal
+   — controls would opt themselves out of the tabular figures the page just
+   set. Re-inherit it so date fields and counters align like everything else. */
+button, input, select, textarea { font: inherit; font-variant-numeric: inherit; letter-spacing: 0; color: var(--ink); }
+/* Tabular figures are for figures that line up or tick. Running sentences
+   opt back out, as memo prose and the editor do: some faces (Inter, Adwaita
+   Sans) widen a hyphen under tnum too, so "Case-sensitive" read "Case -
+   sensitive". A figure class of its own (.roll, …) still wins over these. */
+p, legend, figcaption, blockquote, .review-context-text { font-variant-numeric: normal; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button:disabled { cursor: default; opacity: 0.5; }
+
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 78%, transparent); outline-offset: 2px; }
+button:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 78%, transparent); outline-offset: 2px; }
+/* Text fields carry their own focus treatment (the hairline border takes
+   the accent, --line-focus), so the detached rectangle never doubles up. */
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: none; }
+
+a { color: var(--primary); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Shared low-cost sampling pass for the remaining glass surfaces. */
+.auth-card,
+.topbar::before {
+  -webkit-backdrop-filter: var(--glass-sampling);
+  backdrop-filter: var(--glass-sampling);
+}
+
+/* =========================================================================
+   Keyframes
+   ========================================================================= */
+@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+/* Removal exit: recede + fade, no bounce (feedMotion's sink is its copy). */
+@keyframes card-depart { to { opacity: 0; transform: scale(0.965); } }
+@keyframes scale-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+/* Margin marks: grow from their own middle. The translate is carried through
+   because it is what centres them on the row. */
+@keyframes tick-in { from { opacity: 0; transform: translateY(-50%) scaleY(0.2); } to { opacity: 1; transform: translateY(-50%) scaleY(1); } }
+/* Content entrance: rises with a long damped settle. Pair with --ease-out. */
+@keyframes rise-in { from { opacity: 0; transform: translateY(18px) scale(0.995); } to { opacity: 1; transform: none; } }
+/* A just-sent memo: settles down out of the composer above it, a short way. */
+@keyframes drop-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+/* Dialogs: a damped swell — no overshoot, the long tail does the settling. */
+@keyframes modal-in { from { opacity: 0; transform: scale(0.96) translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes modal-out { to { opacity: 0; transform: scale(0.977) translateY(6px); } }
+/* One entrance and one exit keyframe across both edges: changing the travel
+   direction updates --toast-enter-y / --toast-exit-y without switching
+   animation-name, so an existing toast never replays its entrance when a
+   phone bottom sheet moves the stack. */
+@keyframes toast-in { from { opacity: 0; transform: translateY(var(--toast-enter-y, -14px)) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(var(--toast-exit-y, -12px)) scale(0.98); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-9px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+/* The unlock veil's opening (see .unlock-reveal); registered so the hole's
+   radius tweens rather than flipping. */
+@property --reveal-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes unlock-reveal { from { --reveal-r: 0px; } to { --reveal-r: 150vmax; } }
+@keyframes menu-morph { from { opacity: 0; transform: translateY(-4px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes menu-out { to { opacity: 0; transform: translateY(-4px) scale(0.94); } }
+@keyframes menu-morph-up { from { opacity: 0; transform: translateY(4px) scale(0.92); } to { opacity: 1; transform: none; } }
+@keyframes menu-out-up { to { opacity: 0; transform: translateY(4px) scale(0.94); } }
+@keyframes menu-item { from { opacity: 0; } to { opacity: 1; } }
+@keyframes heat-slide-left { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+@keyframes heat-slide-right { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: none; } }
+/* Outgoing heatmap grid mirrors the incoming slide; period switches fade. */
+@keyframes heat-leave-left { to { opacity: 0; transform: translateX(-22px); } }
+@keyframes heat-leave-right { to { opacity: 0; transform: translateX(22px); } }
+@keyframes heat-leave-fade { to { opacity: 0; transform: scale(0.98); } }
+@keyframes heat-arrive { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+/* Split-flap digits: the old and new characters ride one rigid drum — same
+   duration, same easing, a constant ~84° apart — so a step reads as a single
+   wheel-click that settles with a smooth ease-out. The numbers
+   model a cylinder of radius 0.62em: y = r·sin84°, scale ≈ depth recession.
+   Opacity windows overlap so the cell never reads blank mid-roll: the old
+   face stays lit while it tips over the horizon, the new face lights early. */
+@keyframes roll-char-out-up {
+  0% { opacity: 1; transform: none; }
+  55% { opacity: 0.92; }
+  84% { opacity: 0; }
+  100% { opacity: 0; transform: translateY(-0.62em) rotateX(84deg) scale(0.9); }
+}
+@keyframes roll-char-in-up {
+  0% { opacity: 0; transform: translateY(0.62em) rotateX(-84deg) scale(0.9); }
+  34% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes roll-char-out-down {
+  0% { opacity: 1; transform: none; }
+  55% { opacity: 0.92; }
+  84% { opacity: 0; }
+  100% { opacity: 0; transform: translateY(0.62em) rotateX(-84deg) scale(0.9); }
+}
+@keyframes roll-char-in-down {
+  0% { opacity: 0; transform: translateY(-0.62em) rotateX(84deg) scale(0.9); }
+  34% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+/* Directional text swap (heatmap title): new copy chases the old one. */
+@keyframes swap-in-fwd { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes swap-in-back { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: none; } }
+@keyframes swap-in-fade { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes swap-out-fwd { to { opacity: 0; transform: translateX(-16px); } }
+@keyframes swap-out-back { to { opacity: 0; transform: translateX(16px); } }
+@keyframes swap-out-fade { to { opacity: 0; transform: translateY(-5px); } }
+/* Tag ranking rows: newcomers rise into their rank, dropped rows sink away
+   in place while the survivors FLIP-glide between ranks (StatsModal). */
+@keyframes tag-row-in { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes tag-row-out { to { opacity: 0; transform: translateY(7px); } }
+/* Attachment removal: fade, recede, then give the row its width back. */
+@keyframes attach-out {
+  55% { opacity: 0; transform: scale(0.86); }
+  100% { opacity: 0; transform: scale(0.86); width: 0; margin-right: -8px; border-color: transparent; }
+}
+@keyframes lightbox-zoom { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+@keyframes drawer-in { from { transform: translateX(-102%); } to { transform: none; } }
+@keyframes drawer-out { from { transform: none; } to { transform: translateX(-102%); } }
+/* Chart bars grow out of the baseline (the column clips the overflow). */
+@keyframes bar-rise { from { transform: translateY(101%); } to { transform: none; } }
+/* Breadcrumb segments cascade in from the left, resolving out of a soft
+   blur; dropped segments retreat the same way they came. */
+@keyframes crumb-in { from { opacity: 0; transform: translateX(-12px); filter: blur(4px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes crumb-out { to { opacity: 0; transform: translateX(-10px); filter: blur(3px); } }
+/* Drilling one level in: the ancestor crumb the pill leaves behind resolves
+   in place (no slide — the pill's own glide already owns the motion there). */
+@keyframes crumb-settle { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: blur(0); } }
+/* Select-mode checkbox entrance; exit is the base transition back to 0. */
+@keyframes select-box-in { from { opacity: 0; transform: scale(0.4); } }
+/* Share card: the seal presses onto the settled page. The implicit `to`
+   is the element's resting rotate(-3deg); the pop curve supplies the
+   press-past-and-settle. */
+@keyframes seal-stamp { from { opacity: 0; transform: scale(2.1) rotate(-15deg); } }
+/* …and lifts straight back off the page it was pressed onto. */
+@keyframes seal-lift { to { opacity: 0; transform: scale(1.85) rotate(-14deg); } }
+/* Share card layout swap: the fresh sheet appears through a plain fade —
+   the frame's width morph carries all the motion. */
+@keyframes sheet-in { from { opacity: 0; } }
+/* Sheet-setup cells. A glyph that has just become the answer arrives under
+   the thumb; --glyph-tilt is the element's own resting lean (0 for most,
+   the seal chip's -3deg for one), so the scale composes with it instead of
+   flattening it, and the implicit `to` lands back on it. */
+@keyframes seg-pop { from { transform: var(--glyph-tilt) scale(0.76); } }
+/* The seal chip presses on the way the seal does, one size down. */
+@keyframes seal-press { from { opacity: 0; transform: var(--glyph-tilt) scale(1.7) rotate(-12deg); } }
+/* Nothing can tween between two typefaces, so the entry is re-inked instead:
+   it soaks back into the page and comes up again in the other hand. */
+@keyframes ink-reset {
+  45% { opacity: 0.26; filter: blur(1.7px); }
+  to { opacity: 1; filter: blur(0); }
+}
+/* The head line closes behind its own ink and opens ahead of it, so dropping
+   the dateline slides the entry up rather than snapping it. Both numbers are
+   shareCard.css's: 18px is the line box it gives .sc-date (12px at 1.5), and
+   16px is the air .sc-body keeps above itself for a dateline to sit in —
+   which .is-dateless then drops, so the negative margin here hands over to
+   it with nothing left to move. */
+@keyframes date-close {
+  from { height: 18px; margin-bottom: 0; }
+  to { height: 0; margin-bottom: -16px; }
+}
+@keyframes date-open {
+  from { height: 0; margin-bottom: -16px; }
+  to { height: 18px; margin-bottom: 0; }
+}
+
+.spin { animation: spin 0.8s linear infinite; }
+
+/* Floating tooltip — one per app, portaled to <body> (see Tip.tsx), so it
+   always paints above heat cells, cards and modals. The outer element carries
+   the anchor position (transitioned, so the bubble glides between cells);
+   the bubble centres itself and clamps to the viewport via --tip-dx. */
+.tip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 220;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--t) var(--ease), transform var(--t-exit) var(--ease-out);
+}
+.tip.is-show { opacity: 1; }
+/* First reveal: appear in place instead of sliding in from the last spot. */
+.tip.is-snap { transition: opacity var(--t) var(--ease); }
+.tip-bubble {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding: 7px 11px;
+  color: var(--tip-muted);
+  background: var(--tip-bg);
+  border: 1px solid var(--tip-rim);
+  border-radius: var(--r-md);
+  /* Mid elevation: the bubble is ~30px tall, so the lg fog would out-size it. */
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(6px) saturate(1.15);
+  backdrop-filter: blur(6px) saturate(1.15);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translate(calc(-50% + var(--tip-dx, 0px)), calc(-100% - 9px));
+}
+.tip.is-below .tip-bubble { transform: translate(calc(-50% + var(--tip-dx, 0px)), 9px); }
+.tip-bubble b { color: var(--tip-ink); font-weight: 600; }

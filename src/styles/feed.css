@@ -1,0 +1,769 @@
+/* =========================================================================
+   Memo feed
+   ========================================================================= */
+/* One explicit column, floored at 0. The default `auto` track is sized from
+   its items' automatic minimum, and every slot is `content-visibility: auto`:
+   a slot scrolled out of view is skipped and reports its LAST REMEMBERED width
+   (see .memo-slot's contain-intrinsic-size) as its intrinsic contribution. So
+   once the feed had ever been laid out wide, narrowing the window left the
+   track pinned at that remembered width — the cards kept the old 880px while
+   the composer above them, sized off the same token, shrank with the column,
+   and the row ran off the right edge of the screen. minmax(0, 1fr) makes the
+   track the container's width by construction, so no item — a stale remembered
+   size, a wide table, an unbreakable URL — can push the row past the gutter. */
+.memo-feed { display: grid; grid-template-columns: minmax(0, 1fr); width: calc(100% - var(--content-inset) * 2); gap: 14px; margin-top: 16px; }
+/* Invisible marker that asks for the next feed page when scrolled near. */
+.feed-sentinel { height: 1px; }
+
+/* The link to the server, when it needs saying: offline, or pulls failing
+   while online. One quiet line in the composer's column, in the masthead's
+   voice — words first, a glyph, and the one verb that helps. Not red: the
+   notebook is intact, it is the connection that is not. */
+/* The slot carries the line's place in the column, so leaving can fold it:
+   rows 1fr → 0fr with the fade, like a toast's slot. Its top margin lands
+   on 0 while the composer's grows back from the 12px beat to its own 20px,
+   so nothing below jumps when the slot finally unmounts. */
+/* Arriving runs the same fold the other way (@starting-style: from 0fr, no
+   margin, clear), so the line opens its own room and the composer eases
+   down under it rather than the page jumping by a line; the exit keeps its
+   quicker beat. The clip always holds: the line is drawn inside its slot. */
+.sync-notice-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  width: calc(100% - var(--content-inset) * 2);
+  margin-top: 16px;
+  transition: grid-template-rows var(--t-slow) var(--ease-out), margin-top var(--t-slow) var(--ease-out), opacity var(--t-slow) var(--ease-out);
+}
+@starting-style {
+  .sync-notice-slot { grid-template-rows: 0fr; margin-top: 0; opacity: 0; }
+}
+.sync-notice-slot.is-leaving {
+  grid-template-rows: 0fr;
+  margin-top: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: grid-template-rows var(--t-exit) var(--ease), margin-top var(--t-exit) var(--ease), opacity var(--t-exit) var(--ease);
+}
+.sync-notice-clip { min-height: 0; overflow: hidden; }
+.sync-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  /* No entrance of its own: the slot's fold-in is it (a rise inside the
+     opening fold, on top of the slot's fade, read as two arrivals). */
+}
+.sync-notice > svg { flex: none; color: var(--muted); }
+.sync-notice.is-restored > svg { color: var(--primary); }
+.sync-notice-text { flex: 1; min-width: 0; }
+.sync-notice-retry {
+  flex: none;
+  padding: 4px 9px;
+  color: var(--primary-dark);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  border-radius: var(--r-xs);
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .sync-notice-retry:hover:not([aria-disabled="true"]) { background: var(--primary-tint); } }
+.sync-notice-retry:active:not([aria-disabled="true"]) { transform: scale(0.96); }
+/* Busy (aria-disabled, so a press keeps its focus): muted, not dimmed. */
+.sync-notice-retry[aria-disabled="true"] { cursor: default; color: var(--muted); }
+/* The composer's own top margin follows; the notice keeps the 16px beat.
+   It eases on the slot's beats both ways (20 → 12 as the line opens, back
+   as it folds), so nothing below the line snaps by 8px. */
+.composer { transition: margin-top var(--t-slow) var(--ease-out); }
+.sync-notice-slot + .composer { margin-top: 12px; }
+.sync-notice-slot.is-leaving + .composer { margin-top: 20px; transition: margin-top var(--t-exit) var(--ease); }
+
+/* Daily-review masthead: the day's date and how much of today's set has been
+   revisited, quiet type above the cards, why the set came back on the right,
+   and under them a hairline filling as cards are seen. Not a slot, so it
+   stays steady while a settings change swaps the batch beneath it. */
+.review-banner {
+  display: grid;
+  gap: 8px;
+  /* No inset: the leading icon starts on the card-box line, the same anchor
+     the breadcrumb's home glyph uses one row up. */
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  animation: rise-in var(--t-enter) var(--ease-out) both;
+}
+.review-banner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-width: 0; }
+.review-banner-title { margin: 0; font-size: inherit; font-weight: inherit; font-variant-numeric: tabular-nums; }
+.review-banner-mix { margin-left: auto; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.review-progress { height: 2px; overflow: hidden; background: var(--line); border-radius: 1px; }
+.review-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--hue);
+  border-radius: inherit;
+  transition: width var(--t-slow) var(--ease-out);
+}
+/* All of today's set seen: after the last card, a leaf and two quiet lines.
+   No confetti and no tally of days — just today, done. */
+.review-finish {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 18px 16px 8px;
+  text-align: center;
+  animation: fade-in var(--t-slow) var(--ease) both;
+}
+.review-finish-leaf { margin-bottom: 4px; color: var(--primary); animation: pop-in var(--t-slow) var(--ease-pop) both; }
+.review-finish-title { margin: 0; color: var(--ink); font-size: var(--fs-md); font-weight: 600; }
+.review-finish-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); }
+/* The search's answer in one line above the results: what was found, where,
+   and how much of it meaning added. The banner's voice, without the icon. */
+/* It sits in the column between the composer and the feed, mounted while a
+   search can be up: folded (rows 0fr, no margin) it costs nothing; shown it
+   opens on the feed's own beats — 16px above it, 14px (the feed's row gap)
+   to the first card — and the cards ride down with it instead of jumping a
+   line. Closing runs at two-thirds of the opening; visibility waits out the
+   fold, so the words fade rather than blink. */
+.search-summary {
+  display: grid;
+  grid-template-rows: 0fr;
+  width: calc(100% - var(--content-inset) * 2);
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows var(--t) var(--ease), margin var(--t) var(--ease), opacity var(--t-fast) var(--ease), visibility 0s var(--t);
+}
+.search-summary > [aria-hidden="true"] { min-height: 0; overflow: hidden; }
+.search-summary.is-shown {
+  grid-template-rows: 1fr;
+  margin: 16px 0 -2px;
+  opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows var(--t-slow) var(--ease-out), margin var(--t-slow) var(--ease-out), opacity var(--t-slow) var(--ease-out), visibility 0s;
+}
+/* "· looking for related…" while meaning is still on its way: a rung
+   quieter than the count it qualifies. */
+.search-summary-pending { font-weight: 400; }
+/* Keyword hits inside the cards (CSS Custom Highlight API: no DOM change).
+   A neutral ink wash only, never the accent: sage already means a tag, and a
+   highlight's text-decoration would also recolour the card's own
+   decorations (link underlines). Semantic-only results stay unmarked:
+   their card wears a "Related" badge instead (.memo-related). */
+::highlight(search-hit) {
+  background-color: var(--hit-wash);
+}
+@media (forced-colors: active) {
+  ::highlight(search-hit) { background-color: Mark; color: MarkText; }
+}
+/* A slot's entrance (lib/feedMotion.ts) makes it a stacking context while it
+   plays, and content-visibility's paint containment clips descendants at the
+   slot's edge — either alone hides an open card menu behind or under the
+   next card. */
+.memo-slot {
+  position: relative;
+  content-visibility: auto;
+  /* The estimate stands in for slots never yet rendered, and it must err
+     SHORT: a page that under-promises grows as cards materialize (the
+     familiar infinite-scroll feel), while one that over-promises lets the
+     reader drag into phantom space that collapses under them. 120px sits on
+     the measured median text card (~115px; p90 128px) — the old 240px was
+     double that, so every fresh below-fold slot inflated the page 2×. */
+  contain-intrinsic-size: auto 120px;
+  /* Carries the selection ring (see the multi-select section). The radius
+     is the card's, and it lives here at rest rather than with the ring: it
+     shapes the ring and the containment clip alike, and it has to outlast
+     the selection, since the ring keeps fading for --t after the card is
+     deselected and a shadow follows its box's corners. */
+  border-radius: var(--r-lg);
+  transition: box-shadow var(--t) var(--ease), opacity var(--t) var(--ease);
+}
+/* A semantic-only row held from the previous query's ranking while the new
+   one is on its way (App: semanticStale). It stays where it was, so the feed
+   moves once per settled query, but reads as not-yet-current; the summary's
+   "· looking for related…" says why, and the landing replaces it. */
+.memo-slot[data-stale] { opacity: 0.5; }
+/* A run's lead heading (App's FeedLead): the pinned cards' overline, or
+   where meaning's finds begin. It stands as its own feed row before its
+   first card (lib/chromeMotion.ts moves it with the cards), tightening the
+   14px feed gap below it by 6px to keep an 8px beat into the run. */
+.feed-lead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  margin: 0 0 -6px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+.feed-lead > svg { flex: none; }
+/* The pin hangs in the gutter, so "Pinned · N" starts on the cards' edge
+   like "Others · N" below it. 12px glyph + 4px = 16px, the narrowest
+   gutter above the phone breakpoint; phones (12px gutter) drop the glyph —
+   the pinned card's own pin says the same. */
+.feed-lead.is-pinned { position: relative; }
+.feed-lead.is-pinned > svg { position: absolute; right: 100%; margin-right: 4px; }
+.feed-lead-text { min-width: 0; white-space: nowrap; }
+.feed-lead.is-related { gap: 10px; }
+/* The query copy can run long; the pinned figure rolls vertically on its 3D
+   drum and must stay unclipped vertically. */
+.feed-lead.is-related .feed-lead-text { overflow: hidden; text-overflow: ellipsis; }
+.feed-lead-rule { flex: 1 1 24px; height: 1px; background: var(--line); }
+/* The pinned run ends a beat before the rest of the list, whose own lead
+   ("Others · N") follows: 10px + the 14px feed gap = 24px of air, enough to
+   part two named groups. */
+.memo-slot[data-pin-end] { margin-bottom: 10px; }
+/* While a card menu or tag suggestion list is mounted, lift the slot's
+   containment so the popover can spill past the card and above its siblings. Keyed
+   to .action-menu rather than .is-open: the panel outlives the open state
+   through its closing morph, and re-clipping mid-close would cut it off.
+   The lift is 35: over the composer (30, which an upward menu or a
+   suggestion list near the top of the feed has to clear) and every sibling
+   card, but under the sticky topbar (40) in the same stacking context — a
+   card scrolled up under the frosted band keeps its open menu beneath it
+   (Menu flips against the band's bottom edge, not the viewport's top). */
+.memo-slot:has(.action-menu, .tag-suggest) { z-index: 35; content-visibility: visible; }
+/* A small feed (App marks ≤ SMALL_FEED rows) renders every card for real:
+   the page's height is then exact, not an estimate — a tag holding a few
+   memos must not offer more scroll than it has content. */
+.memo-feed.is-small .memo-slot { content-visibility: visible; contain-intrinsic-size: none; }
+/* The card a toast's Show just brought to the middle of the screen lights
+   its selection ring once (App's reveal effect sets data-reveal for a
+   moment; the slot's own box-shadow transition fades it in and out). */
+.memo-slot[data-reveal] { box-shadow: 0 0 0 3px var(--ring); }
+/* Exit ghosts (lib/feedMotion.ts). A card that has just left the list —
+   trashed, restored, deleted, or moved far off-screen — plays its exit in
+   this layer, outside React's tree, pinned where the reader last saw it
+   while its neighbours glide into the gap — over it (they are raised for
+   the glide), so the closing list covers the exit instead of the fading
+   text doubling over the card arriving in its place. The layer has no box of its own; it
+   only gives the ghosts an origin. Nothing inside replays: a node put back
+   into the page would otherwise restart every CSS entrance it holds —
+   hence important. */
+.feed-ghosts { position: absolute; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+.feed-ghost { position: absolute; margin: 0; border-radius: var(--r-lg); pointer-events: none; }
+.feed-ghost,
+.feed-ghost * { animation: none !important; transition: none !important; }
+
+.memo-card {
+  /* The card's ground, named so a morph's opaque outgoing layer matches it
+     (a selected card's is tinted). */
+  --card-fill: var(--surface);
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 13px 15px 14px;
+  background: var(--card-fill);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), background var(--t-slow) var(--ease), scale var(--t) var(--ease);
+}
+.memo-card.is-pinned { border-color: color-mix(in srgb, var(--primary) 32%, var(--line)); }
+/* A card being edited is the field: its edge takes the focus hairline and
+   it lifts a step, the composer's own focus look (.editor:focus-within). */
+.memo-card.is-editing { border-color: var(--line-focus); box-shadow: var(--shadow); }
+/* A touch held on a card (MemoCard's hold, 450ms, which opens select mode
+   with it picked) presses it in as the hold builds — after a beat, so a
+   tap or a scroll's first touch shows nothing — and lets go on --t. The
+   page's own long-press selection and callout stand down meanwhile. */
+.memo-card.is-holding {
+  scale: 0.98;
+  transition: border-color var(--t) var(--ease), background var(--t-slow) var(--ease), scale 0.33s var(--ease) 0.12s;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ---- Scene morph stage (view ↔ edit ↔ saved-diff replay) ----
+   MemoStage drives all motion with WAAPI; these rules only build the layers.
+   During a morph the stage's height is pinned and tweened, so the card (and
+   the page below it) resizes on one smooth curve instead of jumping. Every
+   per-line replay animation is transform/opacity/clip-path — compositor
+   work; the lone height tween is the only property touching layout. */
+.card-stage { position: relative; }
+.card-stage.is-morphing { overflow: clip; }
+/* Typing can open suggestions before the entrance morph has finished. */
+.card-stage.is-morphing:has(.is-edit:not(.is-out) .tag-suggest) { overflow: visible; }
+/* Scenes replicate the card's own grid, so a lone scene is layout-identical
+   to the pre-stage card body. */
+.stage-scene { display: grid; gap: 8px; }
+.memo-view-surface { display: contents; }
+/* Outgoing scene: floats above the incoming one and fades out; its surface
+   background masks the target until the cross-fade reveals it. */
+.stage-scene.is-out {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  z-index: 4;
+  background: var(--card-fill, var(--surface));
+  pointer-events: none;
+}
+/* Ghost: pixel-identical inert render of the previous content. Hidden, it is
+   the replay's old-geometry measure layer; visible (.is-out), it doubles as
+   the outgoing scene for remote view→view updates. */
+.stage-ghost {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.stage-ghost.is-out { visibility: visible; }
+/* The ghost's header carries inert stand-ins for the ⋯ and the select ring
+   (MemoCard's renderGhost). The ⋯ copies the live trigger's open or
+   keyboard-focused look — hover and touch it already shares through the
+   card rules — and the ring sits in place instead of popping in again. */
+.memo-card:has(.memo-menu-trigger:is(.is-open, :focus-visible)) .stage-ghost .memo-menu-trigger { opacity: 1; }
+.memo-card:has(.memo-menu-trigger.is-open) .stage-ghost .memo-menu-trigger { background: var(--wash); color: var(--ink); }
+.memo-card.is-selecting .stage-ghost .memo-select-box { animation: none; }
+/* A remote update rewrites the body only (MemoStage marks it .keeps-head):
+   the live header rides above the fading ghost, perfectly still, and the
+   ghost's copy steps aside so the two never drift apart as it lifts. */
+.card-stage.keeps-head .stage-hold .memo-head { position: relative; z-index: 5; }
+.card-stage.keeps-head .stage-ghost .memo-head { visibility: hidden; }
+/* While clones replay the diff, the real content holds its layout but not
+   its pixels (visibility keeps geometry). */
+/* (Descendant, not child: the body sits inside .memo-view-surface and,
+   when long, inside .memo-fold.) */
+.stage-hold .memo-content, .stage-hold .memo-images { visibility: hidden; }
+.stage-overlay { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+/* The text clones' layer. Over a folded body MemoStage sets its height to
+   the fold's bottom edge: the clones clip and fade exactly where the real
+   text does, never replaying over the Show more toggle. */
+.stage-lines { position: absolute; inset: 0; }
+.stage-lines.is-folded {
+  bottom: auto;
+  overflow: clip;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 56px), transparent);
+}
+/* Each clone is one .memo-content-classed line pinned to the stage top and
+   placed purely via translateY, keeping the whole replay off the layout. */
+.stage-line {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.stage-line .memo-images { margin-top: 0; }
+
+/* ---- Multi-select ---- */
+@media (hover: hover) { .memo-card.is-selecting:hover { border-color: color-mix(in srgb, var(--primary) 30%, var(--line)); } }
+.memo-card.is-selected {
+  --card-fill: color-mix(in srgb, var(--primary) 3.5%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 52%, var(--line));
+}
+/* The ring rides the slot, not the card. The slot's content-visibility paint
+   containment clips its descendants to the slot's own box, so a ring drawn on
+   the card is sliced off along the flat edges and survives only as a corner
+   wedge. An element's own decoration escapes its own paint containment, and
+   the slot's box is the card's box exactly, so drawing the ring here keeps it
+   concentric with the corner it hugs. The radius is NOT set here: it sits on
+   .memo-slot at rest, because this selector lets go the instant the card is
+   deselected while the ring is still fading out — a radius that left with it
+   showed the ring square-cornered for its last frames. */
+.memo-slot:has(.memo-card.is-selected) { box-shadow: 0 0 0 3px var(--ring); }
+/* One transparent surface above everything in the card: any tap toggles.
+   It reaches out over the card's padding (13/15/14px, see .memo-card) —
+   its own box is the stage inside it, so a tap on the card's edge used to
+   toggle nothing — and rounds with the card's inner edge. The platform's
+   tap flash is off; a press answers in the card's own wash instead, on at
+   once and easing off, so a tap is acknowledged before the finger lifts. */
+.memo-select-overlay {
+  position: absolute;
+  inset: -13px -15px -14px;
+  z-index: 3;
+  border-radius: calc(var(--r-lg) - 1px);
+  animation: fade-in var(--t-slow) var(--ease) both;
+  -webkit-tap-highlight-color: transparent;
+  /* A held press takes a range (MemoSelectOverlay): no callout or text
+     selection may start under it. */
+  -webkit-touch-callout: none;
+  user-select: none;
+  transition: background var(--t) var(--ease);
+}
+.memo-select-overlay:active { background: var(--wash); transition-duration: 0s; }
+.memo-select-overlay:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 78%, transparent); outline-offset: -2px; }
+/* The ⋯ trigger and the check ring live stacked in one 26px cell — swapping
+   them never shifts layout. */
+.memo-tool-slot { display: grid; width: 26px; height: 26px; place-items: center; }
+.memo-tool-slot > * { grid-area: 1 / 1; }
+.memo-select-box {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  color: var(--primary-ink);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  opacity: 0;
+  transform: scale(0.4);
+  pointer-events: none;
+  transition:
+    opacity var(--t) var(--ease), transform var(--t) var(--ease),
+    background var(--t) var(--ease), border-color var(--t) var(--ease);
+}
+/* Enter: pop on the overshoot curve, rippling down the cards on screen (the
+   slot's --sbd: MemoCard's SelectRingStagger counts them from the top of
+   the view, 15ms a card up to 90ms); the fill/tick react instantly through
+   the base transition. */
+.memo-card.is-selecting .memo-select-box {
+  opacity: 1;
+  transform: none;
+  animation: select-box-in var(--t-slow) var(--ease-pop) backwards;
+  animation-delay: var(--sbd, 0s);
+}
+.memo-card.is-selected .memo-select-box { background: var(--primary); border-color: var(--primary); }
+.memo-select-box svg { transform: scale(0); transition: transform var(--t) var(--ease-pop); }
+.memo-card.is-selected .memo-select-box svg { transform: none; }
+/* A shift-click's range lands as a ripple out from its anchor, on the
+   rings' own steps: MemoCard's rippleSelectRange sets --srd on the cards on
+   screen for one beat, read here as the ring, fill and tick's delay. */
+.memo-slot[data-ripple],
+.memo-slot[data-ripple] > .memo-card,
+.memo-slot[data-ripple] .memo-select-box,
+.memo-slot[data-ripple] .memo-select-box svg { transition-delay: var(--srd, 0s); }
+/* The ⋯ menu retires while selecting; visibility waits for the fade so the
+   swap reads as a cross-morph, and focus can never land on the hidden button. */
+.memo-card.is-selecting .memo-menu-trigger {
+  opacity: 0 !important;
+  transform: scale(0.5);
+  visibility: hidden;
+  transition: opacity var(--t) var(--ease), transform var(--t) var(--ease), visibility 0s var(--t);
+}
+
+.memo-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.memo-time { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+.memo-head-right { display: flex; align-items: center; gap: 4px; }
+/* Daily review: why the memo came back, set just before its stamp (which
+   stays as it is). Dated reasons in the leaf, a chance draw muted; a hairline
+   dot parts it from the stamp. On a narrow card the reason gives way first. */
+.memo-head:has(> .review-context) { justify-content: flex-start; }
+.memo-head:has(> .review-context) > .memo-head-right { margin-left: auto; }
+.review-context {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.review-context.is-dated { color: var(--leaf); }
+.review-context svg { flex: none; }
+.review-context-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.review-context-sep { flex: none; margin: 0 1px; color: var(--line-strong); }
+.review-context + .memo-time { flex: none; }
+/* Seen for today: dissolves in when it happens in front of the reader. */
+.review-seen-mark { flex: none; color: var(--primary); }
+.review-seen-mark.is-new { animation: fade-in var(--t) var(--ease) both; }
+/* A review card's own row under the body. It keeps its room at rest and
+   shows on hover or focus, as the ⋯ does — always on devices without hover.
+   The negative margins sit the ghost buttons' wash on the card's padding,
+   so their glyphs line up with the text above. */
+.review-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 32px;
+  margin: -2px -8px -6px;
+  opacity: 0;
+  transition: opacity var(--t) var(--ease);
+}
+.memo-card:hover .review-actions,
+.review-actions:focus-within { opacity: 1; }
+@media (hover: none) { .review-actions { opacity: 1; } }
+/* With a pointer that hovers, the row rides in the head instead, left of the
+   seen check and the ⋯: a row kept empty at rest under every card read as a
+   blank band. Over the card's own fill, so a long stamp tucks under it. */
+@media (hover: hover) {
+  .review-actions {
+    position: absolute;
+    top: -4px;
+    right: 48px;
+    z-index: 2;
+    min-height: 0;
+    margin: 0;
+    padding-left: 8px;
+    background: var(--card-fill, var(--surface));
+  }
+  .review-actions:not(:hover, :focus-within) { pointer-events: none; }
+  .memo-card:hover .review-actions { pointer-events: auto; }
+}
+.review-actions-end { display: flex; align-items: center; gap: 2px; }
+.review-action { flex: none; height: 32px; border-radius: var(--r-sm); }
+.review-hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.review-hide svg { flex: none; color: var(--muted); transition: color var(--t) var(--ease); }
+@media (hover: hover) {
+  .review-hide:hover { background: var(--wash); color: var(--ink); }
+  .review-hide:hover svg { color: var(--ink); }
+}
+.review-hide:active { transform: scale(0.96); }
+.review-action.is-on { color: var(--primary); }
+/* A finger's 44px, as the icon buttons beside it grow theirs (see "Coarse pointers"). */
+@media (pointer: coarse) {
+  .review-hide { position: relative; }
+  .review-hide::before { content: ""; position: absolute; inset: -6px 0; }
+}
+/* The mark pops only when the memo is pinned in front of the reader
+   (MemoCard adds .is-new for that one mount), not each time it mounts.
+   Unpinning plays the pop backwards, without the overshoot, while MemoCard
+   holds the mark for the exit beat. */
+.memo-pin-mark { color: var(--primary); }
+.memo-pin-mark.is-new { animation: pop-in var(--t) var(--ease-pop) both; }
+.memo-pin-mark.is-leaving { animation: pop-out var(--t-exit) var(--ease) both; }
+@keyframes pop-out { to { opacity: 0; transform: scale(0.9); } }
+.memo-menu-trigger { width: 26px; height: 26px; opacity: 0; }
+.memo-menu-trigger.is-open { opacity: 1; background: var(--wash); color: var(--ink); }
+.memo-card:hover .memo-menu-trigger, .memo-menu-trigger:focus-visible { opacity: 1; }
+@media (hover: none) { .memo-menu-trigger { opacity: 1; } }
+/* In Trash the ⋯ (Delete forever) always shows: it holds the corner, so
+   Restore sits at the card's edge rather than 26px short of it. */
+.memo-card.is-trash .memo-menu-trigger { opacity: 1; }
+/* Where a hover brings the ⋯ out, the pin holds its cell at rest and the
+   two cross-fade (--t) as it comes and goes — the select ring's swap. The
+   mark's margin gives its room back (a pinned head is as wide as any) and
+   the translate centres its 13px on the 26px cell; presses pass through
+   to the ⋯ beneath. A finger's ⋯ always shows, so there the pin stays
+   beside it. */
+@media (hover: hover) {
+  .memo-head-right > .memo-pin-mark {
+    margin-inline-end: -17px;
+    translate: 6.5px 0;
+    pointer-events: none;
+    transition: opacity var(--t) var(--ease);
+  }
+  .memo-card:is(:hover, .is-selecting) .memo-head-right > .memo-pin-mark,
+  .memo-card:has(.memo-menu-trigger:is(:focus-visible, .is-open)) .memo-head-right > .memo-pin-mark { opacity: 0; }
+}
+/* "1/3" after the stamp (MemoCard's TaskProgress), in its size, a hairline
+   dot apart. The auto margin keeps it to the stamp, the head's right side
+   right. All boxes ticked, it takes the accent and a check pops in. */
+.memo-progress {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-end: auto;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: color var(--t) var(--ease);
+}
+.memo-progress::before { content: "·"; margin-inline-end: 8px; color: var(--line-strong); }
+.memo-progress-figure { display: inline-flex; align-items: center; gap: 3px; }
+.memo-progress.is-complete { color: var(--primary-dark); }
+.memo-progress-check { flex: none; }
+.memo-progress-check.is-new { animation: pop-in var(--t-slow) var(--ease-pop) both; }
+.memo-progress-check.is-leaving { animation: pop-out var(--t-exit) var(--ease) both; }
+/* A search result meaning alone found: none of the query's words are in
+   it, so nothing in it is marked — the badge says why it is here. */
+.memo-related {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  color: var(--badge-ink);
+  background: var(--wash);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* A trashed card's one job, on the card itself: a quiet text action in the
+   ghost-button material, cut to the 26px tool cell so the header's height
+   never changes. It retires with the ⋯ while selecting. */
+.memo-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease);
+}
+.memo-restore svg { flex: none; color: var(--muted); stroke-width: 1.9; }
+@media (hover: hover) {
+  .memo-restore:hover:not(:disabled) { background: var(--wash); color: var(--ink); }
+  .memo-restore:hover:not(:disabled) svg { color: var(--ink); }
+}
+.memo-restore:active:not(:disabled) { transform: scale(0.96); }
+.memo-restore:disabled { opacity: 0.55; }
+
+/* A memo still on its way to the server (App's outbox), rendered through the
+   shared <SendStatus> component. Its state stands where the time will —
+   "Sending…" only once the busy hold (BUSY_HOLD_MS) has passed, so a fast
+   send never flashes it — and the send's own actions replace the ⋯, which
+   has nothing to act on yet. Only a server refusal gets red styling (border,
+   dot, bold red text); offline and auto-retrying states stay calm muted gray
+   like SyncNotice. */
+.memo-card:focus:not(:focus-visible) { outline: none; }
+.memo-card.is-unsent .memo-tool-slot { display: none; }
+.memo-card.is-send-refused { border-color: color-mix(in srgb, var(--danger) 34%, var(--line)); }
+.memo-send-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* On a 320px phone the words give way before the buttons do. */
+.memo-send-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Under 500px the two long labels trade for their short words (beside the
+   three buttons the full ones were cut mid-sentence); the full sentence stays
+   for screen readers, the short one is drawn only. */
+.memo-send-short { display: none; }
+@media (max-width: 500px) {
+  .memo-send-state.has-short .memo-send-text:not(.memo-send-short) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .memo-send-state.has-short .memo-send-short { display: inline; }
+}
+.memo-send-state.is-sending,
+.memo-send-state.is-failed,
+.memo-send-state.is-retrying { color: var(--muted); font-weight: 500; }
+.memo-send-state.is-refused { color: var(--danger); font-weight: 600; }
+.send-status-icon { flex: none; }
+.memo-send-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--danger); }
+/* Shared <SendStatus> crossfade slot (card header and hidden-view toast). */
+.send-status-swap,
+.memo-stamp-swap { position: relative; display: inline-grid; align-items: center; min-width: 0; }
+.send-status-swap > *,
+.memo-stamp-swap > * { grid-area: 1 / 1; justify-self: start; min-width: 0; max-width: 100%; }
+.send-status-swap.is-toast { flex: 0 1 auto; overflow: clip; }
+.send-status-face.is-toast { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.send-status-face.is-toast .send-status-icon { color: var(--muted); }
+.send-status-face.is-toast.is-leaving { position: absolute; left: 0; top: 0; }
+.send-status-face.is-holding { opacity: 0; visibility: hidden; pointer-events: none; }
+.send-status-face.is-entering { animation: fade-in var(--t) var(--ease) both; }
+.send-status-face.is-leaving { animation: fade-out var(--t-exit) var(--ease) both; pointer-events: none; }
+/* Once stored, the time and ⋯ dissolve in over the state they replace. */
+.memo-time.is-arriving,
+.memo-card.is-settling .memo-tool-slot { animation: fade-in var(--t) var(--ease) both; }
+.memo-card:is(.is-unsent, .is-settling) .memo-head-right { position: relative; flex-shrink: 0; }
+.memo-send-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+/* During the 150ms hold or any exit crossfade, hidden buttons stay completely
+   unclickable and unfocusable (paired with inert/disabled/tabIndex=-1 in JS)
+   so an invisible "Take back" can never hijack a click meant for "Discard". */
+.memo-send-actions.is-holding { opacity: 0; visibility: hidden; pointer-events: none; }
+.memo-send-actions.is-entering { animation: fade-in var(--t) var(--ease) both; }
+.memo-send-actions.is-leaving {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  animation: fade-out var(--t-exit) var(--ease) both;
+}
+.memo-send-actions.is-leaving .memo-send-action:disabled { opacity: 1; }
+/* Ghost buttons, 32px tall, drawn over the head's 26px row so a card keeps
+   its height as it goes from sending to sent. */
+.memo-send-action {
+  height: 32px;
+  margin-block: -3px;
+  padding: 0 9px;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease);
+}
+.memo-send-action.is-primary { color: var(--primary-dark); font-weight: 600; }
+@media (hover: hover) { .memo-send-action:hover:not([aria-disabled="true"]) { background: var(--wash); color: var(--ink); } }
+.memo-send-action.is-primary:hover { color: var(--primary-dark); }
+.memo-send-action:active:not([aria-disabled="true"]) { transform: scale(0.96); }
+/* The composer holds a draft: the press only says why it cannot go back. */
+.memo-send-action[aria-disabled="true"] { opacity: 0.5; }
+/* A finger needs ~44px: they grow up and down into the card's padding. */
+@media (pointer: coarse) {
+  .memo-send-action { position: relative; }
+  .memo-send-action::before { content: ""; position: absolute; inset: -6px 0; }
+}
+.memo-card.is-selecting .memo-restore { opacity: 0; visibility: hidden; transition: opacity var(--t) var(--ease), visibility 0s var(--t); }
+/* Tags stay buttons while selecting (the surface is inert); they dim like
+   the static pills they used to be re-rendered as, easing (see .memo-tag). */
+.memo-card.is-selecting .memo-tag { opacity: 0.8; }
+
+/* ---- Long-memo fold ----
+   A body taller than the fold (MemoFold measures it and sets data-overflow)
+   shows its first 320px, fading out toward the toggle — a gradient with a
+   direction and a job. The toggle only exists while the attribute does.
+   The fade's depth is a registered length so MemoFold can drain it while
+   unfolding (.is-unfolding keeps the mask on until it reaches 0) and pour it
+   back while folding. The box reaches 12px into the card's side padding so
+   the clip and the mask spare a list number hanging left of the text. */
+@property --fold-fade { syntax: "<length>"; inherits: false; initial-value: 56px; }
+.memo-fold { margin-inline: -12px; padding-inline: 12px; }
+.memo-fold[data-overflow]:not(.is-expanded) { max-height: 320px; }
+.memo-fold[data-overflow]:not(.is-expanded),
+.memo-fold.is-unfolding {
+  overflow: clip;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fold-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fold-fade)), transparent);
+}
+.memo-fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  margin-top: -2px;
+  padding: 2px 0;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  border-radius: var(--r-xs);
+  transition: color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+/* Presses in like its sibling text actions (Restore). */
+.memo-fold-toggle:active { transform: scale(0.96); }
+.memo-fold-toggle svg { transition: transform var(--t) var(--ease); }
+.memo-fold.is-expanded + .memo-fold-toggle svg { transform: rotate(180deg); }
+.memo-fold:not([data-overflow]) + .memo-fold-toggle { display: none; }
+@media (hover: hover) { .memo-fold-toggle:hover { color: var(--ink); } }
+
+/* Prose, not chrome: figures go back to proportional so a number inside a
+   sentence sits on its own width. Where a column has to line up anyway —
+   ordered-list markers, table cells — the rule below asks for tabular again. */
+.memo-content { display: grid; gap: 2px; font-size: var(--fs-md); font-variant-numeric: normal; line-height: 1.7; overflow-wrap: anywhere; }
+/* Feed cards only (live body, ghosts and replay clones all sit inside the
+   card): the 1/8em gap between Han and Latin or digits, set explicitly
+   rather than left to each engine's default, and no one-character last
+   lines. The share card's text is matched pixel for pixel by its canvas ink
+   and keeps its own breaks — it is outside .memo-card and never matches. */
+.memo-card .memo-content { text-autospace: normal; text-wrap: pretty; }
+.memo-content p { margin: 0; }
+.memo-blank { min-height: 0.6em; }
+.memo-content a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--primary) 40%, transparent); text-underline-offset: 2px; }
+/* The underline takes the accent under a hovering pointer, and under a
+   finger for as long as it presses — a tap's sticky hover left it lit. */
+@media (hover: hover) { .memo-content a:hover { text-decoration-color: var(--primary); } }
+.memo-content a:active { text-decoration-color: var(--primary); }

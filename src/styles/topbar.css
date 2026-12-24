@@ -1,0 +1,902 @@
+/* =========================================================================
+   Main column
+   ========================================================================= */
+/* One shared content column. --content-inset is the distance from the main
+   column's edge to the content edge; the topbar pads by it while the composer
+   and feed subtract it twice, so the location pill, the searchbox, the editor
+   card and every memo card hang on the same two verticals at any width. The
+   gutter breathes 16→40px with the viewport; once the column can hold the
+   880px cap, the (100% − cap)/2 term takes over and the surplus becomes
+   symmetric margin that the topbar follows instead of drifting to the edge. */
+.main-column {
+  --content-max: 880px;
+  /* The safe-area terms only bite in landscape on notched phones, where the
+     cover viewport would otherwise put cards under the sensor housing. */
+  --content-inset: max(clamp(16px, 3vw, 40px), calc((100% - var(--content-max)) / 2), env(safe-area-inset-left), env(safe-area-inset-right));
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 60px;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  /* Top inset 16px = .sidebar-inner's, so this row and the sidebar header
+     read as one band (see .breadcrumb min-height for the row-height half).
+     Horizontal inset = the content column's: the pill and searchbox align
+     with the cards below, and the sticky band still spans the full column. */
+  padding: 16px var(--content-inset) 12px;
+  /* The selection toolbar's tiers (see the responsive section) key off this
+     row's own width rather than the viewport's: the row is narrowest just
+     past the sidebar breakpoint, not on the smallest phone. */
+  container: topbar / inline-size;
+}
+/* The band's ground, in two layers behind its content. ::before is the veil
+   it reads with: page colour behind the row, thinning out to nothing below
+   it, so cards dissolve on their way up instead of being cut at an edge.
+   ::after is a solid sheet of the page over the veil: at the top of the page
+   the bar is simply part of it, and the first 72px of scroll (the band's own
+   height) fade the sheet away, so solid turns into veil with the finger
+   rather than at a moment. Scroll-driven where supported; elsewhere
+   useTopbarVeil flips data-scrolled from a sentinel and the sheet
+   transitions.
+   Both hang 16px below the band — the gap it keeps above the cards — to give
+   the fade room to run without thinning behind the words. Layers rather than
+   a background and a mask on the bar itself: a mask would take the controls
+   with it. */
+.topbar::before,
+.topbar::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 -16px;
+  z-index: -1;
+  pointer-events: none;
+}
+/* Opaque, not nearly so: at 94% the card text sliding underneath still read
+   behind the title, two lines of words in one place. Only the fade below
+   the words lets the page through. The stops trace an ease-in-out, measured
+   up from the bottom so one row or two fade alike: whole again 40px up, just
+   under the words, with no visible line where the fade starts or ends. */
+.topbar::before {
+  --veil: linear-gradient(to top, transparent, rgb(0 0 0 / 0.1) 8px, rgb(0 0 0 / 0.35) 16px, rgb(0 0 0 / 0.65) 24px, rgb(0 0 0 / 0.9) 32px, #000 40px);
+  background: var(--bg);
+  -webkit-mask-image: var(--veil);
+  mask-image: var(--veil);
+}
+/* Solid for the band's full height, soft over the 16px below it: a card
+   sliding under in the first pixels of scroll meets no cut line either. */
+.topbar::after {
+  background: linear-gradient(to top, transparent, var(--bg) 16px);
+  transition: opacity var(--t-morph) var(--ease);
+}
+.topbar[data-scrolled]::after { opacity: 0; }
+@supports (animation-timeline: scroll()) {
+  .topbar::after {
+    transition: none;
+    animation: topbar-dissolve linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0 72px;
+  }
+}
+@keyframes topbar-dissolve { to { opacity: 0; } }
+.drawer-toggle { display: none; }
+
+/* position: relative anchors the to-root ghost trail (see .crumb-ghosts.is-home).
+   min-height = the sidebar header row (.user-button: 30px logo + 7px padding
+   ×2): with the topbar's 16px top inset matching .sidebar-inner's, My MEMO,
+   the location pill and the searchbox all sit on one centerline across the
+   column boundary. A fixed row height also keeps every view's topbar equally
+   tall (the searchbox is memos-only), so the topbar-action pill morphs home
+   along one baseline instead of a diagonal. */
+/* flex-wrap: several filter chips can ride beside the trail; they fold onto
+   a second row (the sticky band grows) instead of overflowing the topbar. */
+.breadcrumb { --breadcrumb-gap: 8px; position: relative; display: flex; flex: 1; flex-wrap: wrap; min-width: 0; min-height: 44px; align-items: center; gap: var(--breadcrumb-gap); row-gap: 4px; }
+
+/* Tag drilldown breadcrumb: ⌂ / 欢迎 / [简介 ⌄] — every ancestor clickable,
+   the current segment fused with the view-options dropdown (see
+   .loc-trigger). */
+.crumbs { display: flex; align-items: center; gap: 1px; min-width: 0; overflow: hidden; }
+/* Optical alignment: the trail's first glyph — ⌂'s icon in a tag, the root
+   pill's label at home — sits exactly on the content column's left edge, its
+   transparent padding bleeding into the gutter the way a hover wash does.
+   The pull lives on the nav, not the first child, because .crumbs clips
+   overflow. Mobile skips it: the drawer toggle owns the left edge there, and
+   pulling would eat the 10px gap next to it. */
+@media (min-width: 901px) {
+  .crumbs:has(> .crumb-home:first-child) { margin-left: -8px; } /* ⌂ pad-left */
+  .crumbs:has(> .loc-menu:first-child) { margin-left: -10px; } /* pill pad-left */
+}
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  max-width: 12em;
+  padding: 5px 9px;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: var(--r-sm);
+  animation: crumb-in var(--t-slow) var(--ease-out) both;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease);
+}
+.crumb.is-current { color: var(--ink); font-weight: 600; }
+.crumb-home { flex: none; padding: 6px 8px; color: var(--muted); }
+/* Location crumbs (Trash, Daily review): same geometry as a tag crumb, and the
+   icon in the hue the sidebar gives that place. Red is not a place: in Trash
+   it belongs to Empty Trash alone, which on a phone folds to a bare bin right
+   beside this one, and two red bins there meant two things. */
+.crumb-trash, .crumb-review { gap: 5px; }
+@media (hover: hover) {
+  button.crumb:hover { background: var(--wash); color: var(--ink); }
+}
+button.crumb:active { background: var(--wash-strong); }
+.crumb-sep { flex: none; color: var(--line-strong); animation: crumb-in var(--t-slow) var(--ease-out) both; }
+/* Going up a level: the dropped segments fold back toward their parent. */
+.crumb.is-leaving, .crumb-sep.is-leaving { animation: crumb-out var(--t-fast) var(--ease) both; pointer-events: none; }
+/* Drilled one level in: the crumb the pill just vacated resolves in place,
+   a beat late so the pill visibly slides off it first. */
+.crumb.is-settling, .crumb-sep.is-settling { animation: crumb-settle var(--t-slow) var(--ease) 0.03s both; }
+/* Leaving segments paint from the settled breadcrumb edge without taking up
+   flex space. The sort control can move directly to its final position while
+   the old path folds away above it. Zero width alone is not enough: as a flex
+   item the span still spends one row gap, and when it unmounted mid-glide the
+   sort pill's resting place would shift 8px left — a visible kick
+   after the motion had settled. The negative margin hands that gap back, so
+   mounting/unmounting the ghosts never moves layout at all. */
+.crumb-ghosts {
+  display: inline-flex;
+  flex: 0 0 0;
+  width: 0;
+  min-width: 0;
+  margin-left: calc(-1 * var(--breadcrumb-gap));
+  align-items: center;
+  gap: 1px;
+  overflow: visible;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Folding to the root: the whole trail (⌂ included) replays at its true old
+   coordinates — the breadcrumb's left edge — while the root pill glides in
+   over it, so home speaks the same fold-back language as any other up-step. */
+.crumb-ghosts.is-home {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: auto;
+  margin-left: 0;
+  transform: translateY(-50%);
+}
+/* Desktop pulls the trail 8px into the gutter (optical alignment above), so
+   the replay pins to the same pulled coordinates. */
+@media (min-width: 901px) {
+  .crumb-ghosts.is-home { left: -8px; }
+}
+/* The fused location pill — the breadcrumb's current segment ("全部笔记" at
+   the root, the deepest tag inside one) and the view-options dropdown
+   trigger are one control: label + caret. Its motion key (topbar-action,
+   lib/chromeMotion.ts) choreographs every layout change around it: picking
+   a tag glides the pill to its new offset, its label handing over en route,
+   in the same change that moves the cards. The key is shared with the Empty
+   Trash pill, the select counter and Review settings — they occupy the
+   same "contextual action" slot and never render together, so swapping
+   states morphs one pill into the next. */
+.loc-menu { min-width: 0; }
+.loc-menu .menu-trigger-slot { display: flex; min-width: 0; }
+.loc-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 5px 7px 5px 10px;
+  color: var(--ink);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+/* The root pill keeps the exact geometry of a tag pill: the topbar-action
+   morph home is then a pure glide + label cross-fade. */
+@media (hover: hover) {
+  .loc-trigger:hover { background: var(--wash); }
+  .loc-trigger:hover .loc-caret { color: var(--ink-soft); }
+}
+.loc-trigger:active { transform: scale(0.97); }
+.loc-trigger.is-open { background: var(--wash-strong); }
+.loc-label { min-width: 0; max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loc-caret { flex: none; margin-top: 1px; color: var(--muted); transition: transform var(--t-slow) var(--ease-pop), color var(--t) var(--ease); }
+.loc-trigger.is-open .loc-caret { transform: rotate(180deg); color: var(--ink-soft); }
+/* A non-default sort, said on the pill in the caret's own quiet ink. */
+.loc-sort-mark { flex: none; margin-left: 2px; color: var(--muted); }
+.loc-panel { min-width: 214px; }
+
+/* ---- Multi-select toolbar (replaces the breadcrumb while selecting) ---- */
+.select-bar { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; }
+/* Live counter. Carries topbar-action, so entering select mode morphs the
+   location pill into it; the digits themselves roll on the split-flap. */
+.select-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  color: var(--primary-dark);
+  background: var(--primary-tint);
+  border: 1px solid var(--primary-tint-strong);
+  /* Same radius as .loc-trigger — the topbar-action morph between them
+     keeps one constant corner instead of tweening 999px→10px. */
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.select-count-num { flex: none; min-width: 0.62em; font-weight: 600; }
+.select-pill {
+  flex: none;
+  padding: 5px 11px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  animation: crumb-in var(--t-slow) var(--ease-out) backwards;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .select-pill:hover:not(:disabled, [aria-disabled="true"]) { background: var(--wash); color: var(--ink); } }
+.select-pill:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.95); }
+/* A batch in flight: the verbs look as disabled ones do but keep the focus
+   resting on them (App: aria-disabled, the handlers guard). */
+:is(.select-pill, .select-delete)[aria-disabled="true"] { cursor: default; opacity: 0.5; }
+.select-all { display: inline-flex; align-items: center; gap: 5px; }
+.select-all-icon { display: none; }
+.select-exit { display: inline-flex; align-items: center; justify-content: center; }
+.select-exit-icon { display: none; }
+.select-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--primary-dark);
+}
+.select-tag svg { transition: transform var(--t) var(--ease-pop); }
+@media (hover: hover) { .select-tag:hover:not(:disabled, [aria-disabled="true"]) svg { transform: rotate(-7deg) scale(1.08); } }
+/* Batch delete — the select-mode twin of Empty Trash: same ghost pill, same
+   two-step arm, its own motion key so arming morphs the width. */
+.select-delete {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  animation: crumb-in var(--t-slow) var(--ease-out) backwards;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), box-shadow var(--t) var(--ease), filter var(--t) var(--ease);
+}
+@media (hover: hover) { .select-delete:hover:not(:disabled, [aria-disabled="true"]) { background: var(--danger-tint); } }
+.select-delete:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.95); }
+.select-delete.is-confirm { color: var(--danger-ink); background: var(--danger); box-shadow: var(--shadow-sm); }
+/* Armed, it is a filled button and hovers like one (.danger-button's
+   brighten): mixing in black would sink the pale dark-theme fill. */
+@media (hover: hover) { .select-delete.is-confirm:hover:not(:disabled, [aria-disabled="true"]) { background: var(--danger); filter: brightness(1.08); box-shadow: var(--shadow); } }
+/* The pills trail in behind the morphing counter, breadcrumb-style. */
+.select-bar > :nth-child(2) { animation-delay: 0.025s; }
+.select-bar > :nth-child(3) { animation-delay: 0.05s; }
+.select-bar > :nth-child(4) { animation-delay: 0.075s; }
+.select-bar > :nth-child(5) { animation-delay: 0.1s; }
+.select-bar > :nth-child(6) { animation-delay: 0.1s; }
+/* What "all" is of: the lenses the toolbar replaced, in the caption voice.
+   Ellipsized rather than wrapped — the verbs to its right keep their row. */
+.select-lens {
+  min-width: 0;
+  max-width: 22em;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  animation: crumb-in var(--t-slow) var(--ease-out) backwards;
+}
+
+/* Filter chips — the trail's refinement clause. The breadcrumb says WHERE
+   (⌂ / tag / pill); the chips say THROUGH WHAT: each active lens (heatmap
+   day, date range, panel facet) rides behind the pill as the compact echo of
+   its source row — same icon, same label — in the memo-tag's sage token
+   material (borderless tint; the hairline only surfaces on hover, as an
+   inset so nothing shifts). That material change, not a separator, is what
+   marks where the trail ends and the lenses begin. The whole chip is one
+   button whose single action is removing the lens — one large target instead
+   of a 12px ×, with the × glyph kept as the affordance cue. Motion speaks
+   the trail's language: crumb-in on entry (staggered when a preset lands
+   several at once — see App's chipDelay), a crumb-style fold-back on removal
+   (lib/chromeMotion.ts), never a pop — filters join the trail, they don't
+   badge it. Each chip's unique motion key arrives from React (data-motion). */
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 200px;
+  padding: 5px 7px 5px 9px;
+  color: var(--primary-dark);
+  background: var(--primary-tint);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  animation: crumb-in var(--t-slow) var(--ease-out) backwards;
+  transition: background var(--t) var(--ease), box-shadow var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+/* Lens icon at the panel rows' quiet weight; it sharpens with hover ink. */
+.filter-chip > svg { flex: none; stroke-width: 1.75; opacity: 0.75; transition: opacity var(--t) var(--ease); }
+.filter-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The remove cue: a quiet round nub that inks in as the chip is hovered —
+   the chip is the button, the nub just names the verb. */
+.filter-chip > .filter-chip-x {
+  flex: none;
+  box-sizing: content-box;
+  padding: 2px;
+  color: color-mix(in srgb, var(--primary-dark) 60%, transparent);
+  border-radius: 50%;
+  transition: opacity var(--t) var(--ease), background var(--t) var(--ease), color var(--t) var(--ease);
+}
+@media (hover: hover) {
+  .filter-chip:hover {
+    background: var(--primary-tint-strong);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent);
+  }
+  .filter-chip:hover > svg { opacity: 1; }
+  .filter-chip:hover .filter-chip-x {
+    color: var(--primary-dark);
+    background: color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+}
+.filter-chip:active {
+  background: color-mix(in srgb, var(--primary) 15%, var(--primary-tint));
+  transform: scale(0.96);
+}
+/* A chip whose lens lives in the filter panel splits into two targets: the
+   label reopens that panel, the nub removes the lens. Same pill, same tint —
+   the outer box is a span now and the buttons inside inherit its voice. */
+.filter-chip.is-editable { padding: 0; }
+.filter-chip.is-editable:active { transform: none; }
+.filter-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 4px 5px 9px;
+  color: inherit;
+  font: inherit;
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+  transition: transform var(--t-fast) var(--ease);
+}
+.filter-chip-main > svg { flex: none; stroke-width: 1.75; opacity: 0.75; transition: opacity var(--t) var(--ease); }
+.filter-chip-main:active { transform: scale(0.97); }
+.filter-chip.is-editable > .filter-chip-x {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-right: 3px;
+  padding: 0;
+  color: color-mix(in srgb, var(--primary-dark) 60%, transparent);
+  border-radius: 50%;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.filter-chip.is-editable > .filter-chip-x:active { transform: scale(0.85); }
+@media (hover: hover) {
+  .filter-chip.is-editable:hover .filter-chip-main > svg { opacity: 1; }
+  .filter-chip.is-editable > .filter-chip-x:hover { color: var(--primary-dark); background: color-mix(in srgb, var(--primary) 14%, transparent); }
+}
+/* After two or more chips: one quiet ghost that lifts them all (App's
+   clearRefinements). Muted, untinted — it is not a lens of its own. */
+.filter-clear {
+  flex: none;
+  padding: 5px 8px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  animation: crumb-in var(--t-slow) var(--ease-out) backwards;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .filter-clear:hover { background: var(--wash); color: var(--ink); } }
+.filter-clear:active { transform: scale(0.96); }
+
+/* Closed, the box holds only the icon and its placeholder. "Search memos" is
+   102px in SF Pro at 15px; behind the 32px icon inset and inside a 12px right
+   inset, 160px leaves it 12px to spare for wider system fonts. The right
+   inset grows to clear the × only once there is a query — and a query keeps
+   the box open — so the closed width no longer reserves 30px for a control
+   that cannot be there, which is what used to cut the placeholder to
+   "Search mem". With semantic search on the placeholder says "Search by
+   meaning" (131px), so the closed box widens to 180px — the width
+   transition carries the change as the Brain is switched — and the longer
+   "Search #tag by meaning" forms end in an ellipsis rather than mid-word;
+   the field's aria-label always carries the whole text. Opening never
+   narrows it (the max(): 40vw is under 180px just above the phone layout). */
+.searchbox {
+  --searchbox-closed: 160px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: calc(var(--searchbox-closed) + var(--searchbox-key-room, 0px));
+  transition: width var(--t-slow) var(--ease-out);
+}
+.searchbox:has(+ .semantic-toggle.is-active),
+.search-jump:has(+ .semantic-toggle.is-active) > .searchbox { --searchbox-closed: 180px; }
+.searchbox.is-open { width: max(var(--searchbox-closed), min(240px, 40vw)); }
+/* Focused, the box opens wide over the list beneath it, within what the
+   bar can spare beside the trail (cqi: the topbar is a size container). */
+.searchbox.is-focused { width: min(360px, max(var(--searchbox-closed), 100cqi - 240px)); }
+/* Where a keyboard is the likely hand, the empty, idle box shows the key
+   that reaches it — a "/" inside its right edge, 16px wider for it — which
+   fades as the box takes focus. */
+.searchbox-key { position: absolute; right: 8px; opacity: 0; pointer-events: none; transition: opacity var(--t-fast) var(--ease); }
+@media (hover: hover) and (pointer: fine) {
+  .searchbox:not(.is-open):has(.searchbox-key) { --searchbox-key-room: 16px; }
+  .searchbox:not(.is-open):has(.searchbox-key) input { padding-right: 34px; }
+  .searchbox:not(.is-open) .searchbox-key { opacity: 1; }
+}
+/* One key, drawn the same wherever the app names one: the box's "/", the
+   list's hints, the shortcuts sheet. */
+.keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-xs);
+  font-family: inherit;
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+.searchbox-icon { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.searchbox input {
+  width: 100%;
+  padding: 7px 12px 7px 32px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  font-size: var(--fs-md);
+  text-overflow: ellipsis;
+  outline: none;
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--t) var(--ease), box-shadow var(--t) var(--ease), padding-right var(--t) var(--ease);
+}
+/* The inset makes room as the × scales in, and gives it back as it goes. */
+.searchbox:has(.searchbox-clear.is-shown) input { padding-right: 30px; }
+.searchbox input::placeholder { color: var(--muted); }
+@media (hover: hover) { .searchbox input:hover { border-color: var(--line-strong); } }
+.searchbox input:focus { border-color: var(--line-focus); }
+/* type="search" for the keyboard's Search key and the landmark semantics,
+   without the UA's rounded field or its own × beside ours. */
+.searchbox input { -webkit-appearance: none; appearance: none; }
+.searchbox input::-webkit-search-cancel-button,
+.searchbox input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+/* The syntax hint (aria-describedby) and the result line's live region:
+   the standard clip recipe, as .heat-legend-sr. */
+.search-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.searchbox-clear {
+  position: absolute;
+  right: 7px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  color: var(--muted);
+  border-radius: 50%;
+  /* Mounted throughout (App.tsx); empty, it is shrunk, clear and out of
+     reach. The exit runs at two-thirds of the entrance; visibility flips
+     after the fade, so the × never blinks out mid-shrink. */
+  opacity: 0;
+  scale: 0.6;
+  visibility: hidden;
+  pointer-events: none;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease), scale var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+}
+.searchbox-clear.is-shown {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), opacity var(--t) var(--ease-out), scale var(--t) var(--ease-out), visibility 0s;
+}
+@media (hover: hover) { .searchbox-clear:hover { background: var(--wash-strong); color: var(--ink); } }
+.searchbox-clear:active { transform: scale(0.85); }
+
+/* ---- The search box's list (SearchJump): recent searches, saved filters
+   and pinned tags while it is empty; matching tags and the search itself as
+   it is typed. Menu material, hung from the box's right edge, fading and
+   rising in on --t; the field keeps focus throughout. ---- */
+.search-jump { position: relative; display: flex; flex: none; min-width: 0; }
+.search-jump-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 80;
+  display: grid;
+  width: min(360px, calc(100vw - 24px));
+  padding: 6px;
+  color: var(--ink);
+  background: var(--menu-fill);
+  border: 1px solid var(--glass-rim-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--menu-highlight), var(--shadow-lg);
+  opacity: 0;
+  translate: 0 -4px;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--t-fast) var(--ease), translate var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+}
+.search-jump-pop.is-open {
+  opacity: 1;
+  translate: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity var(--t) var(--ease-out), translate var(--t) var(--ease-out), visibility 0s;
+}
+/* A phone's keyboard covers --kb-inset of the screen (set on the pop by
+   useKeyboardInset, zero without one): the list gives that up so its last
+   rows scroll into view above the keys, yet always keeps two rows. */
+.search-jump-list { max-height: max(76px, min(420px, calc(100dvh - 180px - var(--kb-inset, 0px)))); overflow-y: auto; overscroll-behavior: contain; }
+.search-jump-group.is-divided { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); }
+.search-jump-title {
+  padding: 5px 10px 3px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  user-select: none;
+}
+.search-jump-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  color: var(--ink-soft);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  user-select: none;
+}
+.search-jump-row > svg { flex: none; color: var(--muted); stroke-width: 1.75; }
+.search-jump-row.is-active { background: var(--wash-strong); color: var(--ink); }
+.search-jump-row.is-active > svg { color: var(--ink); }
+.jump-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump-dim { color: var(--muted); }
+.jump-hit { color: var(--primary-dark); font-weight: 700; background: none; }
+/* Counts, summaries and key hints share the row's right end; a long
+   saved-filter summary gives way before the name does. */
+.jump-end { display: inline-flex; flex: 0 10 auto; align-items: center; gap: 8px; min-width: 0; max-width: 55%; margin-left: auto; padding-left: 12px; }
+.jump-aside { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+.jump-count { flex: none; color: var(--muted); font-size: var(--fs-xs); }
+.jump-keys { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted); font-size: var(--fs-2xs); white-space: nowrap; }
+/* A recent search's ✕: shown on the row the pointer or the arrows rest
+   on (always, on a touch screen, where nothing hovers), with a comfortable
+   hit target. Clear, at the foot of the recents, speaks quieter than the
+   searches it clears. */
+.jump-forget {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease);
+}
+.search-jump-row:is(.is-active, :hover) .jump-forget { opacity: 1; }
+@media (hover: hover) { .jump-forget:hover { color: var(--ink); background: var(--wash-strong); } }
+@media (hover: none) { .jump-forget { width: 32px; height: 32px; opacity: 1; } }
+.search-jump-row.is-quiet { min-height: 32px; color: var(--muted); font-size: var(--fs-sm); }
+/* The list's foot: how a query reads (where it is being typed, rather than
+   down in the filter panel), then the keys that drive the list. */
+.search-jump-foot {
+  display: grid;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 7px 10px 2px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  border-top: 1px solid var(--line);
+  user-select: none;
+}
+.search-jump-hint { line-height: 1.45; text-wrap: pretty; }
+.search-jump-keys { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.search-jump-keys > span { display: inline-flex; align-items: center; gap: 3px; }
+/* A finger has no arrow keys to be told about, and a phone keyboard has no
+   Tab: the rows' key hints go with the foot's; the syntax line stays. */
+@media (pointer: coarse) { .search-jump-keys, .search-jump-list .keycap, .search-jump-list .jump-keys { display: none; } }
+
+/* ---- Search filter popover (structured filters + saved presets) ---- */
+.search-tools { display: flex; flex: none; align-items: center; gap: 6px; }
+.filter-toggle.is-open { background: var(--wash-strong); color: var(--ink); }
+/* Any structured filter active: the trigger holds a quiet primary tint —
+   the searchbox corner keeps saying "the feed is filtered" even when the
+   chips have scrolled away with the breadcrumb. */
+.filter-toggle.is-active { color: var(--primary-dark); background: var(--primary-tint); }
+@media (hover: hover) {
+  .filter-toggle.is-active:hover:not(:disabled) { background: var(--primary-tint-strong); color: var(--primary-dark); }
+}
+
+.filter-panel {
+  width: min(296px, calc(100vw - 24px));
+  max-height: min(700px, calc(100dvh - 132px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* Keep every row inside the panel's width (long saved-filter names, the
+   calendar's grid) rather than letting min-content stretch the column. */
+.filter-panel > * { min-width: 0; }
+/* Section caption with a trailing inline action (date-range 清除). */
+.filter-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-right: 5px; }
+.filter-mini-clear {
+  padding: 2px 7px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  border-radius: var(--r-xs);
+  animation: fade-in var(--t-slow) var(--ease) both;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .filter-mini-clear:hover { background: var(--wash); color: var(--ink); } }
+.filter-mini-clear:active { transform: scale(0.94); }
+
+/* A facet the current lens rules out ("No tags" inside a tag) keeps its
+   row, idle, and says why in the caption voice. */
+.filter-row-note { margin-left: auto; padding-left: 10px; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; }
+
+/* Quick ranges above the calendar: the notebook's usual asks, one
+   tap each. Keypad chips (Tier C); the picked one wears the accent tint the
+   way a picked review chip does. */
+.filter-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 11px 8px; }
+.filter-preset {
+  padding: 4px 9px;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  background: var(--chip-fill);
+  border: 1px solid var(--chip-rim);
+  border-radius: var(--r-sm);
+  box-shadow: var(--chip-shadow);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), border-color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .filter-preset:hover:not(.is-active) { color: var(--ink); background: var(--chip-hover-fill); } }
+.filter-preset:active { transform: scale(0.95); }
+.filter-preset.is-active { color: var(--primary-dark); background: var(--primary-tint); border-color: color-mix(in srgb, var(--primary) 38%, transparent); }
+
+/* The range calendar (RangeCalendar.tsx): a month grid in the heatmap's
+   Monday-first language. The span is a tint band; its two ends are solid
+   accent discs — the one place the panel shows the accent at full strength,
+   because they are the answer. Days past today are idle. */
+.range-cal { padding: 0 11px 8px; }
+.range-cal-summary { display: flex; align-items: baseline; gap: 6px; padding: 2px 0 8px; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+.range-cal-summary .is-set { color: var(--ink); font-weight: 600; }
+.range-cal-summary .is-pending { color: var(--primary-dark); }
+.range-cal-dash { color: var(--muted); }
+.range-cal-head { display: grid; grid-template-columns: 26px 1fr 26px; align-items: center; margin-bottom: 4px; }
+.range-cal-month { color: var(--ink-soft); font-size: var(--fs-xs); font-weight: 600; text-align: center; }
+.range-cal-nav {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--muted);
+  border-radius: var(--r-xs);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease);
+}
+@media (hover: hover) { .range-cal-nav:hover:not(:disabled, [aria-disabled="true"]) { background: var(--wash); color: var(--ink); } }
+/* aria-disabled, not disabled: the arrow keeps the focus resting on it. */
+.range-cal-nav:disabled,
+.range-cal-nav[aria-disabled="true"] { cursor: default; opacity: 0.35; }
+.range-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 2px; overflow: hidden; overflow: clip; }
+/* Six week rows, always (RangeCalendar), paged as one sheet with the
+   heatmap's slide; the grid clips the 20px it travels. */
+.range-cal-days { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 2px; }
+.range-cal-days.slide-left { animation: heat-slide-left var(--t-slow) var(--ease-out) both; }
+.range-cal-days.slide-right { animation: heat-slide-right var(--t-slow) var(--ease-out) both; }
+.range-cal-weekday { padding: 2px 0 4px; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; text-align: center; }
+.range-cal-day {
+  position: relative;
+  isolation: isolate;
+  height: 30px;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+/* Disc and band are pseudo-elements so the band runs edge to edge between
+   cells while the disc keeps a round, centred footprint. */
+.range-cal-day::before,
+.range-cal-day::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
+.range-cal-day::after { inset: 2px calc(50% - 13px); border-radius: 999px; transition: background var(--t) var(--ease); }
+.range-cal-day.in-span::before { inset: 2px 0; background: var(--primary-tint); }
+.range-cal-day.is-lo::before { left: 50%; }
+.range-cal-day.is-hi::before { right: 50%; }
+.range-cal-day.is-lo.is-hi::before { display: none; }
+.range-cal-day.is-outside { color: var(--muted); }
+.range-cal-day.in-span { color: var(--primary-dark); }
+.range-cal-day.is-edge { color: var(--primary-ink); font-weight: 600; }
+.range-cal-day.is-edge::after { background: var(--primary); }
+.range-cal-day.is-today:not(.is-edge)::after { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.range-cal-day:disabled { color: var(--muted); opacity: 0.4; }
+@media (hover: hover) { .range-cal-day:hover:not(:disabled):not(.is-edge)::after { background: var(--wash-strong); } }
+.range-cal-day:focus-visible { outline: none; }
+.range-cal-day:focus-visible::after { box-shadow: 0 0 0 2px var(--line-focus); }
+
+/* Saved preset row: apply button + hover-revealed delete in one grid, so a
+   long name ellipsizes instead of colliding with the ×. The apply button
+   mirrors the .action-menu > button recipe it can't inherit from here. */
+.saved-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.saved-row > button:first-child {
+  display: flex;
+  min-width: 0;
+  min-height: 36px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  color: var(--ink-soft);
+  font-weight: 500;
+  font-size: var(--fs-md);
+  text-align: left;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.saved-row > button:first-child svg { flex: none; stroke-width: 1.75; }
+@media (hover: hover) {
+  .saved-row > button:first-child:hover { background: var(--wash-strong); color: var(--ink); }
+}
+.saved-row > button:first-child:active { transform: scale(0.985); }
+.saved-row > button:first-child.is-selected { color: var(--primary-dark); }
+.saved-row > button:first-child .menu-check { color: var(--primary-dark); }
+.saved-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.saved-delete {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 3px 0 1px;
+  color: var(--muted);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity var(--t) var(--ease), background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.saved-row:hover .saved-delete,
+.saved-delete:focus-visible { opacity: 1; }
+@media (hover: none) { .saved-delete { opacity: 1; } }
+@media (hover: hover) { .saved-delete:hover { background: var(--danger-tint); color: var(--danger); } }
+.saved-delete:active { transform: scale(0.85); }
+
+/* Empty Trash — the trash view's counterpart of the location pill: identical
+   ghost geometry, danger-tinted. It answers to the shared topbar-action key
+   (see .loc-trigger), so it arrives by morphing out of the location pill
+   rather than popping in; arming (label/width change) hands over in place,
+   so the pill stretches smoothly. */
+.trash-empty-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease), box-shadow var(--t) var(--ease), filter var(--t) var(--ease);
+}
+@media (hover: hover) { .trash-empty-button:hover:not(:disabled) { background: var(--danger-tint); } }
+.trash-empty-button:active:not(:disabled) { transform: scale(0.95); }
+/* Armed state (first click): filled red, asking for the second click. */
+.trash-empty-button.is-confirm {
+  color: var(--danger-ink);
+  background: var(--danger);
+  box-shadow: var(--shadow-sm);
+}
+@media (hover: hover) { .trash-empty-button.is-confirm:hover:not(:disabled) { background: var(--danger); filter: brightness(1.08); box-shadow: var(--shadow); } }
+
+/* Select — Trash's way into multi-select, beside Empty Trash: the same ghost
+   pill, neutral, since it destroys nothing by itself. */
+.trash-select-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  animation: crumb-in var(--t-slow) var(--ease-out) backwards;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.trash-select-button svg { color: var(--muted); transition: color var(--t) var(--ease); }
+@media (hover: hover) {
+  .trash-select-button:hover { background: var(--wash); color: var(--ink); }
+  .trash-select-button:hover svg { color: var(--ink); }
+}
+.trash-select-button:active { transform: scale(0.95); }
+
+/* 回顾设置 — the review view's counterpart of Empty Trash: identical ghost
+   pill in the same slot, neutral tint (it opens a dialog, destroys nothing).
+   It shares the topbar-action motion key, so switching views morphs the
+   location pill into it instead of popping it in. */
+.review-config-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  color: var(--ink-soft);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.review-config-button svg { color: var(--muted); transition: color var(--t) var(--ease); }
+@media (hover: hover) {
+  .review-config-button:hover { background: var(--wash); color: var(--ink); }
+  .review-config-button:hover svg { color: var(--ink); }
+}
+.review-config-button:active { transform: scale(0.95); }
+
+/* The semantic toggle sits between the searchbox and the filter funnel and
+   borrows the funnel's active treatment so "on" reads the same way. */
+.semantic-toggle { position: relative; }
+.semantic-toggle.is-active { color: var(--primary-dark); background: var(--primary-tint); }
+.semantic-toggle-progress {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  padding: 1px;
+  line-height: 0;
+  border-radius: 50%;
+  color: var(--primary-dark);
+  background: var(--surface);
+  box-sizing: content-box;
+  /* Kept mounted (App.tsx): it pops in when work starts and shrinks away
+     when it ends, the exit at two-thirds of the entrance; the spinner rests
+     while it is hidden. */
+  opacity: 0;
+  scale: 0.5;
+  visibility: hidden;
+  transition: opacity var(--t-fast) var(--ease), scale var(--t-fast) var(--ease), visibility 0s var(--t-fast);
+}
+.semantic-toggle-progress.is-shown {
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+  transition: opacity var(--t) var(--ease-out), scale var(--t) var(--ease-pop), visibility 0s;
+}
+.semantic-toggle-progress:not(.is-shown) .spin { animation-play-state: paused; }
+@media (hover: hover) {
+  .semantic-toggle.is-active:hover:not(:disabled) { background: var(--primary-tint-strong); color: var(--primary-dark); }
+}

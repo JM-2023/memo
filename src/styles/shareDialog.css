@@ -1,0 +1,3 @@
+/* The share card's styles for the preview in the dialog. In the layer of the
+   app's own, which would otherwise lose to every rule in there. */
+@import "./shareCard.css" layer(app);

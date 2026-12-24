@@ -4,10 +4,9 @@
 // carries how much of the layout viewport the keyboard covers (--kb-inset),
 // which its bottom padding rises by on a phone's bottom sheet.
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { appCss } from "./appCss";
 import { PromptDialog } from "../src/components/PromptDialog";
 import { LanguageProvider } from "../src/lib/i18n";
 
@@ -88,7 +87,7 @@ describe("keyboard inset", () => {
     // page as a pinch (above) and would publish 0 just as the keyboard
     // opens, leaving the sheet's actions under it — so the fields that open
     // the keyboard over a sheet must never trigger that zoom.
-    const css = readFileSync(resolve(process.cwd(), "src/styles/app.css"), "utf8");
+    const css = appCss();
     const coarse = [...css.matchAll(/@media \(pointer: coarse\) \{([^@]*?)\n\}/g)].map((match) => match[1]).join("\n");
     const sized = [...coarse.matchAll(/([^{}]+)\{\s*font-size:\s*max\(16px,[^}]*\}/g)].flatMap((match) =>
       match[1].split(",").map((selector) => selector.trim())

@@ -37,7 +37,7 @@ import {
   supportsImageClipboard
 } from "../lib/shareImage";
 import type { Memo, MemoImage } from "../lib/types";
-import "../styles/shareCard.css";
+import "../styles/shareDialog.css";
 import shareCardCss from "../styles/shareCard.css?raw";
 import { InkText, inkWriteMs, useInkPhase, type InkPhase } from "./inkText";
 import { useStoredImage } from "./StoredImage";

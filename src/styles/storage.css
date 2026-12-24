@@ -1,0 +1,203 @@
+/* =========================================================================
+   Storage — the D1 database against its ceiling, and every stored image
+   --------------------------------------------------------------------------
+   Statistics' hand, in the Settings panel, read top-down: the file's size with how
+   close it is said in words, a meter split by what fills it, Trash (the one
+   share a single action gives back), then the image wall. The meter's
+   shares come off the heat ramp — one accent family — with "other" in a
+   neutral; state is in the words, never a traffic light.
+   ========================================================================= */
+.storage-pane { display: contents; }
+.storage-pane .stats-body { align-content: start; padding: 4px var(--pane-x) 28px; }
+
+/* Storage and Duplicates are two pages of one panel, stacked in one grid
+   cell. Storage stays mounted under Duplicates (hidden and inert), so the
+   panel never shrinks when a page opens, and Storage's scroll, image wall
+   and entrance are just as they were on the way back. A page turn slides
+   in from the side it came from; reduced motion makes it a dissolve. */
+.storage-pages { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); flex: 1 1 auto; min-height: 0; }
+.storage-page { display: flex; flex-direction: column; grid-area: 1 / 1; min-width: 0; min-height: 0; }
+.storage-page > .stats-body { flex: 1 1 auto; min-height: 0; }
+.storage-page.is-away { visibility: hidden; }
+.storage-page.is-forward { animation: page-forward var(--t-enter) var(--ease-out) both; }
+.storage-page.is-back { animation: page-back var(--t-enter) var(--ease-out) both; }
+/* The turn is the page's one motion: its sections don't rise in over it. */
+.storage-page.is-forward :is(.stats-section, .dupe-groups) { animation: none; }
+@keyframes page-forward { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+@keyframes page-back { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: none; } }
+
+.storage-overview { gap: 14px; }
+.storage-hero { display: grid; gap: 4px; min-width: 0; }
+.storage-hero-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; margin: 0; }
+.storage-hero-line .stats-hero-unit { font-size: var(--fs-lg); }
+.storage-hero-limit { color: var(--muted); font-size: var(--fs-md); font-weight: 500; }
+.storage-overview .is-pending { color: var(--line-strong); }
+.storage-hero-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.storage-hero-note strong { color: var(--ink); font-weight: 600; }
+.storage-failure { color: var(--ink-soft); }
+.storage-retry { display: inline-flex; align-items: center; gap: 6px; margin: -6px 0; padding: 6px 10px; }
+
+/* The meter: a recessed track the shares fill from the left in one sweep.
+   Each share ends in a hairline of the panel's own ground, so neighbours
+   and the free run after them read apart without a second colour. */
+.storage-meter { position: relative; height: 12px; overflow: hidden; background: var(--surface-3); border-radius: 6px; }
+.storage-meter-fill { display: flex; height: 100%; animation: storage-sweep var(--t-morph) var(--ease-out) both; }
+@keyframes storage-sweep { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+/* Under 1% of the limit: one round nub the meter's height, in the accent —
+   a start, not a scatter of hairlines. */
+.storage-meter-nub {
+  display: block;
+  width: 12px;
+  height: 100%;
+  background: var(--heat-3);
+  border-radius: 6px;
+  animation: storage-sweep var(--t-morph) var(--ease-out) both;
+}
+/* Parts too thin to read were folded together (lib/storage meterParts), so
+   each drawn part is its true share: no floor to inflate a sliver. */
+.storage-meter-part {
+  flex: 0 1 auto;
+  width: var(--share);
+  height: 100%;
+  border-right: 2px solid var(--menu-fill);
+  transition: width var(--t-morph) var(--ease-out);
+}
+:is(.storage-meter-part, .storage-swatch).is-images { background: var(--heat-3); }
+:is(.storage-meter-part, .storage-swatch).is-text { background: var(--heat-4); }
+:is(.storage-meter-part, .storage-swatch).is-trash { background: var(--heat-2); }
+:is(.storage-meter-part, .storage-swatch).is-other { background: color-mix(in srgb, var(--muted) 52%, var(--surface-3)); }
+.storage-kpis .stats-kpi-label { display: flex; align-items: center; gap: 6px; }
+.storage-swatch { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.storage-kpis .stats-kpi-value.is-pending { color: var(--line-strong); }
+/* Rules part the figures, not the panel's edge from the first one (the
+   Statistics row keeps its lead rule: there it parts the hero). */
+.storage-kpis .stats-kpi:first-child { padding-left: 0; border-left: 0; }
+
+/* Trash: the sentence, then its two ways out on one row. */
+.storage-trash { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.storage-trash-line { flex: 1 1 280px; margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 400; }
+.storage-trash-line strong { color: var(--ink); font-weight: 600; }
+.storage-trash-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-right: -6px; }
+.storage-trash-actions .trash-empty-button[aria-disabled="true"] { cursor: default; opacity: 0.6; }
+
+/* The wall: its title and count left, the scope and sort tracks right. */
+.storage-wall-head { flex-wrap: wrap; align-items: center; row-gap: 10px; }
+.storage-wall-title { display: grid; gap: 2px; min-width: 0; }
+.storage-wall-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+.storage-wall-empty { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 400; }
+.storage-wall-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.storage-seg { margin-left: 0; }
+.storage-seg[data-on="second"] .lang-seg-thumb { transform: translateX(100%); }
+.storage-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  animation: fade-in var(--t) var(--ease) both;
+}
+.storage-tile { display: grid; gap: 2px; min-width: 0; }
+.storage-tile .memo-image { aspect-ratio: 1; margin-bottom: 4px; }
+/* A tile opens its memo, not the viewer. */
+.storage-tile .memo-image:not(.is-failed) { cursor: pointer; }
+.storage-tile-size { min-width: 0; overflow: hidden; color: var(--ink-soft); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+/* "Trashed 12 days ago" is the line that says why a tile is here; it may
+   take a second line on a narrow column rather than lose its end. */
+.storage-tile-when { min-width: 0; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.storage-more { justify-self: center; }
+
+/* Duplicates on Storage: one sentence, and Review on its row — Trash's
+   layout, so the two clean-ups read as a pair. The groups are a page of
+   their own. */
+.dupe-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.dupe-summary-text { display: grid; flex: 1 1 280px; gap: 6px; min-width: 0; }
+/* A step to another page (Review, Open Trash): the chevron says so, which
+   keeps a lone button from reading as a heading once a phone stacks it. */
+.dupe-review,
+.storage-go { display: inline-flex; align-items: center; gap: 2px; padding-right: 10px; }
+.dupe-review { margin-right: -6px; }
+.dupe-review svg,
+.storage-go svg { color: var(--muted); transition: transform var(--t) var(--ease); }
+@media (hover: hover) { .dupe-review:hover svg, .storage-go:hover svg { transform: translateX(2px); } }
+.dupe-line { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 400; }
+.dupe-line strong { color: var(--ink); font-weight: 600; }
+.dupe-line svg { flex: none; color: var(--muted); }
+
+/* The Duplicates page: the sentence and what to do with it, then one
+   heading per kind with its count, a hairline between groups. A row opens
+   its memo (the ⋯ menu's wash and press); its bin moves that one memo to
+   Trash, with the toast's Undo. */
+/* The page keeps Storage's height, so a short list must not be spread
+   over it: the grid's rows stay their own size, packed at the top. */
+.dupe-page { align-content: start; }
+.dupe-intro { display: grid; gap: 6px; min-width: 0; }
+.dupe-hint { margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+.dupe-groups { display: grid; margin: 0; padding: 0; list-style: none; animation: fade-in var(--t) var(--ease) both; }
+.dupe-group { display: grid; gap: 4px; min-width: 0; padding: 12px 0; }
+.dupe-group:first-child { padding-top: 2px; }
+.dupe-group:last-child { padding-bottom: 0; }
+.dupe-group + .dupe-group { border-top: 1px solid var(--line); }
+/* The page two clipped memos share, for a same-link group. */
+.dupe-link {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dupe-memos { display: grid; gap: 2px; min-width: 0; margin: 0 -8px; padding: 0; list-style: none; }
+.dupe-memo { display: flex; align-items: center; gap: 2px; min-width: 0; transition: opacity var(--t) var(--ease); }
+/* Its bin was pressed and the move is on its way: the row steps back until it goes. */
+.dupe-memo.is-leaving { opacity: 0.45; }
+.dupe-memo.is-leaving .dupe-trash { pointer-events: none; }
+.dupe-open {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 8px;
+  text-align: start;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .dupe-open:hover { background: var(--wash-strong); } }
+.dupe-open:active { transform: scale(0.985); }
+.dupe-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.dupe-when { color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; }
+.dupe-trash { flex: none; color: var(--muted); }
+@media (hover: hover) { .dupe-trash:hover { color: var(--danger); } }
+.dupe-pending { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+
+@media (max-width: 560px) {
+  .storage-wall { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 14px 10px; }
+  .storage-wall-controls { margin-left: 0; }
+  /* The actions take their own line under the sentence: the first one's
+     label, not its padded box, lines up with the text's edge. */
+  .storage-trash { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .storage-trash-line { flex: none; }
+  .storage-trash-actions { margin-right: 0; }
+  .storage-trash-actions > .trash-empty-button:first-child { margin-left: -11px; }
+  .storage-trash-actions > .ghost-button:first-child { margin-left: -14px; }
+  .dupe-summary { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .dupe-summary-text { flex: none; }
+  .dupe-review { margin: 0 0 0 -14px; }
+  /* A kind's count is two words: it stays on the heading's line, where
+     Statistics' longer notes fold under theirs. */
+  .dupe-page .dupe-kind .stats-section-head { flex-direction: row; gap: 12px; }
+  .dupe-page .dupe-kind .stats-section-note { text-align: right; }
+}

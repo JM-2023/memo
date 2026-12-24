@@ -1,0 +1,74 @@
+/* =========================================================================
+   View transitions — kept for the few morphs that need snapshots
+   (lib/viewTransition.ts): the sent text becoming its card (App,
+   landCreated), a feed tile growing into the viewer's photo (Lightbox) and
+   the brand mark landing on the gate. Only the parts a morph names take
+   part; everything else — the cards included — stays live under it. The
+   feed and its chrome move through lib/feedMotion.ts.
+   ========================================================================= */
+/* The snapshot tree covers the viewport and, by default, swallows every
+   pointer event while a transition runs. The live DOM already sits in its
+   final layout underneath, so let clicks fall through. */
+::view-transition { pointer-events: none; }
+/* That only holds while the page itself isn't captured: with the root in
+   the snapshot tree, every hit during a transition resolves to <html>,
+   pointer-events or not. The page needs no snapshot of its own: what isn't
+   named holds still, or moves live, and takes clicks. What a morph
+   captures can't be hit until it ends — a send's text, composer and bar,
+   or the photo — and no morph runs past 0.25s. */
+:root { view-transition-name: none; }
+::view-transition-group(*) { animation-duration: var(--t-enter); animation-timing-function: var(--ease-out); }
+/* A part with no partner on the other side recedes, or fades in calmly. */
+::view-transition-old(*):only-child { animation: card-depart var(--t-exit) var(--ease) both; }
+::view-transition-new(*):only-child { animation: fade-in var(--t-slow) var(--ease) 0.03s both; }
+/* Sending names the composer and the sticky bar for its morph only (App
+   marks the root with data-vt-create before the capture). The bar keeps its
+   own group so the text passes under it when the page is scrolled. The
+   composer's tag has its own too: left in the composer's snapshots, which
+   are pinned to the closing frame's bottom edge, it would cross-fade with
+   itself a line apart; on its own it holds still, at its natural size. */
+:root[data-vt-create] .topbar { view-transition-name: topbar; }
+:root[data-vt-create] .composer { view-transition-name: composer; }
+:root[data-vt-create] .composer .editor-context-tag { view-transition-name: composer-context-tag; }
+:root[data-vt-create]::view-transition-group(composer-context-tag) { z-index: 1; }
+:root[data-vt-create]::view-transition-old(composer-context-tag),
+:root[data-vt-create]::view-transition-new(composer-context-tag) { inline-size: auto; block-size: 100%; }
+/* Sending (App's landCreated). The typed text is the new card: for the
+   outgoing capture the composer's field carries the card's name, so the
+   text travels down and becomes the card instead of fading out above it —
+   which is why the composer gives up its raised layer here: the text passes
+   over it. What remains of the composer is its frame closing from the typed
+   height to the empty one. Both of its snapshots are clipped to that
+   shrinking frame and pinned to its bottom edge, so one toolbar rides up
+   with the edge — rather than the tall old snapshot hanging below the
+   group, its toolbar fading over the new card, while the short new one
+   fades in above it. */
+:root[data-vt-create]::view-transition-group(composer) { z-index: auto; overflow: clip; }
+:root[data-vt-create]::view-transition-old(composer),
+:root[data-vt-create]::view-transition-new(composer) { block-size: 100%; object-fit: none; object-position: 50% 100%; }
+/* The text's own pair. Both snapshots keep their size — the field already
+   wraps at the card's text width, so neither is stretched — and they slide
+   against the group by the distance between the field's first line and the
+   card's (App sets --sent-dx/--sent-dy): the old one toward the card's text,
+   the new one from the field's. The two texts stay on top of each other the
+   whole way, so the cross-fade reads as one text while the card's frame and
+   date gather around it. The field sets the card's leading, so a paragraph's
+   lines match; a blank line is shorter on the card (.memo-blank), so the
+   cross-fade is front-loaded — both halves within --t-fast, on one curve so
+   they still sum to one — and the lines below a blank one never hold a
+   doubled ghost while the two slide into place. */
+@keyframes sent-seat { to { translate: var(--sent-dx, 0px) var(--sent-dy, 0px); } }
+@keyframes sent-gather { from { translate: calc(-1 * var(--sent-dx, 0px)) calc(-1 * var(--sent-dy, 0px)); } }
+:root[data-vt-create]::view-transition-old(.sent),
+:root[data-vt-create]::view-transition-new(.sent) { inline-size: auto; block-size: auto; }
+:root[data-vt-create]::view-transition-old(.sent) { animation: fade-out var(--t-fast) var(--ease-out) both, sent-seat var(--t-enter) var(--ease-out) both; }
+:root[data-vt-create]::view-transition-new(.sent) { animation: fade-in var(--t-fast) var(--ease-out) both, sent-gather var(--t-enter) var(--ease-out) both; }
+/* Snapshot stacking during a morph (higher = painted on top): the sent
+   text and the composer at auto, the sticky bar over them (2), the
+   lightbox and its photo (4, 5; lightbox section), and the toast stack
+   over everything (6) — the app's topmost layer live too. Natural-size
+   snapshots keep toasts of different widths from stretching. */
+::view-transition-group(topbar) { z-index: 2; }
+::view-transition-group(toast) { z-index: 6; }
+::view-transition-old(toast),
+::view-transition-new(toast) { inline-size: auto; block-size: 100%; }

@@ -1,0 +1,332 @@
+/* =========================================================================
+   Back-to-top — a frosted disc floating top-center over the feed, just
+   under the sticky topbar: the button points up, so it lives where it
+   takes you. The zero-height slot is the show/hide stage: hiding is a
+   quick shrink toward the anchor line; showing waits a beat, then drops
+   and swells in. Sticky (not fixed) so the main column's own geometry
+   centers it on the content at every width. The slot sits at the END of
+   the column, so a plain `top` pin would never engage (its natural spot
+   is already below any top line); pinning `bottom` a viewport-minus-anchor
+   away pushes it up against that line at every scroll position instead.
+   ========================================================================= */
+.scroll-top-slot {
+  /* Docked, ScrollTopButton sets the anchor (and --scroll-top-shift) to a
+     free spot in the topbar's first row. These are the fallback, for a row
+     with no room: 88px = the 72px topbar band + the same 16px breath the
+     topbar keeps above the cards. */
+  --scroll-top-anchor: 88px;
+  position: sticky;
+  bottom: calc(100vh - var(--scroll-top-anchor));
+  bottom: calc(100dvh - var(--scroll-top-anchor));
+  z-index: 50;
+  width: 100%;
+  height: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  translate: 0 -8px;
+  scale: 0.5;
+  /* No will-change here: will-change:opacity walls off the backdrop root,
+     so the disc's backdrop-filter would sample only this empty zero-height
+     slot and blur nothing. */
+}
+.scroll-top-slot.is-shown {
+  opacity: 1;
+  translate: 0 0;
+  scale: none;
+  pointer-events: auto;
+}
+/* Hiding shrinks away on the exit beat; showing waits that same beat, then
+   drops and swells in on the entrance curve. Only the three properties that
+   move are transitioned — pointer-events flips at once either way. */
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-top-slot {
+    transition: opacity var(--t) var(--ease), translate var(--t) var(--ease), scale var(--t) var(--ease);
+  }
+  .scroll-top-slot.is-shown {
+    transition-duration: var(--t-slow);
+    transition-delay: var(--t-fast);
+    transition-timing-function: var(--ease-out);
+  }
+}
+/* The demo disc verbatim: 1px hairline outside 32px, 65% surface over a
+   bare 2px blur, the two-layer soft drop. Surface tokens keep the same
+   recipe honest in dark; only the hairline needs a flip there. */
+.scroll-top-btn {
+  position: relative;
+  left: var(--scroll-top-shift, 0px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  box-sizing: content-box;
+  overflow: hidden;
+  color: var(--ink);
+  background: color-mix(in oklab, var(--surface) 65%, transparent);
+  background-clip: padding-box;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: calc(infinity * 1px);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  box-shadow:
+    0 4px 4px 0 rgba(0, 0, 0, 0.04),
+    0 0 1px 0 rgba(0, 0, 0, 0.62);
+  transition: background var(--t) var(--ease), scale var(--t-fast) var(--ease);
+}
+/* A docked disc steps aside (a search box widening on focus) by gliding. */
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-top-slot.is-shown .scroll-top-btn { transition: background var(--t) var(--ease), scale var(--t-fast) var(--ease), left var(--t) var(--ease); }
+}
+.scroll-top-btn:active { scale: 0.92; }
+@media (min-width: 640px) {
+  .scroll-top-btn {
+    box-shadow:
+      0 4px 6px -1px rgba(0, 0, 0, 0.1),
+      0 2px 4px -2px rgba(0, 0, 0, 0.1);
+  }
+}
+.scroll-top-btn svg { display: block; }
+@media (hover: hover) {
+  .scroll-top-btn:hover { background: color-mix(in oklab, var(--surface-2) 75%, transparent); }
+}
+.scroll-top-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 78%, transparent);
+  outline-offset: 2px;
+}
+:root[data-theme="dark"] .scroll-top-btn { border-color: rgba(255, 255, 255, 0.15); }
+
+/* The phone's new-memo button (ComposeFab): the thumb's corner, the brand
+   mark's gradient. Down and out while the reader scrolls down or the
+   composer is on screen; up and in on the way back; lifted over a toast at
+   the bottom edge (--toast-lift, from the stack). Phones only. */
+.compose-fab-slot { display: none; }
+@media (max-width: 560px) {
+  .compose-fab-slot {
+    position: fixed;
+    right: calc(16px + env(safe-area-inset-right));
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    z-index: 60;
+    display: block;
+    opacity: 0;
+    translate: 0 calc(100% + 16px);
+    pointer-events: none;
+    transition: opacity var(--t-slow) var(--ease), translate var(--t-slow) var(--ease);
+  }
+  .compose-fab-slot.is-shown {
+    opacity: 1;
+    translate: 0 calc(-1 * var(--toast-lift, 0px));
+    pointer-events: auto;
+    transition-timing-function: var(--ease-out);
+  }
+  /* A menu or the tag suggestions can open over the corner it holds (a card
+     near the bottom): it fades out while one is open, so a press there lands
+     on the menu, not on New memo. */
+  :root:has(.action-menu:not(.is-closing), .tag-suggest) .compose-fab-slot.is-shown {
+    opacity: 0;
+    pointer-events: none;
+    transition-duration: var(--t-fast);
+  }
+}
+.compose-fab {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  color: var(--leaf-logo-ink);
+  background: var(--leaf-logo);
+  border-radius: 50%;
+  box-shadow: var(--shadow-lg);
+  transition: scale var(--t-fast) var(--ease);
+}
+.compose-fab:active { scale: 0.94; }
+.compose-fab:focus-visible { outline-offset: 3px; }
+
+/* =========================================================================
+   Toast
+   ========================================================================= */
+/* The stack: up to three, newest at the bottom, so a toast already up never
+   moves when another lands. Pointer or focus on the stack holds every clock
+   (App pauses them); each toast keeps its own stay, paced to its length. */
+/* It sits under the top bar (72px tall), centred on the column it speaks
+   about; on a phone, at the bottom edge — see below. */
+.toast-stack {
+  position: fixed;
+  top: calc(max(0px, env(safe-area-inset-top)) + 80px);
+  left: 50%;
+  z-index: 200;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(640px, calc(100vw - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+  /* Own snapshot group (lifted in the view-transition section): left in the
+     page beneath the snapshot tree, the stack would slide under a morph's
+     parts while it was up. */
+  view-transition-name: toast;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Toasts quote user text — tag paths and saved-filter names. The stack
+     caps the width at 640px, measured: the first cap that leaves every
+     built-in string byte-identical on desktop (the decryption error, the
+     widest, sits at 621), so it only ever acts on text long enough to leave
+     the screen. break-word, not anywhere: it only splits a run that cannot
+     fit a line alone, so #work/projects/2026 breaks between segments
+     instead of mid-year. */
+  width: max-content;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  min-height: 40px;
+  padding: 8px 14px;
+  color: var(--ink);
+  background: var(--menu-fill);
+  border: 1px solid var(--glass-rim-strong);
+  border-radius: var(--r-md);
+  /* Mid elevation keeps the shadow smaller than the toast. */
+  box-shadow: var(--menu-highlight), var(--shadow);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 20px;
+  pointer-events: auto;
+  /* Vertical drags are the toast's own (swipe up to dismiss, App.tsx). */
+  touch-action: pan-x;
+  transition: border-color var(--t) var(--ease);
+  animation: toast-in var(--t-slow) var(--ease-pop) both;
+}
+.toast-stack { gap: 0; }
+.toast-slot {
+  display: grid;
+  grid-template-rows: 1fr;
+  padding-bottom: 8px;
+  width: max-content;
+  min-width: 0;
+  max-width: 100%;
+  transition: grid-template-rows var(--t-exit) var(--ease), padding-bottom var(--t-exit) var(--ease);
+}
+.toast-slot:last-child { padding-bottom: 0; }
+.toast-slot.is-leaving { grid-template-rows: 0fr; padding-bottom: 0; pointer-events: none; }
+.toast-clip { min-height: 0; min-width: 0; }
+.toast-slot.is-leaving .toast-clip { overflow: hidden; }
+/* A flicked toast carries on from where it was let go, above its slot. */
+.toast-slot.is-leaving.is-swiped .toast-clip { overflow: visible; }
+.toast.is-leaving { animation: toast-out var(--t-exit) var(--ease) both; pointer-events: none; }
+.toast-text { min-width: 0; }
+.toast-text:only-child { text-align: center; }
+/* A counting toast's figures (export progress) must not shift as they change. */
+.toast-detail { font-variant-numeric: tabular-nums; }
+/* An error keeps the sentence in ink — the weight already reads first —
+   and says its tone with the mark and a warmed hairline, not by turning the
+   whole line red. */
+.toast.is-error { border-color: color-mix(in srgb, var(--danger) 38%, var(--glass-rim-strong)); }
+.toast-mark { flex: none; color: var(--danger); }
+/* The one verb a toast can offer, parted from the sentence by a hairline.
+   The rule stands on its own, a text line tall, with the verb as far from it
+   as the sentence and the focus ring clear of it: drawn as the button's
+   border, a hover filled up to it and rounded only on the far side, a tab
+   glued to a line. The fill is a whole
+   ghost-button shape in the ×'s own wash; the verb keeps its green. */
+/* A border, not a fill: forced colours keep it. */
+.toast-rule { flex: none; width: 0; height: 20px; margin: 0 -4px 0 5px; border-left: 1px solid var(--glass-rim); }
+.toast-action {
+  flex: none;
+  padding: 4px 9px;
+  color: var(--primary-dark);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .toast-action:hover { background: var(--wash-strong); } }
+.toast-action:active { transform: scale(0.96); }
+.toast-dismiss {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  color: var(--muted);
+  border-radius: 50%;
+  transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+@media (hover: hover) { .toast-dismiss:hover { background: var(--wash-strong); color: var(--ink); } }
+.toast-dismiss:active { transform: scale(0.85); }
+/* Beside the sidebar, the main column's centre: the shell is centred, so
+   it sits half a sidebar right of the viewport's, whatever the width. */
+@media (min-width: 901px) {
+  .toast-stack {
+    left: calc(50% + var(--sidebar-w) / 2);
+    max-width: min(640px, calc(min(100%, var(--shell-max)) - var(--sidebar-w) - 32px));
+  }
+}
+/* Wide screens: a Back-to-top disc that found no room in the topbar's row
+   hangs from 88px (34px tall), right under the stack's resting 80px line.
+   Clear it while that disc is shown (ScrollTopButton sets the flag only
+   then) so an Undo toast after a scrolled delete never sits on top of it. */
+@media (min-width: 561px) {
+  .toast-stack {
+    --toast-top-clearance: 0px;
+    translate: 0 var(--toast-top-clearance);
+  }
+  :root[data-scroll-top-shown] .toast-stack {
+    --toast-top-clearance: 54px;
+  }
+}
+@media (min-width: 561px) and (prefers-reduced-motion: no-preference) {
+  .toast-stack {
+    transition: translate var(--t-slow) var(--ease-out);
+  }
+}
+/* Phones (lib/toastSwipe's TOAST_BOTTOM_QUERY): at the bottom edge, in the
+   thumb's reach, full width less 16px gutters; in from below, swiped down
+   to dismiss. The newest stacks above the rest here, so a toast already up
+   still never moves when another lands. An on-screen keyboard would cover
+   that edge: the stack rides above it (--kb-inset, set on the stack by
+   useKeyboardInset). */
+@media (max-width: 560px) {
+  .toast-stack {
+    --toast-enter-y: 14px;
+    --toast-exit-y: 12px;
+    top: auto;
+    right: 16px;
+    bottom: max(16px, calc(env(safe-area-inset-bottom) + 8px), calc(var(--kb-inset, 0px) + 8px));
+    left: 16px;
+    display: flex;
+    flex-direction: column-reverse;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+  .toast-slot { width: 100%; padding-top: 8px; padding-bottom: 0; transition: grid-template-rows var(--t-exit) var(--ease), padding-top var(--t-exit) var(--ease); }
+  .toast-slot:last-child,
+  .toast-slot.is-leaving { padding-top: 0; }
+  .toast { width: 100%; }
+  /* A dialog rises from that same edge as a sheet (and its keyboard above
+     it): while one is up the layer stack flips data-edge to "top" — newest at
+     the bottom, in from above, swiped up (the swipe reads where the stack
+     sits, lib/toastSwipe). Only the travel direction tokens flip here;
+     animation-name stays toast-in / toast-out, and ToastStack glides the
+     stack across edges on translate (dissolving under reduced motion). */
+  .toast-stack[data-edge="top"] {
+    --toast-enter-y: -14px;
+    --toast-exit-y: -12px;
+    top: max(16px, calc(env(safe-area-inset-top) + 8px));
+    bottom: auto;
+    flex-direction: column;
+  }
+  .toast-stack[data-edge="top"] .toast-slot {
+    padding-top: 0;
+    padding-bottom: 8px;
+    transition: grid-template-rows var(--t-exit) var(--ease), padding-bottom var(--t-exit) var(--ease);
+  }
+  .toast-stack[data-edge="top"] :is(.toast-slot:last-child, .toast-slot.is-leaving) { padding-bottom: 0; }
+}

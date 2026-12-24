@@ -1,0 +1,492 @@
+/* =========================================================================
+   Stats modal — a year at a glance
+   --------------------------------------------------------------------------
+   Read top-down: the year's figure against the year before, the year as one
+   strip of days, its months, its writing rhythm, then its tags beside the
+   all-time ledger. One surface; sections are set apart by whitespace and
+   hairlines, never card frames, and every mark is the one accent or ink.
+   ========================================================================= */
+.stats-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(1080px, 100%);
+  max-height: min(880px, 100%);
+  background: var(--menu-fill);
+  border: 1px solid var(--glass-rim-strong);
+  border-radius: var(--r-xl);
+  box-shadow: var(--menu-highlight), var(--shadow-lg);
+  overflow: hidden;
+  animation: modal-in var(--t-enter) var(--ease-out) both;
+}
+.stats-overlay.is-closing { pointer-events: none; }
+.overlay.is-closing .stats-modal { animation: modal-out var(--t-exit) var(--ease) both; }
+.stats-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  /* 20px sides = .stats-body's, so the title stacks flush over the section
+     titles below the divider. */
+  padding: 15px 20px 12px;
+  border-bottom: 1px solid var(--glass-rim);
+}
+.stats-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: 700; letter-spacing: -0.01em; }
+.stats-year-nav { display: flex; align-items: center; gap: 4px; justify-self: center; }
+/* -6px pulls the ✕ box back to a 14px inset (its glyph ≈ the 20px content
+   line) without unbalancing the padding the year nav centers on. Every modal
+   close box sits at 14. */
+.stats-close { justify-self: end; margin-right: -6px; }
+.stats-year { min-width: 76px; text-align: center; font-size: var(--fs-md); font-weight: 600; animation: fade-up var(--t-slow) var(--ease) both; }
+.stats-body {
+  display: grid;
+  gap: 32px;
+  padding: 20px 20px 28px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+/* One entrance per section (staggered inline in the JSX), so the panel reads
+   top-down instead of raining tiles. */
+.stats-section { display: grid; gap: 12px; min-width: 0; animation: rise-in var(--t-slow) var(--ease-out) both; }
+.stats-section-title { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 600; }
+/* Heading row: the section title left, its key or one-line reading right. */
+.stats-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.stats-section-note { margin: 0; min-width: 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; text-align: right; }
+/* Words that change with the year arrive with a short rise: the spans are
+   keyed by their text, so only a real change replays it. */
+@keyframes stats-swap-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.stats-swap { display: inline-block; max-width: 100%; animation: stats-swap-in var(--t-slow) var(--ease-out) both; }
+/* From-only: rises to whatever opacity the element rests at, so a mark that
+   rests hidden stays hidden through its entrance. */
+@keyframes stats-emerge { from { opacity: 0; } }
+
+/* ---- Tier 1: the year's figure and its four supporting figures ---- */
+.stats-overview { grid-template-columns: minmax(0, 0.9fr) minmax(0, 2fr); align-items: end; gap: 18px 40px; }
+.stats-hero { display: grid; gap: 4px; min-width: 0; }
+.stats-hero-main {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: max-content;
+  max-width: 100%;
+  margin-left: -6px;
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  transition: color var(--t) var(--ease), background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.stats-hero-main:disabled { opacity: 1; }
+@media (hover: hover) { .stats-hero-main:hover:not(:disabled) { color: var(--primary-dark); background: var(--wash); } }
+.stats-hero-main:active:not(:disabled) { transform: scale(0.985); }
+.stats-hero-value { font-size: var(--fs-display); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+.stats-hero-unit { color: var(--ink-soft); font-size: var(--fs-md); font-weight: 600; }
+/* The cue reads with the unit, not the display figure: it sits on the
+   row's baseline (an icon's bottom edge) and drops 4px, which puts the
+   19px chevron's middle on the middle of "memos" / "条笔记". */
+.stats-drill-cue {
+  flex: none;
+  align-self: baseline;
+  translate: 0 4px;
+  color: var(--primary-dark);
+  opacity: 0.48;
+  transform: translateX(-3px);
+  transition: opacity var(--t) var(--ease), transform var(--t) var(--ease-out);
+}
+@media (hover: hover) {
+  .stats-hero-main:hover:not(:disabled) .stats-drill-cue { opacity: 0.9; transform: translateX(0); }
+}
+/* Two lines under the figure — against the year before, then the pace. The
+   comparison is said, not coloured: more or fewer reads in the words. */
+.stats-hero-note { display: grid; justify-items: start; margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+
+.stats-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.stats-kpi { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 2px 0 2px 16px; border-left: 1px solid var(--glass-rim); }
+.stats-kpi-label,
+.stats-kpi-sub { min-width: 0; margin: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.stats-kpi-value { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; white-space: nowrap; }
+/* A unit qualifying the figure it sits inside, so it steps down from it. */
+.stats-kpi-unit { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0; }
+
+/* ---- Tier 2: the year as one strip of days ---- */
+.heat-legend { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; user-select: none; }
+.heat-legend-cells { display: inline-flex; gap: 3px; }
+.heat-legend .year-cell { width: 10px; height: 10px; animation: none; }
+/* Visually hidden, still read: the standard clip recipe. .sr-only is the
+   shared utility (rolling numbers' spoken value, the app's live regions);
+   .heat-legend-sr is the scale's screen-reader sentence and .send-progress-sr
+   the composer's upload progressbar (beside the send button, whose children
+   are presentational). */
+.sr-only,
+.heat-legend-sr,
+.send-progress-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+/* The strip and the rhythm grid scroll sideways only where they must (a
+   phone); the padding gives focus rings room inside the clip. */
+.year-strip-scroll,
+.rhythm-scroll {
+  position: relative;
+  /* 4px: a touch pick's ring (2px gap + 2px ring) fits inside the clip. */
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+.year-strip { --day-col: 30px; display: grid; gap: 6px; }
+/* The month row shares the grid's columns, so each name starts over the
+   week holding its first day. */
+.year-strip-months,
+.year-strip-grid { display: grid; grid-template-columns: var(--day-col) repeat(var(--weeks), minmax(0, 1fr)); column-gap: 3px; }
+.year-strip-grid { grid-template-rows: repeat(7, auto); grid-auto-flow: column; row-gap: 3px; }
+/* The year arrives as one wipe from January on, not ~370 cells each easing
+   in on its own delay (that ran 0.7s and started them all in one frame). */
+@keyframes strip-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.year-strip-grid { animation: strip-wipe var(--t-morph) var(--ease-out) 60ms backwards; }
+/* The name column stays put while a phone scrolls the strip under it; its
+   ring of surface covers the gaps the cells pass through. */
+.year-strip-day,
+.year-strip-corner,
+.rhythm-day,
+.rhythm-corner {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--menu-fill);
+  /* 3px all round for the gaps, plus the scroller's 4px focus-ring margin
+     on the left. */
+  box-shadow: 0 0 0 3px var(--menu-fill), -5px 0 0 3px var(--menu-fill);
+}
+.year-strip-corner { grid-column: 1; grid-row: 1; }
+.year-strip-day { display: flex; align-items: center; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; line-height: 1; white-space: nowrap; }
+.year-strip-month {
+  justify-self: start;
+  max-width: 100%;
+  margin-left: -4px;
+  padding: 2px 4px;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  border-radius: var(--r-xs);
+  transition: color var(--t) var(--ease), background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.year-strip-month:disabled { opacity: 1; color: var(--muted); }
+@media (hover: hover) { .year-strip-month:hover:not(:disabled) { color: var(--primary-dark); background: var(--wash); } }
+.year-strip-month:active:not(:disabled) { transform: scale(0.96); }
+
+/* A year switch recolours the cells in a left-to-right sweep (--w is the
+   week column); on open the grid's wipe carries them in. */
+.year-cell {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  /* Straight on the panel's surface: an ink-relative wash plus a hairline
+     inset ring keeps empty days legible in both themes and gives coloured
+     cells a crisp edge. */
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  border-radius: 3px;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+  transition:
+    outline-color var(--t) var(--ease),
+    filter var(--t) var(--ease),
+    background-color var(--t-morph) var(--ease) calc(var(--w, 0) * 4ms),
+    box-shadow var(--t-morph) var(--ease) calc(var(--w, 0) * 4ms),
+    opacity var(--t-morph) var(--ease) calc(var(--w, 0) * 4ms);
+}
+.year-cell:disabled { opacity: 1; }
+@media (hover: hover) {
+  .year-cell:hover:not(:disabled) { outline-color: color-mix(in srgb, var(--heat-3) 42%, transparent); filter: saturate(1.16) brightness(1.06); }
+}
+.year-cell:focus-visible { outline-color: color-mix(in srgb, var(--heat-3) 62%, transparent); }
+.year-cell:active:not(:disabled) { filter: saturate(1.05) brightness(0.88); }
+.year-cell.level-1 { background-color: var(--heat-1); }
+.year-cell.level-2 { background-color: var(--heat-2); }
+.year-cell.level-3 { background-color: var(--heat-3); }
+.year-cell.level-4 { background-color: var(--heat-4); }
+.year-cell.is-today { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--heat-4) 85%, var(--ink)); }
+.year-cell.is-future { background-color: color-mix(in srgb, var(--ink) 3%, transparent); box-shadow: inset 0 0 0 1px transparent; }
+.year-cell.is-void { opacity: 0; }
+/* A touch's first tap picks a mark (StatsModal): a ring in the heat-3
+   green, set off by a ring of the panel's own surface, raised over its
+   neighbours. The second tap, or the section head's pill, drills. A day
+   cell draws it as its outline — the 2px offset sits over the strip's own
+   3px gutters — because its shadow recolours on the year sweep's delay. */
+.year-cell.is-picked { position: relative; z-index: 1; outline-color: var(--heat-3); outline-offset: 2px; }
+.rhythm-cell.is-picked,
+.rhythm-hour.is-picked { position: relative; z-index: 1; box-shadow: 0 0 0 2px var(--menu-fill), 0 0 0 4px var(--heat-3); }
+.stats-bar-col.is-picked .stats-bar { box-shadow: 0 0 0 2px var(--menu-fill), 0 0 0 4px var(--heat-3); }
+.stats-pick-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  /* The head row keeps its height: the pill hangs over the gaps around it. */
+  margin-block: -8px;
+  padding: 0 12px;
+  color: var(--primary-dark);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--primary-tint);
+  border-radius: var(--r-md);
+  animation: stats-swap-in var(--t-slow) var(--ease-out) both;
+  transition: background var(--t) var(--ease), transform var(--t-fast) var(--ease);
+}
+.stats-pick-pill:active { background: var(--primary-tint-strong); transform: scale(0.96); }
+
+/* ---- Tier 3: months, with last year as a tick ---- */
+.bar-chart { display: grid; gap: 6px; }
+.stats-bars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; align-items: end; height: 140px; }
+.stats-bar-col {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 100%;
+  /* The value labels' row is reserved inside the chart's fixed height, so
+     labelling the bars neither grows a chart nor moves anything below it. */
+  padding: 16px 2px 0;
+  /* Clip vertically only: the entrance rises from under the baseline, while
+     a value wider than its column may spill into the gutters beside it. */
+  overflow: visible clip;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease);
+}
+.stats-bar-col:disabled { opacity: 1; cursor: default; }
+.stats-bar-col:focus-visible { outline-offset: -2px; }
+.stats-bar {
+  position: relative;
+  width: min(100%, 30px);
+  /* One accent: the tag bars' solid fill, no gradient. */
+  background: var(--primary);
+  border-radius: 5px 5px 2px 2px;
+  animation: bar-rise var(--t-morph) var(--ease-out) both;
+  /* Height and fill included so switching years glides the bars to their new
+     size in a left-to-right ripple (--bar-d, set inline per column). */
+  transition: height var(--t-morph) var(--ease-out) var(--bar-d, 0s), background var(--t-slow) var(--ease) var(--bar-d, 0s);
+}
+/* Hover = the column's neutral wash + the accent's own emphasis step. Bars
+   are baseline-anchored, so nothing lifts, scales or moves. */
+@media (hover: hover) {
+  .stats-bar-col:hover:not(:disabled) { background: var(--wash); }
+  .stats-bar-col:hover:not(:disabled) .stats-bar { background: var(--primary-dark); }
+}
+.stats-bar-col:focus-visible:not(:disabled) .stats-bar { background: var(--primary-dark); }
+.stats-bar-col:active:not(:disabled) .stats-bar { background: color-mix(in srgb, var(--primary-dark) 82%, var(--ink)); }
+.stats-bar.is-zero { background: var(--surface-3); }
+/* A month still to come is a dashed baseline: no stub, nothing written yet. */
+.stats-bar.is-future { background: none; border-top: 1.5px dashed var(--line-strong); border-radius: 0; }
+/* The count above each bar, in the axis labels' type. It sits in the column
+   on the bars' own scale and glides with the bar's height; on open it
+   arrives once the bars have risen. Layered over last year's tick, it
+   knocks the tick out behind it. */
+.stats-bar-value {
+  position: absolute;
+  bottom: calc((100% - 16px) * var(--v, 0) + 2px);
+  left: 50%;
+  z-index: 1;
+  padding: 1px 3px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--menu-fill);
+  border-radius: 3px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: stats-emerge var(--t-enter) var(--ease) var(--t-exit) backwards;
+  transition: bottom var(--t-morph) var(--ease-out) var(--bar-d, 0s), opacity var(--t) var(--ease);
+}
+.stats-bar-value:empty { display: none; }
+/* Over a hovered column the knock-out wears the column's wash too (a flat
+   layer, not a gradient), so it never shows as a box. */
+@media (hover: hover) { .stats-bar-col:hover:not(:disabled) .stats-bar-value { background: linear-gradient(var(--wash), var(--wash)), var(--menu-fill); } }
+/* Too narrow for every value (BarChart measures): only the local peaks keep
+   theirs, plus the bar under the pointer or focus. */
+.stats-bars.is-sparse .stats-bar-value { opacity: 0; }
+.stats-bars.is-sparse .stats-bar-value.is-peak,
+.stats-bars.is-sparse .stats-bar-col:focus-visible .stats-bar-value { opacity: 1; }
+@media (hover: hover) { .stats-bars.is-sparse .stats-bar-col:hover:not(:disabled) .stats-bar-value { opacity: 1; } }
+/* Last year's count for the month: an ink tick across the column at its
+   height, ringed in the surface so it reads over the bar as well as above
+   it. The bars' own scale, so a tick above a bar means last year was ahead.
+   (100% − 16px) is the bars' height box: the column less its label row. */
+.stats-bar-mark {
+  position: absolute;
+  bottom: calc((100% - 16px) * var(--m, 0) - 1px);
+  left: 50%;
+  width: min(calc(100% - 4px), 40px);
+  height: 2px;
+  background: var(--ink-soft);
+  border-radius: 1px;
+  box-shadow: 0 0 0 1.5px var(--menu-fill);
+  opacity: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: stats-emerge var(--t-enter) var(--ease) var(--t-exit) backwards;
+  transition: bottom var(--t-morph) var(--ease-out) var(--bar-d, 0s), opacity var(--t) var(--ease);
+}
+.bar-chart.has-compare .stats-bar-mark:not(.is-zero) { opacity: 0.8; }
+.stats-bar-labels {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--fs-2xs);
+  font-weight: 500;
+  text-align: center;
+}
+/* The two series, named in the axis labels' type beside the title. */
+.stats-series-key { display: inline-flex; gap: 14px; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; transition: opacity var(--t) var(--ease); }
+.stats-series-key.is-hidden { opacity: 0; }
+.stats-series { display: inline-flex; align-items: center; gap: 6px; }
+.stats-series-bar { width: 8px; height: 10px; background: var(--primary); border-radius: 2px 2px 1px 1px; }
+.stats-series-tick { width: 12px; height: 2px; background: var(--ink-soft); border-radius: 1px; opacity: 0.8; }
+
+/* ---- Tier 3: writing rhythm, a weekday × hour punch card ---- */
+.rhythm {
+  --day-col: 30px;
+  --row: 26px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 128px;
+  grid-template-areas: "grid side" "foot .";
+  gap: 6px 20px;
+}
+.rhythm-grid { grid-area: grid; display: grid; gap: 2px; }
+.rhythm-row { display: grid; grid-template-columns: var(--day-col) repeat(24, minmax(0, 1fr)); height: var(--row); }
+.rhythm-day { display: flex; align-items: center; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; line-height: 1; white-space: nowrap; }
+.rhythm-cell { display: grid; place-items: center; min-width: 0; padding: 0; border-radius: var(--r-xs); transition: background var(--t) var(--ease); }
+.rhythm-cell:disabled { opacity: 1; }
+.rhythm-cell:focus-visible { outline-offset: -2px; }
+/* An empty hour keeps a pinpoint, so the grid reads as a grid. */
+.rhythm-cell::before { content: ""; grid-area: 1 / 1; width: 3px; height: 3px; background: color-mix(in srgb, var(--ink) 16%, transparent); border-radius: 50%; }
+/* Area follows the count (--s is a square-root scale, set inline); the dots
+   swell in on open — the diagonal ripple compressed to 0.4 of its spread,
+   so the last dot is in by 400ms — and re-size along the full ripple
+   across years (--d). An empty hour has no dot to swell. */
+@keyframes rhythm-dot-in { from { scale: 0; } }
+.rhythm-dot {
+  grid-area: 1 / 1;
+  width: min(20px, 86%);
+  aspect-ratio: 1;
+  background: var(--primary);
+  border-radius: 50%;
+  scale: var(--s, 0);
+  animation: rhythm-dot-in var(--t-enter) var(--ease-out) backwards;
+  animation-delay: calc((var(--d, 0ms) + 140ms) * 0.4);
+  transition: scale var(--t-morph) var(--ease-out) var(--d, 0ms), background var(--t) var(--ease);
+}
+.rhythm-cell.is-zero .rhythm-dot { animation: none; }
+@media (hover: hover) {
+  .rhythm-cell:hover:not(:disabled) { background: var(--wash); }
+  .rhythm-cell:hover:not(:disabled) .rhythm-dot { background: var(--primary-dark); }
+}
+.rhythm-cell:focus-visible .rhythm-dot { background: var(--primary-dark); }
+.rhythm-cell:active:not(:disabled) .rhythm-dot { background: color-mix(in srgb, var(--primary-dark) 82%, var(--ink)); }
+
+/* The margins: totals per weekday at the right of their rows, per hour under
+   their columns — one step quieter than the dots, in the ramp's middle. */
+.rhythm-side { grid-area: side; display: grid; gap: 2px; align-content: start; }
+.rhythm-total {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 2.4em;
+  align-items: center;
+  gap: 8px;
+  height: var(--row);
+  padding: 0 4px 0 6px;
+  border-radius: var(--r-xs);
+  transition: background var(--t) var(--ease);
+}
+.rhythm-total:disabled { opacity: 1; }
+.rhythm-total:focus-visible { outline-offset: -2px; }
+.rhythm-total-track { height: 6px; overflow: hidden; background: var(--surface-3); border-radius: 3px; }
+.rhythm-total-fill {
+  display: block;
+  width: calc(var(--f, 0) * 100%);
+  height: 100%;
+  background: var(--heat-2);
+  border-radius: inherit;
+  transition: width var(--t-morph) var(--ease-out) var(--d, 0ms), background var(--t) var(--ease);
+}
+.rhythm-total-count { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; text-align: right; }
+.rhythm-foot { grid-area: foot; display: grid; grid-template-columns: var(--day-col) repeat(24, minmax(0, 1fr)); grid-template-rows: 36px auto; row-gap: 5px; }
+.rhythm-hour { display: flex; align-items: flex-end; justify-content: center; min-width: 0; height: 100%; padding: 0 2px; border-radius: var(--r-xs) var(--r-xs) 2px 2px; transition: background var(--t) var(--ease); }
+.rhythm-hour:disabled { opacity: 1; }
+.rhythm-hour:focus-visible { outline-offset: -2px; }
+.rhythm-hour-bar {
+  width: min(100%, 14px);
+  height: max(2px, calc(var(--f, 0) * 100%));
+  background: var(--heat-2);
+  border-radius: 3px 3px 1px 1px;
+  transition: height var(--t-morph) var(--ease-out) var(--d, 0ms), background var(--t) var(--ease);
+}
+.rhythm-hour:disabled .rhythm-hour-bar { background: var(--surface-3); }
+@media (hover: hover) {
+  :is(.rhythm-total, .rhythm-hour):hover:not(:disabled) { background: var(--wash); }
+  .rhythm-total:hover:not(:disabled) .rhythm-total-fill,
+  .rhythm-hour:hover:not(:disabled) .rhythm-hour-bar { background: var(--primary); }
+}
+.rhythm-total:focus-visible .rhythm-total-fill,
+.rhythm-hour:focus-visible .rhythm-hour-bar { background: var(--primary); }
+.rhythm-hour-label { justify-self: center; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; line-height: 1; white-space: nowrap; }
+
+/* ---- Tier 4: tags of the year beside the all-time ledger ---- */
+.stats-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; align-items: start; }
+.stats-pair.is-single { grid-template-columns: minmax(0, 1fr); }
+
+/* Top tags of the year: ranked rows — rank, name, count and share of the
+   year's memos, a bar under them. Rows are keyed by tag name, so switching
+   years FLIP-glides survivors to their new rank (TagRows), sinks the dropped
+   rows out on an absolute layer, raises newcomers in, and rolls the counts —
+   no slot ever teleports its contents. */
+.stats-tags { position: relative; display: grid; gap: 2px; }
+.stats-tag-row {
+  display: grid;
+  grid-template-columns: 1.25em minmax(0, 1fr);
+  /* The rank sits on the name's line, not centred on name + bar. */
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  margin-left: -6px;
+  padding: 6px 6px 8px;
+  text-align: left;
+  border-radius: var(--r-sm);
+  transition: background var(--t) var(--ease), scale var(--t-fast) var(--ease);
+}
+@media (hover: hover) { button.stats-tag-row:hover { background: var(--wash); } }
+button.stats-tag-row:active { scale: 0.992; }
+.stats-tag-row.is-entering { animation: tag-row-in var(--t-slow) var(--ease-out) both; }
+.stats-tag-row.is-leaving {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  animation: tag-row-out var(--t) var(--ease) both;
+}
+.stats-tag-rank { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; text-align: right; }
+.stats-tag-main { display: grid; gap: 6px; min-width: 0; }
+.stats-tag-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.stats-tag-name { min-width: 0; overflow: hidden; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+.stats-tag-count { flex: none; display: inline-flex; align-items: baseline; gap: 8px; color: var(--ink-soft); font-size: var(--fs-xs); font-weight: 500; }
+.stats-tag-share { min-width: 2.8em; color: var(--muted); text-align: right; }
+.stats-tag-track { height: 4px; overflow: hidden; background: var(--surface-3); border-radius: 2px; }
+.stats-tag-fill { display: block; height: 100%; max-width: 100%; background: var(--primary); border-radius: inherit; transition: width var(--t-morph) var(--ease-out); }
+.stats-tags-empty { margin: 0; padding: 5px 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; animation: fade-up var(--t-slow) var(--ease-out) both; }
+
+/* All-time footnotes: a hairline ledger — rows, not boxes. */
+.stats-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); column-gap: 28px; }
+.stats-fact { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--glass-rim); }
+.stats-fact.is-wide { grid-column: 1 / -1; }
+.stats-fact-label { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
+.stats-fact-value { margin-left: auto; max-width: 100%; overflow-wrap: anywhere; font-size: var(--fs-md); font-weight: 600; white-space: normal; }
+/* A suffix qualifying the figure it sits inside, so it steps down from it. */
+.stats-fact-sub { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+
+@media (max-width: 860px) {
+  .stats-overview { grid-template-columns: minmax(0, 1fr); }
+  .stats-kpi:first-child { padding-left: 0; border-left: 0; }
+  .stats-pair { grid-template-columns: minmax(0, 1fr); }
+}
