@@ -1,4 +1,4 @@
-import { Brain, ChevronDown, Download, HardDrive, Inbox, KeyRound, Languages, LogOut, Moon, Monitor, NotebookPen, RotateCcw, Sparkles, Sun, SunMoon, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { Brain, ChevronDown, Download, HardDrive, KeyRound, Languages, LogOut, NotebookPen, RotateCcw, Sparkles, SunMoon, Upload } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { dateKey } from "../lib/dates";
 import { DEMO_MODE, resetDemo } from "../lib/demo";
@@ -9,6 +9,7 @@ import type { TagNode } from "../lib/tags";
 import type { Memo } from "../lib/types";
 import type { ThemeChoice } from "../lib/theme";
 import { Heatmap, type HeatmapPage } from "./Heatmap";
+import { LiveIcon, type LiveMark } from "./LiveIcon";
 import { Menu } from "./Menu";
 import { CompactNumber } from "./CompactNumber";
 import { RollingText } from "./RollingText";
@@ -68,10 +69,10 @@ const PERIOD_NAMES: Record<PeriodKind, { en: string; zhThis: string; zhThat: str
 
 /* One cell per choice, in the order the eye reads them: follow the system,
    then the two fixed looks. */
-const THEME_OPTIONS: { choice: ThemeChoice; icon: LucideIcon; en: string; zh: string }[] = [
-  { choice: "system", icon: Monitor, en: "Follow system", zh: "跟随系统" },
-  { choice: "light", icon: Sun, en: "Light", zh: "浅色" },
-  { choice: "dark", icon: Moon, en: "Dark", zh: "深色" }
+const THEME_OPTIONS: ({ choice: ThemeChoice; en: string; zh: string } & LiveMark)[] = [
+  { choice: "system", live: "monitor", hue: "sky", en: "Follow system", zh: "跟随系统" },
+  { choice: "light", live: "sun", hue: "amber", en: "Light", zh: "浅色" },
+  { choice: "dark", live: "moon", hue: "indigo", en: "Dark", zh: "深色" }
 ];
 
 const GLIDE_EASING = EASE_OUT;
@@ -91,14 +92,15 @@ const GLIDE_EASING = EASE_OUT;
  */
 function useSelectionGlide(rootRef: RefObject<HTMLElement>, place: string | null) {
   const placeRef = useRef(place);
-  // Set by a render that moved the place: the mark's rect as it was painted.
-  const moveRef = useRef<{ from: DOMRect | null; radius: string } | null>(null);
+  // Set by a render that moved the place: the mark's rect and look as painted.
+  const moveRef = useRef<{ from: DOMRect | null; radius: string; tint: string } | null>(null);
   // The row a glide has sunk to the mark's layer (see below), until it lands.
   const sunkRef = useRef<HTMLElement | null>(null);
   if (placeRef.current !== place) {
     placeRef.current = place;
     const glow = rootRef.current?.querySelector(".sel-glow:not(.is-ghost)");
-    moveRef.current = { from: glow?.getBoundingClientRect() ?? null, radius: glow ? getComputedStyle(glow).borderRadius : "" };
+    const look = glow ? getComputedStyle(glow) : null;
+    moveRef.current = { from: glow?.getBoundingClientRect() ?? null, radius: look?.borderRadius ?? "", tint: look?.backgroundColor ?? "" };
   }
 
   useLayoutEffect(() => {
@@ -137,8 +139,9 @@ function useSelectionGlide(rootRef: RefObject<HTMLElement>, place: string | null
         left: `${from.left - origin.left + root.scrollLeft}px`,
         width: `${from.width}px`,
         height: `${from.height}px`,
-        // Out of its row it can't inherit the row's corners.
-        borderRadius: move.radius
+        // Out of its row it can't inherit the row's corners, nor its hue.
+        borderRadius: move.radius,
+        backgroundColor: move.tint
       });
       root.appendChild(ghost);
       if (typeof ghost.animate !== "function") {
@@ -155,6 +158,8 @@ function useSelectionGlide(rootRef: RefObject<HTMLElement>, place: string | null
     const to = glow.getBoundingClientRect();
     const dx = from.left - to.left;
     const dy = from.top - to.top;
+    // Each place has its own hue: the mark takes the new one on as it travels.
+    const tint = getComputedStyle(glow).backgroundColor;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(from.height - to.height) < 1) return;
     // The mark stays under every row's name only while its row isn't a
     // stacking context, and a clicked row is one: its press scale is still
@@ -169,8 +174,8 @@ function useSelectionGlide(rootRef: RefObject<HTMLElement>, place: string | null
     }
     const glide = glow.animate(
       [
-        { transform: `translate(${dx}px, ${dy}px)`, width: `${from.width}px`, height: `${from.height}px` },
-        { transform: "none", width: `${to.width}px`, height: `${to.height}px` }
+        { transform: `translate(${dx}px, ${dy}px)`, width: `${from.width}px`, height: `${from.height}px`, backgroundColor: move.tint },
+        { transform: "none", width: `${to.width}px`, height: `${to.height}px`, backgroundColor: tint }
       ],
       { duration: T_SLOW, easing: GLIDE_EASING }
     );
@@ -302,7 +307,6 @@ function SidebarView(props: SidebarProps) {
                 <span className="lang-seg theme-seg" data-theme-choice={theme}>
                   <span className="lang-seg-thumb" aria-hidden="true" />
                   {THEME_OPTIONS.map((option) => {
-                    const Icon = option.icon;
                     const active = theme === option.choice;
                     return (
                       <button
@@ -310,12 +314,13 @@ function SidebarView(props: SidebarProps) {
                         type="button"
                         role="menuitemradio"
                         className={active ? "is-active" : ""}
+                        data-hue={option.hue}
                         aria-checked={active}
                         aria-label={tr(option.en, option.zh)}
                         {...tip.bind({ text: tr(option.en, option.zh) })}
                         onClick={() => props.onSetTheme(option.choice)}
                       >
-                        <Icon size={14} aria-hidden="true" />
+                        <LiveIcon name={option.live} on={active} size={16} />
                       </button>
                     );
                   })}
@@ -607,11 +612,12 @@ function SidebarView(props: SidebarProps) {
         <button
           type="button"
           className={`nav-item${place === "nav:all" ? " is-active" : ""}`}
+          data-hue="leaf"
           aria-current={place === "nav:all" ? "page" : undefined}
           onClick={props.onShowAll}
         >
           {place === "nav:all" ? <span className="sel-glow" aria-hidden="true" /> : null}
-          <Inbox size={16} aria-hidden="true" />
+          <LiveIcon name="inbox" on={place === "nav:all"} />
           <span className="nav-label">{tr("All memos", "全部笔记")}</span>
           <span className="nav-count">
             <CompactNumber value={totals.memoCount} />
@@ -620,22 +626,24 @@ function SidebarView(props: SidebarProps) {
         <button
           type="button"
           className={`nav-item${view === "review" ? " is-active" : ""}`}
+          data-hue="amber"
           aria-current={view === "review" ? "page" : undefined}
           onClick={props.onOpenReview}
         >
           {view === "review" ? <span className="sel-glow" aria-hidden="true" /> : null}
-          <Sparkles size={16} aria-hidden="true" />
+          <LiveIcon name="sparkle" on={view === "review"} />
           <span className="nav-label">{tr("Daily review", "每日回顾")}</span>
           {props.reviewMark}
         </button>
         <button
           type="button"
           className={`nav-item${view === "trash" ? " is-active" : ""}`}
+          data-hue="violet"
           aria-current={view === "trash" ? "page" : undefined}
           onClick={props.onOpenTrash}
         >
           {view === "trash" ? <span className="sel-glow" aria-hidden="true" /> : null}
-          <Trash2 size={16} aria-hidden="true" />
+          <LiveIcon name="trash" on={view === "trash"} />
           <span className="nav-label">{tr("Trash", "回收站")}</span>
           <span className="nav-count">
             <RollingText value={trashCount} />

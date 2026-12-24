@@ -3,6 +3,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { formatDayLabel, formatTime } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
 import { reviewAge, type ReviewPick, type ReviewReason } from "../lib/review";
+import { LiveIcon } from "./LiveIcon";
 import { RollingText } from "./RollingText";
 import { useTip } from "./Tip";
 
@@ -240,9 +241,9 @@ export function ReviewBanner({ day, seen, total, breakdown }: ReviewBannerProps)
     breakdown.random > 0 ? tr(`Random ${formatNumber(breakdown.random)}`, `随机 ${formatNumber(breakdown.random)}`) : null
   ].filter((part): part is string => part !== null);
   return (
-    <div className="review-banner">
+    <div className="review-banner" data-hue="amber">
       <div className="review-banner-row">
-        <Sparkles size={14} aria-hidden="true" />
+        <LiveIcon name="sparkle" on size={16} />
         <h2 className="review-banner-title">
           {/* The figure rolls; the sentence is read from a plain copy. */}
           <span className="sr-only">{fillText(template, { date, seen: formatNumber(shown), n })}</span>

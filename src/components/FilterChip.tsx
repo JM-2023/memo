@@ -1,11 +1,13 @@
 import { X, type LucideIcon } from "lucide-react";
-import { useState, type CSSProperties } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { LiveIcon, type LiveMark } from "./LiveIcon";
 import { bindTruncationTip, useOptionalTip } from "./truncationTip";
 
 interface FilterChipProps {
   /** Lens-type glyph — the same icon as the filter's source row (heatmap day,
-      panel facet), so the chip reads as that row's compact echo in the trail. */
-  icon: LucideIcon;
+      panel facet), so the chip reads as that row's compact echo in the trail.
+      A facet's is live: filled, in its own hue. */
+  icon: LucideIcon | LiveMark;
   label: string;
   /** Accessible name for removing this lens. */
   clearLabel: string;
@@ -38,24 +40,31 @@ interface FilterChipProps {
  * render (once the previous chip list has moved on) would retime a finished
  * entrance. Only a real remount legitimately restarts it.
  */
-export function FilterChip({ icon: Icon, label, clearLabel, transitionName, delay, onClear, onEdit, editLabel }: FilterChipProps) {
+export function FilterChip({ icon, label, clearLabel, transitionName, delay, onClear, onEdit, editLabel }: FilterChipProps) {
   const [entranceDelay] = useState(delay);
   // A label the chip's width cuts short shows in full in the bubble.
   const truncationTip = bindTruncationTip(useOptionalTip(), label, ".filter-chip-label");
   const style: CSSProperties | undefined = entranceDelay ? { animationDelay: entranceDelay } : undefined;
+  const hue = "live" in icon ? icon.hue : undefined;
+  let glyph: ReactNode;
+  if ("live" in icon) glyph = <LiveIcon name={icon.live} on size={15} />;
+  else {
+    const Icon = icon;
+    glyph = <Icon size={13} aria-hidden="true" />;
+  }
   if (!onEdit) {
     return (
-      <button type="button" className="filter-chip" style={style} data-motion={transitionName} aria-label={clearLabel} onClick={onClear} {...truncationTip}>
-        <Icon size={13} aria-hidden="true" />
+      <button type="button" className="filter-chip" style={style} data-hue={hue} data-motion={transitionName} aria-label={clearLabel} onClick={onClear} {...truncationTip}>
+        {glyph}
         <span className="filter-chip-label">{label}</span>
         <X size={12} className="filter-chip-x" aria-hidden="true" />
       </button>
     );
   }
   return (
-    <span className="filter-chip is-editable" style={style} data-motion={transitionName}>
+    <span className="filter-chip is-editable" style={style} data-hue={hue} data-motion={transitionName}>
       <button type="button" className="filter-chip-main" aria-label={editLabel} onClick={onEdit} {...truncationTip}>
-        <Icon size={13} aria-hidden="true" />
+        {glyph}
         <span className="filter-chip-label">{label}</span>
       </button>
       <button type="button" className="filter-chip-x" aria-label={clearLabel} onClick={onClear}>

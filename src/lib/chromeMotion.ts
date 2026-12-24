@@ -225,12 +225,27 @@ function measure(el: Part, band: Element | null, ours = false): { box: Box; at: 
 }
 
 /**
+ * A clone with its canvases painted: cloning keeps a canvas's size and drops
+ * its pixels, so a live icon (lib/liveIcon.ts) would leave as a blank square.
+ */
+function cloneInked(el: Part): Part {
+  const copy = el.cloneNode(true) as Part;
+  const canvases = el.querySelectorAll("canvas");
+  if (canvases.length === 0) return copy;
+  const twins = copy.querySelectorAll("canvas");
+  canvases.forEach((canvas, index) => {
+    if (canvas.width > 0 && canvas.height > 0) twins[index]?.getContext("2d")?.drawImage(canvas, 0, 0);
+  });
+  return copy;
+}
+
+/**
  * A copy that shows what the part shows. Cloning keeps markup, not what was
  * typed since — a field's text lives in its value — so that is written into
  * the copy, where a clone of it keeps it too.
  */
 function copyOf(el: Part): Part {
-  const copy = el.cloneNode(true) as Part;
+  const copy = cloneInked(el);
   const fields = el.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("textarea, input");
   if (fields.length === 0) return copy;
   const twins = copy.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>("textarea, input");
@@ -311,7 +326,7 @@ function trim(el: Part, from: number, to: number): Keyframe[] {
 function stand(shot: Shot, band: Element | null, hidden: (el: Element) => boolean): Part | null {
   const host = shot.hosts.find((candidate) => candidate.isConnected);
   if (!host) return null;
-  const ghost = shot.copy.cloneNode(true) as Part;
+  const ghost = cloneInked(shot.copy);
   ghost.setAttribute(GHOST, "");
   ghost.setAttribute("aria-hidden", "true");
   if (ghost instanceof HTMLElement) ghost.inert = true;

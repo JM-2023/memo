@@ -101,6 +101,19 @@
      --primary-dark: 5.2:1 on --primary-tint, 4.7:1 on the hover tint. */
   --tag-parent: #456d59;
 
+  /* Hues name a subject, never a grade: a place in the sidebar, a theme, a
+     filter facet, each the same wherever it turns up ([data-hue], under
+     "Live icons"). The plain hue is for marks; its -text twin holds 4.5:1
+     on the hue's own tint. Sage stays the app's: notes, tags, every control. */
+  --hue-amber: #f59e1b;
+  --hue-amber-text: #8f5b00;
+  --hue-violet: #9a63ea;
+  --hue-violet-text: #7a45c0;
+  --hue-sky: #3b97f7;
+  --hue-indigo: #6a5df0;
+  --hue-cyan: #0fabcb;
+  --hue-coral: #fa7a64;
+
   /* Neutrals / surfaces */
   --bg: #f3f4f7;
   --surface: #ffffff;
@@ -314,6 +327,14 @@
   --mark-stroke: #2f4c39;
   /* 6.8:1 on --primary-tint, 5.1:1 on the hover tint. */
   --tag-parent: #8fb8a2;
+  --hue-amber: #ffb547;
+  --hue-amber-text: #ffc873;
+  --hue-violet: #b286f7;
+  --hue-violet-text: #c6a5fa;
+  --hue-sky: #62aeff;
+  --hue-indigo: #9a90ff;
+  --hue-cyan: #3cc6e2;
+  --hue-coral: #ff917d;
 
   --bg: #0c0e13;
   --surface: #16191f;
@@ -936,7 +957,8 @@ a:hover { text-decoration: underline; }
 .theme-seg[data-theme-choice="light"] .lang-seg-thumb { transform: translateX(100%); }
 .theme-seg[data-theme-choice="dark"] .lang-seg-thumb { transform: translateX(200%); }
 .theme-seg button { display: grid; place-items: center; min-width: 34px; padding: 4px 0; }
-.theme-seg button svg { stroke-width: 1.9; }
+/* 16px drawn on 14, so the track keeps its height. */
+.theme-seg .live-icon { margin: -1px; }
 
 /* =========================================================================
    Splash + login gate
@@ -1673,6 +1695,26 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
 .heat-cell.is-today:is(.level-0, .level-1) .heat-day { color: var(--primary-dark); }
 .heat-cell.placeholder.future .heat-day { color: var(--muted); }
 
+/* ---- Live icons ---- */
+/* The canvas icons of the controls that are a choice (lib/liveIcon.ts): an
+   outline that fills from its centre when the choice is the current one.
+   The canvas is painted in its own `color`, so what follows — at rest muted,
+   the subject's hue once current or under a pointer — is all plain CSS. */
+.live-icon { display: block; flex: none; color: var(--muted); transition: color var(--t) var(--ease); }
+[data-hue="leaf"] { --hue: var(--leaf); --hue-text: var(--leaf); --hue-tint: var(--leaf-tint); }
+[data-hue="amber"] { --hue: var(--hue-amber); --hue-text: var(--hue-amber-text); --hue-tint: color-mix(in srgb, var(--hue-amber) 15%, var(--surface)); }
+[data-hue="violet"] { --hue: var(--hue-violet); --hue-text: var(--hue-violet-text); --hue-tint: color-mix(in srgb, var(--hue-violet) 13%, var(--surface)); }
+[data-hue="sky"] { --hue: var(--hue-sky); }
+[data-hue="indigo"] { --hue: var(--hue-indigo); }
+[data-hue="cyan"] { --hue: var(--hue-cyan); }
+[data-hue="coral"] { --hue: var(--hue-coral); }
+[data-hue]:is([aria-current], [aria-pressed="true"], [aria-checked="true"]) .live-icon,
+:is(.filter-chip, .review-banner)[data-hue] .live-icon { color: var(--hue); }
+@media (hover: hover) {
+  button[data-hue]:hover:not(:disabled) .live-icon { color: var(--hue); }
+}
+button[data-hue]:focus-visible .live-icon { color: var(--hue); }
+
 /* ---- Sidebar nav + tags ---- */
 /* Full-width rows share a left text baseline; their backgrounds are inset. */
 /* Nav rows and tag rows are one kind of row: one height per input (36px
@@ -1731,26 +1773,28 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
   .tag-label:focus-visible { outline: none; }
   .tag-row:has(> .tag-label:focus-visible)::after { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary) 78%, transparent); }
 }
-.nav-item svg { flex: none; margin-right: 10px; color: var(--muted); transition: color var(--t) var(--ease); }
+/* 18px drawn on 16: a pixel off either side keeps the labels' column. */
+.nav-item > .live-icon { margin: 0 9px 0 -1px; }
+:is(.action-menu, .saved-row) > button > .live-icon { margin: 0 -1px; }
 @media (hover: hover) {
   .nav-item:hover { color: var(--ink); }
   .nav-item:hover::after { background: var(--wash); }
 }
 .nav-item:active { transform: scale(0.98); }
-.nav-item.is-active { color: var(--leaf); font-weight: 600; }
+.nav-item.is-active { color: var(--hue-text); font-weight: 600; }
 /* The current place's tint is one mark for the whole sidebar, nav rows and
    tag rows alike: Sidebar's useSelectionGlide slides it from the row it
-   leaves to the row it lands on. The row's own wash stands down under it. */
+   leaves to the row it lands on, taking on that row's hue on the way (a tag
+   has none of its own: sage). The row's own wash stands down under it. */
 .sel-glow {
   position: absolute;
   inset: 0 var(--row-background-inset);
   z-index: -1;
   border-radius: inherit;
-  background: var(--leaf-tint);
+  background: var(--hue-tint, var(--leaf-tint));
   pointer-events: none;
 }
 .nav-item.is-active::after { background: transparent; }
-.nav-item.is-active svg { color: var(--leaf); }
 /* Keep counts at the column's right edge with a minimum gap after labels. */
 .nav-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-count {
@@ -1761,7 +1805,7 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
   font-size: var(--fs-xs);
   font-weight: 500;
 }
-.nav-item.is-active .nav-count { color: var(--leaf); }
+.nav-item.is-active .nav-count { color: var(--hue-text); }
 /* Daily review's row: a dot while today's set has cards still to see, gone
    once it is done; open, the count slot reads how far it has got ("3/10"). */
 .review-nav-count { font-variant-numeric: tabular-nums; }
@@ -1770,7 +1814,8 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
   width: 7px;
   height: 7px;
   margin: 0 3px 0 auto;
-  background: var(--primary);
+  /* Toward the text twin: the dot stands alone, so it holds 3:1 itself. */
+  background: color-mix(in srgb, var(--hue) 50%, var(--hue-text));
   border-radius: 50%;
   animation: pop-in var(--t) var(--ease-pop) both;
 }
@@ -2046,11 +2091,10 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
 .crumb.is-current { color: var(--ink); font-weight: 600; }
 .crumb-home { flex: none; padding: 6px 8px; color: var(--muted); }
 /* Location crumbs (Trash, Daily review): same geometry as a tag crumb, and the
-   icon in the sage the sidebar gives the current place. Red is not a place:
-   in Trash it belongs to Empty Trash alone, which on a phone folds to a bare
-   bin right beside this one, and two red bins there meant two things. */
+   icon in the hue the sidebar gives that place. Red is not a place: in Trash
+   it belongs to Empty Trash alone, which on a phone folds to a bare bin right
+   beside this one, and two red bins there meant two things. */
 .crumb-trash, .crumb-review { gap: 5px; }
-.crumb-trash svg, .crumb-review svg { flex: none; color: var(--leaf); }
 @media (hover: hover) {
   button.crumb:hover { background: var(--wash); color: var(--ink); }
 }
@@ -2690,10 +2734,9 @@ button.crumb:active { background: var(--wash-strong); }
   border-radius: var(--r-sm);
   transition: background var(--t) var(--ease), color var(--t) var(--ease), transform var(--t-fast) var(--ease);
 }
-.saved-row > button:first-child svg { flex: none; color: var(--muted); stroke-width: 1.75; transition: color var(--t) var(--ease); }
+.saved-row > button:first-child svg { flex: none; stroke-width: 1.75; }
 @media (hover: hover) {
   .saved-row > button:first-child:hover { background: var(--wash-strong); color: var(--ink); }
-  .saved-row > button:first-child:hover svg { color: var(--ink); }
 }
 .saved-row > button:first-child:active { transform: scale(0.985); }
 .saved-row > button:first-child.is-selected { color: var(--primary-dark); }
@@ -3583,14 +3626,13 @@ button.crumb:active { background: var(--wash-strong); }
   animation: rise-in var(--t-enter) var(--ease-out) both;
 }
 .review-banner-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-width: 0; }
-.review-banner svg { flex: none; color: var(--leaf); }
 .review-banner-title { margin: 0; font-size: inherit; font-weight: inherit; font-variant-numeric: tabular-nums; }
 .review-banner-mix { margin-left: auto; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .review-progress { height: 2px; overflow: hidden; background: var(--line); border-radius: 1px; }
 .review-progress-fill {
   display: block;
   height: 100%;
-  background: var(--primary);
+  background: var(--hue);
   border-radius: inherit;
   transition: width var(--t-slow) var(--ease-out);
 }

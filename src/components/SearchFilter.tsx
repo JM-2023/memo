@@ -1,21 +1,22 @@
-import { Bookmark, BookmarkPlus, Check, Image, Link2, ListFilter, ListTodo, Tags, X, type LucideIcon } from "lucide-react";
+import { BookmarkPlus, Check, ListFilter, X } from "lucide-react";
 import { useState } from "react";
 import { addDays, dateKey } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
 import type { SavedFilter } from "../lib/savedFilters";
 import type { FacetKey, FeedFilters } from "../lib/search";
+import { LiveIcon, type LiveMark } from "./LiveIcon";
 import { Menu } from "./Menu";
 import { RangeCalendar } from "./RangeCalendar";
 import { useTip } from "./Tip";
 import { bindTruncationTip } from "./truncationTip";
 
 /** One row per structured facet — shared with App's breadcrumb chips so the
-    panel rows and the chips always speak the same labels. */
-export const FACET_ROWS: { key: FacetKey; icon: LucideIcon; en: string; zh: string }[] = [
-  { key: "noTags", icon: Tags, en: "No tags", zh: "无标签" },
-  { key: "hasImage", icon: Image, en: "With images", zh: "含图片" },
-  { key: "hasLink", icon: Link2, en: "With links", zh: "含链接" },
-  { key: "hasOpenTask", icon: ListTodo, en: "With open tasks", zh: "含未完成任务" }
+    panel rows and the chips always speak the same labels, icons and hues. */
+export const FACET_ROWS: ({ key: FacetKey; en: string; zh: string } & LiveMark)[] = [
+  { key: "noTags", live: "tag", hue: "leaf", en: "No tags", zh: "无标签" },
+  { key: "hasImage", live: "image", hue: "sky", en: "With images", zh: "含图片" },
+  { key: "hasLink", live: "link", hue: "cyan", en: "With links", zh: "含链接" },
+  { key: "hasOpenTask", live: "todo", hue: "coral", en: "With open tasks", zh: "含未完成任务" }
 ];
 
 /** Where a chip's edit half lands in the panel: the calendar, or a facet's row. */
@@ -125,7 +126,6 @@ export function SearchFilter(props: SearchFilterProps) {
             {tr("Filter by", "筛选条件")}
           </span>
           {FACET_ROWS.map((row) => {
-            const RowIcon = row.icon;
             const active = filters[row.key];
             // Inside a tag every memo carries that tag, so "No tags" could
             // only ever answer with an empty feed: the row stays, idle, and
@@ -136,12 +136,13 @@ export function SearchFilter(props: SearchFilterProps) {
                 key={row.key}
                 type="button"
                 data-facet={row.key}
+                data-hue={row.hue}
                 aria-pressed={active}
                 disabled={idle}
                 className={active ? "is-selected" : ""}
                 onClick={() => props.onToggleFacet(row.key)}
               >
-                <RowIcon size={16} aria-hidden="true" />
+                <LiveIcon name={row.live} on={active} />
                 {tr(row.en, row.zh)}
                 {idle ? (
                   <span className="filter-row-note">{tr(`not inside #${activeTag}`, `#${activeTag} 内不可用`)}</span>
@@ -190,6 +191,7 @@ export function SearchFilter(props: SearchFilterProps) {
                 <div key={item.id} className="saved-row">
                   <button
                     type="button"
+                    data-hue="indigo"
                     aria-pressed={item.id === props.activeSavedId}
                     className={item.id === props.activeSavedId ? "is-selected" : ""}
                     onClick={() => {
@@ -198,7 +200,7 @@ export function SearchFilter(props: SearchFilterProps) {
                     }}
                     {...bindTruncationTip(tip, item.name, ".saved-name")}
                   >
-                    <Bookmark size={16} aria-hidden="true" />
+                    <LiveIcon name="bookmark" on={item.id === props.activeSavedId} />
                     <span className="saved-name">{item.name}</span>
                     {item.id === props.activeSavedId ? <Check size={15} className="menu-check" aria-hidden="true" /> : null}
                   </button>

@@ -17,7 +17,6 @@ import {
   RotateCcw,
   Search,
   SlidersHorizontal,
-  Sparkles,
   Tags,
   Trash2,
   X
@@ -33,6 +32,7 @@ import { ReviewActions, ReviewBanner, ReviewContext, ReviewFinish, ReviewSeenMar
 import { Editor, type ComposerControl, type EditDraft, type EditHandle, type EditorSubmission } from "./components/Editor";
 import { FilterChip } from "./components/FilterChip";
 import { Lightbox } from "./components/Lightbox";
+import { LiveIcon } from "./components/LiveIcon";
 import { LoginScreen } from "./components/LoginScreen";
 import { MemoCard, rippleSelectRange, SelectRingStagger } from "./components/MemoCard";
 import { Menu } from "./components/Menu";
@@ -6727,8 +6727,8 @@ export default function App() {
                   <Home size={15} aria-hidden="true" />
                 </button>
                 <ChevronRight size={13} className="crumb-sep" aria-hidden="true" style={{ animationDelay: "0.015s" }} />
-                <span className="crumb crumb-trash is-current" aria-current="page" style={{ animationDelay: "0.035s" }}>
-                  <Trash2 size={13} aria-hidden="true" />
+                <span className="crumb crumb-trash is-current" data-hue="violet" aria-current="page" style={{ animationDelay: "0.035s" }}>
+                  <LiveIcon name="trash" on size={16} />
                   {tr("Trash", "回收站")}
                 </span>
               </nav>
@@ -6749,8 +6749,8 @@ export default function App() {
                   <Home size={15} aria-hidden="true" />
                 </button>
                 <ChevronRight size={13} className="crumb-sep" aria-hidden="true" style={{ animationDelay: "0.015s" }} />
-                <span className="crumb crumb-review is-current" aria-current="page" style={{ animationDelay: "0.035s" }}>
-                  <Sparkles size={13} aria-hidden="true" />
+                <span className="crumb crumb-review is-current" data-hue="amber" aria-current="page" style={{ animationDelay: "0.035s" }}>
+                  <LiveIcon name="sparkle" on size={16} />
                   {tr("Daily review", "每日回顾")}
                 </span>
               </nav>
@@ -6963,7 +6963,7 @@ export default function App() {
                 {FACET_ROWS.filter((row) => filters[row.key]).map((row) => (
                   <FilterChip
                     key={row.key}
-                    icon={row.icon}
+                    icon={row}
                     label={tr(row.en, row.zh)}
                     clearLabel={tr(`Clear “${row.en}” filter`, `清除「${row.zh}」筛选`)}
                     editLabel={tr(`Edit filters: “${row.en}”`, `编辑筛选：「${row.zh}」`)}
