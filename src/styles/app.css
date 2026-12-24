@@ -188,7 +188,9 @@
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring: cubic-bezier(0.34, 1.3, 0.5, 1);
-  /* Segmented control — inset solid track, floating solid thumb. */
+  /* Segmented control — a filled track, a floating thumb. No hairlines: the
+     fills and the thumb's shadow already say both, and the control usually
+     sits in a card or a menu that has its own edge. */
   --seg-track: var(--surface-3);
   --seg-thumb: var(--surface);
   /* Signature liquid swell — overshoots then settles. Tier A only. */
@@ -276,18 +278,18 @@
      the tile's --surface-2 ground. */
   --tile-shimmer: rgba(255, 255, 255, 0.72);
 
-  /* The one scrim: dialogs and the phone drawer dim and soften the page
-     behind them alike. */
-  --scrim: rgba(10, 12, 18, 0.44);
-  --scrim-blur: 7px;
+  /* The one scrim: dialogs and the phone drawer dim the page behind them
+     alike. It only dims: the card's own surface and shadow set it apart, and
+     the page stays readable as the place the reader comes back to. */
+  --scrim: rgba(10, 12, 18, 0.32);
 
-  /* Heatmap ramp — the one accent at four strengths, so a day's activity
-     reads in the same green as the rest of the page instead of bringing a
-     second family (the old GitHub greens) onto it. */
-  --heat-1: color-mix(in srgb, var(--primary) 30%, #ffffff);
-  --heat-2: color-mix(in srgb, var(--primary) 62%, #ffffff);
+  /* Heatmap ramp — the accent's own hue at four lightnesses. Each step is
+     picked, not mixed toward the paper: mixing takes the colour out with the
+     darkness, and the quietest days came out grey. */
+  --heat-1: oklch(0.9 0.06 161);
+  --heat-2: oklch(0.755 0.1 160);
   --heat-3: var(--primary);
-  --heat-4: color-mix(in srgb, var(--primary-dark) 78%, #000000);
+  --heat-4: oklch(0.375 0.065 160);
   /* A month cell's date, inked for the green under it: each clears 4.5:1
      on its own level. The pale ink on level 3 is a step more opaque than
      level 4's, which a .88 white missed on --heat-3 (4.3:1). */
@@ -430,17 +432,16 @@
   --tile-shimmer: rgba(255, 255, 255, 0.035);
 
   /* A dark page needs a deeper scrim to read as dimmed at all. */
-  --scrim: rgba(0, 0, 0, 0.5);
-  --scrim-blur: 7px;
+  --scrim: rgba(0, 0, 0, 0.56);
 
   /* Dark grows brighter with activity: the pale accent at full strength
-     is the busiest day, the quiet days sink toward the surface. */
-  --heat-1: color-mix(in srgb, var(--primary) 26%, var(--surface-3));
-  --heat-2: color-mix(in srgb, var(--primary) 48%, var(--surface-3));
-  --heat-3: color-mix(in srgb, var(--primary) 76%, var(--surface-3));
+     is the busiest day. The quiet days stay green on the way down, where a
+     mix with the blue-grey surface had turned them blue. */
+  --heat-1: oklch(0.345 0.05 160);
+  --heat-2: oklch(0.49 0.078 160);
+  --heat-3: oklch(0.665 0.09 160);
   --heat-4: var(--primary);
-  /* Pale greens carry dark ink; the mid green needs pure white (--ink
-     reaches only 4.0:1 on --heat-2 here). */
+  /* Pale greens carry dark ink, the two deep ones white (6:1 and up). */
   --heat-day-soft: #ffffff;
   --heat-day-3: var(--primary-ink);
   --heat-day-4: var(--primary-ink);
@@ -929,7 +930,6 @@ a:hover { text-decoration: underline; }
   padding: 2px;
   isolation: isolate;
   background: var(--seg-track);
-  border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
 .lang-seg-thumb {
@@ -939,10 +939,9 @@ a:hover { text-decoration: underline; }
   left: 2px;
   width: calc((100% - 4px) / 2);
   background: var(--seg-thumb);
-  border: 1px solid var(--line-strong);
   /* Concentric with the 2px-padded track. */
   border-radius: calc(var(--r-md) - 2px);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm);
   transform: translateX(0);
 }
 .lang-seg[data-lang="zh-CN"] .lang-seg-thumb { transform: translateX(100%); }
@@ -950,7 +949,7 @@ a:hover { text-decoration: underline; }
   position: relative;
   z-index: 1;
   min-width: 46px;
-  padding: 3px 10px;
+  padding: 4px 10px;
   color: var(--muted);
   font-size: var(--fs-xs);
   font-weight: 500;
@@ -970,7 +969,7 @@ a:hover { text-decoration: underline; }
 .theme-seg .lang-seg-thumb { width: calc((100% - 4px) / 3); }
 .theme-seg[data-theme-choice="light"] .lang-seg-thumb { transform: translateX(100%); }
 .theme-seg[data-theme-choice="dark"] .lang-seg-thumb { transform: translateX(200%); }
-.theme-seg button { display: grid; place-items: center; min-width: 34px; padding: 4px 0; }
+.theme-seg button { display: grid; place-items: center; min-width: 34px; padding: 5px 0; }
 /* 16px drawn on 14, so the track keeps its height. */
 .theme-seg .live-icon { margin: -1px; }
 
@@ -1364,7 +1363,6 @@ a:hover { text-decoration: underline; }
   grid-template-columns: repeat(3, 1fr);
   padding: 2px;
   background: var(--seg-track);
-  border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
 .period-seg-thumb {
@@ -1374,17 +1372,14 @@ a:hover { text-decoration: underline; }
   left: 2px;
   width: calc((100% - 4px) / 3);
   background: var(--seg-thumb);
-  border: 1px solid var(--line-strong);
   /* Concentric with the 2px-padded track. */
   border-radius: calc(var(--r-md) - 2px);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm);
 }
 .period-seg button {
   position: relative;
   z-index: 1;
-  /* 4px, not 5: the track's hairline takes the other pixel, so the row
-     keeps its height. */
-  padding: 4px 0;
+  padding: 5px 0;
   color: var(--muted);
   font-size: var(--fs-sm);
   font-weight: 500;
@@ -2075,14 +2070,14 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
   translate: 0 calc(-1 * var(--topbar-lift));
   pointer-events: none;
 }
-/* 94%, not lower: the sampling pass is only a 2px blur, so a thinner ground
-   lets the card text sliding underneath stay legible behind the title and
-   the back-to-top disc. The stops trace an ease-in-out, measured up from the
-   bottom so one row or two fade alike: whole again 40px up, just under the
-   words, with no visible line where the fade starts or ends. */
+/* Opaque, not nearly so: at 94% the card text sliding underneath still read
+   behind the title, two lines of words in one place. Only the fade below
+   the words lets the page through. The stops trace an ease-in-out, measured
+   up from the bottom so one row or two fade alike: whole again 40px up, just
+   under the words, with no visible line where the fade starts or ends. */
 .topbar::before {
   --veil: linear-gradient(to top, transparent, rgb(0 0 0 / 0.1) 8px, rgb(0 0 0 / 0.35) 16px, rgb(0 0 0 / 0.65) 24px, rgb(0 0 0 / 0.9) 32px, #000 40px);
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  background: var(--bg);
   -webkit-mask-image: var(--veil);
   mask-image: var(--veil);
 }
@@ -4830,8 +4825,6 @@ button.memo-tag:active {
     max(24px, env(safe-area-inset-bottom), var(--kb-inset, 0px) + 12px)
     max(24px, env(safe-area-inset-left));
   background: var(--scrim);
-  -webkit-backdrop-filter: blur(var(--scrim-blur));
-  backdrop-filter: blur(var(--scrim-blur));
   animation: fade-in var(--t-slow) var(--ease) both;
 }
 /* A leaving dialog is already gone as far as the hand is concerned. */
@@ -5583,7 +5576,7 @@ div.related-state { flex-direction: column; align-items: flex-start; gap: 12px; 
 .stats-hero-note { display: grid; justify-items: start; margin: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
 
 .stats-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
-.stats-kpi { display: grid; gap: 2px; align-content: end; min-width: 0; padding: 2px 0 2px 16px; border-left: 1px solid var(--glass-rim); }
+.stats-kpi { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 2px 0 2px 16px; border-left: 1px solid var(--glass-rim); }
 .stats-kpi-label,
 .stats-kpi-sub { min-width: 0; margin: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
 .stats-kpi-value { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; white-space: nowrap; }
@@ -6625,7 +6618,6 @@ button.stats-tag-row:active { scale: 0.992; }
   padding: 2px;
   isolation: isolate;
   background: var(--seg-track);
-  border: 1px solid var(--line);
   border-radius: var(--r-md);
 }
 .share-seg-group {
@@ -6649,10 +6641,9 @@ button.stats-tag-row:active { scale: 0.992; }
   left: 0;
   width: 50%;
   background: var(--seg-thumb);
-  border: 1px solid var(--line-strong);
   /* Concentric with the 2px-padded track. */
   border-radius: calc(var(--r-md) - 2px);
-  box-shadow: var(--shadow-xs);
+  box-shadow: var(--shadow-sm);
   transform: translateX(0);
 }
 .share-seg-group[data-layout="landscape"] .share-seg-thumb,
@@ -7304,8 +7295,6 @@ button.stats-tag-row:active { scale: 0.992; }
     inset: 0;
     z-index: 145;
     background: var(--scrim);
-    -webkit-backdrop-filter: blur(var(--scrim-blur));
-    backdrop-filter: blur(var(--scrim-blur));
     animation: fade-in var(--t-slow) var(--ease) both;
   }
   .drawer-backdrop.is-closing { animation: fade-out var(--t-exit) var(--ease) both; }
@@ -8344,18 +8333,14 @@ button.stats-tag-row:active { scale: 0.992; }
 @property --sheet-pull { syntax: "<number>"; inherits: false; initial-value: 0; }
 @media (max-width: 560px) {
   /* The lightbox is an .overlay too, but a full-bleed image viewer, not a card.
-     The scrim is drawn on the overlay's ::before, its blur fixed: a pull only
-     thins its opacity (a blur radius redrawn per move cost a full backdrop
-     pass each frame), so the page is already coming back when the sheet goes.
-     The overlay itself never fades here — under a fading parent the blur
-     would have nothing behind it to read — the scrim and the card do. */
+     The scrim is drawn on the overlay's ::before, so a pull thins it alone
+     and the page is already coming back when the sheet goes. The overlay
+     itself never fades here: the scrim and the card do. */
   .overlay:not(.lightbox) {
     --sheet-safe-bottom: max(0px, env(safe-area-inset-bottom) - var(--kb-inset, 0px));
     place-items: end stretch;
     padding: max(16px, env(safe-area-inset-top)) 0 var(--kb-inset, 0px);
     background: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
     animation: none;
   }
   .overlay:not(.lightbox)::before {
@@ -8365,8 +8350,6 @@ button.stats-tag-row:active { scale: 0.992; }
     z-index: -1;
     --sheet-pull: inherit;
     background: var(--scrim);
-    -webkit-backdrop-filter: blur(var(--scrim-blur));
-    backdrop-filter: blur(var(--scrim-blur));
     opacity: calc(1 - var(--sheet-pull, 0));
     pointer-events: none;
     animation: scrim-in var(--t-slow) var(--ease) backwards;
