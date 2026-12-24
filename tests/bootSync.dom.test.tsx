@@ -348,17 +348,17 @@ describe("while older pages are still loading", () => {
   });
 
   it("sends no retry with the old cookie while the passcode changes, then resumes from the same cursor", async () => {
-    mocks.bootstrap
-      .mockResolvedValueOnce(page([memo(3)], { hasMore: true, nextAfter: "cursor-1", total: 3 }))
-      .mockRejectedValueOnce(new ApiError("REQUEST_FAILED", 500, "boom"))
-      .mockResolvedValueOnce(page([memo(2), memo(1)]));
-    renderApp();
+    const rest = startLoading([memo(3)]);
     await screen.findByText("memo-3 original");
-    await waitFor(() => expect(mocks.bootstrap).toHaveBeenCalledTimes(2));
     fireEvent.click(screen.getByRole("button", { name: /My MEMO/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Settings" }));
     fireEvent.click(await screen.findByRole("button", { name: "Security" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Change passcode" }));
+    const change = await screen.findByRole("button", { name: "Change passcode" });
+
+    // The page fails and its backoff starts; one click is all that has to beat it.
+    mocks.bootstrap.mockResolvedValueOnce(page([memo(2), memo(1)]));
+    await act(async () => rest.reject(new ApiError("REQUEST_FAILED", 500, "boom")));
+    fireEvent.click(change);
     await screen.findByRole("dialog", { name: "Change passcode" });
 
     // The one-second backoff runs out while the dialog is open: nothing goes out.
