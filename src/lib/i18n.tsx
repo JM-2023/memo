@@ -187,11 +187,21 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
           return localized("Your notebook isn’t fully encrypted yet. Reload the page to finish.", "笔记本尚未完成加密，请刷新页面继续");
         case "E2EE_IN_PROGRESS":
           return localized(
-            "Encryption has already begun, with the passcode chosen then. Reload the page to continue.",
-            "加密已经开始，使用的是当时设置的密码。请刷新页面继续"
+            "Encryption has already begun. Continue with the new passcode chosen then.",
+            "加密已经开始，请用当时设置的新密码继续"
+          );
+        case "E2EE_REPLACED":
+          return localized(
+            "Another device started this over, so the passcode and recovery code you chose here were not used. Continue with the ones chosen there.",
+            "另一台设备重新开始了加密，你在这里设置的密码和恢复码没有生效，请用那台设备上设置的继续"
+          );
+        case "BACKUP_INCOMPLETE":
+          return localized(
+            "Another device has started encrypting, so a backup from here would be incomplete.",
+            "另一台设备已经开始加密，现在保存的备份会不完整"
           );
         case "E2EE_ALREADY_ACTIVE":
-          return localized("Your notebook is already encrypted. Reload the page.", "笔记本已经完成加密，请刷新页面");
+          return localized("Your notebook is encrypted now. Sign in with the new passcode chosen for it.", "笔记本已经完成加密，请用当时设置的新密码登录");
         case "NOT_ENCRYPTED":
           return localized("The server refused data that wasn’t encrypted. Reload the page and try again.", "服务器拒绝了未加密的数据，请刷新页面后重试");
         case "KEY_MISMATCH":

@@ -17,7 +17,7 @@ import {
   type AccessSecret,
   type Bytes
 } from "./e2ee";
-import { agentPolicy, DEFAULT_POLICY, formatAccessKey, normalizePolicy, policyAllows, readsEverything, serverRules, type AccessPolicy, type AccessRules, type AgentPolicy } from "./accessPolicy";
+import { agentPolicy, DEFAULT_POLICY, formatAccessKey, hidesTag, normalizePolicy, policyAllows, readsEverything, renamedPolicy, serverRules, type AccessPolicy, type AccessRules, type AgentPolicy } from "./accessPolicy";
 import { ApiError, request } from "./request";
 import { tagsOf } from "./tags";
 import type { Memo } from "./types";
@@ -126,6 +126,22 @@ export async function revokeAccessKey(id: string): Promise<void> {
 
 export function accessKeyString(key: AccessKey, origin: string): string | null {
   return key.secret === null ? null : formatAccessKey({ url: origin, id: key.id, secret: fromBase64Url(key.secret) });
+}
+
+// ---- When a tag changes everywhere -----------------------------------------------------
+
+/** The keys that keep memos with this tag from their assistant. */
+export async function keysHidingTag(path: string): Promise<AccessKey[]> {
+  return (await listAccessKeys()).filter((key) => key.secret !== null && hidesTag(key.policy, path));
+}
+
+/** Carry every key's rules over to a tag's new name. Done before any memo gets it, or a hidden one would come into view. */
+export async function carryTagRename(from: string, to: string, toInUse: boolean): Promise<void> {
+  for (const key of await listAccessKeys()) {
+    if (key.secret === null) continue;
+    const next = renamedPolicy(key.policy, from, to, toInUse);
+    if (JSON.stringify(next) !== JSON.stringify(normalizePolicy(key.policy))) await updateAccessKey(key, key.name, next);
+  }
 }
 
 // ---- Keeping the shares in step --------------------------------------------------------

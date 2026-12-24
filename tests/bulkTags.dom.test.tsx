@@ -329,6 +329,29 @@ describe("tag changes that would break a memo", () => {
     expect(mocks.renameTag).not.toHaveBeenCalled();
   });
 
+  it("asks before a removal that shows memos to an AI", async () => {
+    mocks.removeTag.mockRejectedValueOnce(new ApiError("TAG_HIDDEN_FROM_AI", 409, "hidden", { keys: "Claude, Desk" }));
+    mocks.removeTag.mockResolvedValueOnce({ memos: [{ ...WORK, content: "alpha", seq: 3 }], tags: [], updated: 1 });
+    const user = userEvent.setup();
+    render(
+      <Providers>
+        <App />
+      </Providers>
+    );
+    await screen.findByText("alpha");
+    await user.click(await screen.findByRole("button", { name: "Actions for tag work" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove tag" }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove tag" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Show these memos to AI?" });
+    expect(dialog.textContent).toContain("#work keeps its memos hidden from Claude, Desk.");
+    expect(mocks.removeTag).toHaveBeenLastCalledWith("work", undefined, false);
+    await user.click(within(dialog).getByRole("button", { name: "Remove tag" }));
+    expect(await screen.findByText("Removed #work from 1 memo", { selector: ".toast *" })).not.toBeNull();
+    expect(mocks.removeTag).toHaveBeenLastCalledWith("work", undefined, true);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("leaves a send made while a removal runs as it was typed", async () => {
     mocks.createMemo.mockImplementation(async (id: string, content: string) => ({ memo: { ...memo(id, content, 5) } }));
     let finishRemoval: (value: unknown) => void = () => undefined;

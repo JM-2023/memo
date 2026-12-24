@@ -77,7 +77,7 @@ class LegacyServer {
           images: [...this.images].filter(([, image]) => image.memoId === id).map(([key, { mime }]) => ({ id: key, mime, width: 3, height: 2 }))
         }));
         const at = path.includes("after=") ? 1 : 0;
-        return answer({ memos: at ? page.slice(1) : page.slice(0, 1), tags: at ? undefined : [{ path: "work/项目", pinnedAt: STAMP }], total: page.length, nextAfter: at ? null : "c1" });
+        return answer({ memos: at ? page.slice(1) : page.slice(0, 1), tags: at ? undefined : [{ path: "work/项目", pinnedAt: STAMP }], total: page.length, whole: this.sealedMemos.size + this.sealedImages.size === 0, nextAfter: at ? null : "c1" });
       }
     }
     return answer({ code: "NOT_FOUND", error: "" }, 404);

@@ -47,6 +47,7 @@ export function getUpgradeState(): Promise<UpgradeState> {
 /** The notebook's new keys, open on this device while the upgrade runs. */
 export interface UpgradeJob {
   notebookKey: Bytes;
+  /** Also names this set of keys to the server, which seals with no other. */
   sealedInbox: string;
 }
 
@@ -118,7 +119,7 @@ async function legacyImage(id: string): Promise<LegacyImage | null> {
   }
 }
 
-async function sealLegacyImage(keys: NotebookKeys, image: PendingImage): Promise<void> {
+async function sealLegacyImage(keys: NotebookKeys, inbox: string, image: PendingImage): Promise<void> {
   const legacy = await legacyImage(image.id);
   if (!legacy) return;
   const key = await memoKeyOf(keys, image.memoId);
@@ -127,7 +128,7 @@ async function sealLegacyImage(keys: NotebookKeys, image: PendingImage): Promise
     sealImageMeta(key, image.id, image),
     legacy.thumb ? sealImage(key, image.id, "thumb", legacy.thumbMime ?? "", fromBase64(legacy.thumb)) : undefined
   ]);
-  const body = JSON.stringify({ data, meta, thumb });
+  const body = JSON.stringify({ inbox, data, meta, thumb });
   await steady(() => request(`/api/e2ee/image/${encodeURIComponent(image.id)}`, { method: "PUT", body }));
 }
 
@@ -142,7 +143,8 @@ async function inParallel<T>(items: readonly T[], limit: number, work: (item: T)
 
 /** Seal everything that is left, finish, and leave the notebook open and signed in. `onProgress` counts memos and images. */
 export async function runUpgrade(job: UpgradeJob, onProgress?: (done: number) => void): Promise<void> {
-  const keys = await openNotebook(job.notebookKey, job.sealedInbox);
+  const inbox = job.sealedInbox;
+  const keys = await openNotebook(job.notebookKey, inbox);
   let done = 0;
   const advance = (count: number) => {
     done += count;
@@ -161,43 +163,52 @@ export async function runUpgrade(job: UpgradeJob, onProgress?: (done: number) =>
       const memos = await Promise.all(
         page.memos.map(async ({ id, content }) => ({ id, content: await sealMemoText(await memoKeyOf(keys, id), id, content) }))
       );
-      await steady(() => request("/api/e2ee/memos", { method: "POST", body: JSON.stringify({ memos }) }));
+      await steady(() => request("/api/e2ee/memos", { method: "POST", body: JSON.stringify({ inbox, memos }) }));
       advance(memos.length);
     }
     await inParallel(page.images, IMAGE_CONCURRENCY, async (image) => {
-      await sealLegacyImage(keys, image);
+      await sealLegacyImage(keys, inbox, image);
       advance(1);
     });
   }
   const sealedTags = await Promise.all(tags.map(async ({ path, pinnedAt }) => ({ ...(await sealTag(keys, path)), pinnedAt })));
   const { cacheKey } = await request<{ cacheKey: string }>("/api/e2ee/complete", {
     method: "POST",
-    body: JSON.stringify({ tags: sealedTags })
+    body: JSON.stringify({ inbox, tags: sealedTags })
   });
-  await openVault(job.notebookKey, job.sealedInbox, cacheKey);
+  await openVault(job.notebookKey, inbox, cacheKey);
 }
 
 interface LegacyBackupPage {
   memos: (Omit<BackupMemo, "images"> & { images: Omit<BackupMemo["images"][number], "dataBase64">[] })[];
   tags: BackupTag[];
   total: number;
+  /** Nothing is encrypted yet, so nothing is missing from this page. */
+  whole: boolean;
   nextAfter: string | null;
 }
 
-/** A readable copy of the notebook as it was, in the ordinary backup format. */
+/**
+ * A readable copy of the notebook as it was, in the ordinary backup format.
+ * It is the only one there will be, so it is whole or refused: what another
+ * device has started to encrypt is no longer in it.
+ */
 export async function backupBeforeUpgrade(onProgress?: (done: number, total: number) => void): Promise<Blob> {
   let writer: BackupWriter | null = null;
   let after: string | null = null;
   let done = 0;
+  const incomplete = () => new ApiError("BACKUP_INCOMPLETE", 409, "Another device started encrypting, so this backup would be incomplete.");
   for (;;) {
     const query: string = after ? `?after=${encodeURIComponent(after)}` : "";
     const page: LegacyBackupPage = await steady(() => request<LegacyBackupPage>(`/api/e2ee/backup${query}`));
+    if (!page.whole) throw incomplete();
     writer ??= new BackupWriter(new Date().toISOString(), page.tags);
     for (const memo of page.memos) {
       const images: BackupMemo["images"] = [];
       for (const image of memo.images) {
         const legacy = await legacyImage(image.id);
-        if (legacy) images.push({ ...image, dataBase64: legacy.data });
+        if (!legacy) throw incomplete();
+        images.push({ ...image, dataBase64: legacy.data });
       }
       writer.add({ ...memo, images });
       done += 1;

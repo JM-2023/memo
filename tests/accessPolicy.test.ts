@@ -12,7 +12,9 @@ import {
   policyProblem,
   serverRules,
   stampContent,
-  type AccessPolicy
+  type AccessPolicy,
+  hidesTag,
+  renamedPolicy
 } from "../src/lib/accessPolicy";
 import { extractTags } from "../src/lib/tags";
 import type { Memo } from "../src/lib/types";
@@ -97,6 +99,33 @@ describe("rules that can't be saved", () => {
     expect(problem({ dailyWrites: 0 })).toBe("daily-invalid");
     expect(problem({ expiresAt: "2026-05-31T00:00:00.000Z" })).toBe("expired");
     expect(problem({ read: "all", exclude: ["ai"], stampTag: "ai/notes" })).toBe("stamp-hidden");
+  });
+});
+
+describe("a renamed tag", () => {
+  const renamed = (change: Partial<AccessPolicy>, from: string, to: string, inUse = false) => renamedPolicy(policy({ read: "all", ...change }), from, to, inUse);
+
+  it("stays hidden under both names, with everything nested in it", () => {
+    expect(renamed({ exclude: ["private"] }, "private", "personal").exclude).toEqual(["personal", "private"]);
+    expect(renamed({ exclude: ["private/diary"] }, "private", "me").exclude).toEqual(["me/diary", "private/diary"]);
+    // Moved out from under a hidden parent.
+    expect(renamed({ exclude: ["private"] }, "private/diary", "journal").exclude).toEqual(["journal", "private"]);
+    expect(renamed({ exclude: ["private"] }, "private/diary", "private/journal").exclude).toEqual(["private"]);
+    expect(renamed({ exclude: ["private"] }, "private", "personal", true).exclude).toEqual(["personal", "private"]);
+    expect(renamed({ exclude: ["private"] }, "work", "job").exclude).toEqual(["private"]);
+  });
+
+  it("moves what may be read and what is added only to a name of its own", () => {
+    const rules = { read: "tags", tags: ["work", "work/x", "life"], create: true, stampTag: "work/ai" } as const;
+    expect(renamed({ ...rules, tags: [...rules.tags] }, "work", "job")).toMatchObject({ tags: ["job", "job/x", "life"], stampTag: "job/ai" });
+    expect(renamed({ ...rules, tags: [...rules.tags] }, "work", "home", true)).toMatchObject({ tags: ["life", "work", "work/x"], stampTag: "work/ai" });
+  });
+
+  it("matters to a key that hides it, one above it or one below it", () => {
+    const rules = policy({ read: "all", exclude: ["private/diary"] });
+    for (const path of ["private", "private/diary", "private/diary/2026"]) expect(hidesTag(rules, path)).toBe(true);
+    expect(hidesTag(rules, "private/letters")).toBe(false);
+    expect(hidesTag(policy({ read: "none", exclude: ["private"] }), "private")).toBe(false);
   });
 });
 

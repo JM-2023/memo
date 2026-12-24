@@ -1,7 +1,7 @@
 import { isSealedMeta, isTagId } from "../../../src/lib/sealed";
 import { createSessionCookie, requireSession, verifiedSession } from "../_utils/auth";
 import { getOrCreateCacheKey, retireCacheKey } from "../_utils/crypto";
-import { NOTHING_LEGACY_SQL } from "../_utils/e2ee";
+import { NOTHING_LEGACY_SQL, readE2ee, refuseUpgradeStep, RUN_IS_CURRENT_SQL } from "../_utils/e2ee";
 import { CURRENT_SEQ_SQL } from "../_utils/memos";
 import { apiError, json, nowIso, readJson, requireSameOrigin } from "../_utils/response";
 import type { AppContext } from "../_utils/types";
@@ -21,8 +21,10 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
     return apiError(409, "E2EE_ALREADY_ACTIVE", "The notebook is already end-to-end encrypted.");
   }
 
-  const body = await readJson<{ tags?: unknown }>(context.request, 1_000_000).catch(() => null);
+  const body = await readJson<{ inbox?: unknown; tags?: unknown }>(context.request, 1_000_000).catch(() => null);
   if (!Array.isArray(body?.tags)) return apiError(400, "INVALID_REQUEST_BODY", "Invalid request body");
+  const refused = refuseUpgradeStep(session?.e2ee, body.inbox);
+  if (refused) return refused;
   const tags: { id: string; sealedPath: string; pinnedAt: string }[] = [];
   for (const raw of body.tags as { id?: unknown; sealedPath?: unknown; pinnedAt?: unknown }[]) {
     if (!isTagId(raw?.id) || !isSealedMeta(raw.sealedPath) || typeof raw.pinnedAt !== "string" || Number.isNaN(Date.parse(raw.pinnedAt))) {
@@ -41,10 +43,10 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
     db
       .prepare(
         `UPDATE e2ee_state SET status = 'active', updated_at = ?
-         WHERE id = 1 AND status = 'migrating' AND ${NOTHING_LEGACY_SQL}
+         WHERE id = 1 AND ${RUN_IS_CURRENT_SQL} AND ${NOTHING_LEGACY_SQL}
          RETURNING status`
       )
-      .bind(stamp),
+      .bind(stamp, body.inbox),
     db.prepare(`DELETE FROM tag_meta WHERE ${won}`).bind(stamp),
     db
       .prepare(
@@ -71,6 +73,9 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
   ]);
   const generation = (results[6]?.results?.[0] as { session_generation?: unknown } | undefined)?.session_generation;
   if (typeof generation !== "number") {
+    // The keys may have been replaced since the session was read.
+    const replaced = refuseUpgradeStep(await readE2ee(context.env), body.inbox);
+    if (replaced) return replaced;
     return apiError(409, "E2EE_NOT_FINISHED", "Some memos or images are not encrypted yet.");
   }
   return json(

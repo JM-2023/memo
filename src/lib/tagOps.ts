@@ -4,6 +4,7 @@
 // the version it started from; a memo that changed meanwhile comes back and
 // is done again from its new text.
 
+import { carryTagRename, keysHidingTag } from "./accessKeys";
 import { sealMemoText, memoKeyOf } from "./e2ee";
 import { MAX_CONTENT_CHARS, rewriteIssue, type MemoBodyIssue } from "./memoRules";
 import { connectedNotebook } from "./notebook";
@@ -162,7 +163,7 @@ export async function pinTag(path: string, pinned: boolean): Promise<{ tag: TagM
   return { tag };
 }
 
-async function mutateTag(from: string, to: string | null, onProgress?: ProgressListener): Promise<TagMutationResponse> {
+async function mutateTag(from: string, to: string | null, onProgress?: ProgressListener, revealing = false): Promise<TagMutationResponse> {
   const notebook = connectedNotebook();
   if (!notebook) throw new Error("No notebook is connected");
   if (!notebook.complete()) throw new ApiError("NOTEBOOK_LOADING", 409, "Your older memos are still loading.");
@@ -194,6 +195,16 @@ async function mutateTag(from: string, to: string | null, onProgress?: ProgressL
     });
   }
 
+  if (to !== null) {
+    const inUse = [...notebook.memos()].some((memo) => tagsOf(memo).some((tag) => tagMatches(tag, to)));
+    await carryTagRename(from, to, inUse);
+  } else if (!revealing) {
+    const hiding = await keysHidingTag(from);
+    if (hiding.length > 0) {
+      throw new ApiError("TAG_HIDDEN_FROM_AI", 409, "AI access keys hide the memos with this tag.", { keys: hiding.map((key) => key.name).join(", ") });
+    }
+  }
+
   const { memos, updated } = await rewriteMemos(carrying, (content) => renameTagInContent(content, from, to), {
     trashedToo: true,
     onSettled: (settled) => onProgress?.(Math.min(1, settled / Math.max(1, carrying.length)))
@@ -219,8 +230,12 @@ export async function renameTag(from: string, to: string, onProgress?: ProgressL
   return mutateTag(from, to, onProgress);
 }
 
-/** Strips the #tag token (and descendants) out of every memo's text. */
-export async function removeTag(path: string, onProgress?: ProgressListener): Promise<TagMutationResponse> {
+/**
+ * Strips the #tag token (and descendants) out of every memo's text. Refused
+ * with TAG_HIDDEN_FROM_AI while an access key hides that tag, unless the
+ * owner knows (`revealing`): without it, the assistant sees those memos.
+ */
+export async function removeTag(path: string, onProgress?: ProgressListener, revealing = false): Promise<TagMutationResponse> {
   if (!isValidTagPath(path)) throw new ApiError("TAG_INVALID", 400, "The tag name is invalid.");
-  return mutateTag(path, null, onProgress);
+  return mutateTag(path, null, onProgress, revealing);
 }

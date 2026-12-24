@@ -1,6 +1,6 @@
 import { Download, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AuthRequiredError, login } from "../lib/api";
+import { AuthRequiredError, login, type PasscodeKind } from "../lib/api";
 import { dateKey } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { newRecoveryCode } from "../lib/e2ee";
@@ -13,8 +13,8 @@ import { AuthCard, AuthEntry, useAuthCard } from "./AuthCard";
 import { RecoveryCode } from "./RecoveryCode";
 
 interface UpgradeScreenProps {
-  /** The passcode just typed at the gate; without it the upgrade asks. */
-  passcode?: string;
+  /** The passcode just typed at the gate, and which one it was; without it the upgrade asks. */
+  signedInWith?: { passcode: string; kind: PasscodeKind };
   /** The notebook is encrypted, open and signed in. */
   onDone: () => Promise<void>;
   onAuthLost: () => void;
@@ -28,7 +28,7 @@ type Step = "loading" | "intro" | "current" | "enter" | "confirm" | "save" | "re
  * then this device encrypts everything. It holds the notebook until it is
  * done; a run cut short carries on from the same screen.
  */
-export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenProps) {
+export function UpgradeScreen({ signedInWith, onDone, onAuthLost }: UpgradeScreenProps) {
   const { count, errorMessage, formatNumber, tr } = useI18n();
   const card = useAuthCard();
   const { busy, busyRef, fail, run, setError } = card;
@@ -36,12 +36,14 @@ export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenPro
   const [step, setStep] = useState<Step>("loading");
   const [stepDir, setStepDir] = useState(0);
   const [value, setValue] = useState("");
-  const [current, setCurrent] = useState(passcode ?? "");
+  const [current, setCurrent] = useState(signedInWith?.kind === "previous" ? signedInWith.passcode : "");
   const [next, setNext] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [done, setDone] = useState(0);
   const [backup, setBackup] = useState<{ done: number; total: number } | null>(null);
   const jobRef = useRef<UpgradeJob | null>(null);
+  /** The new passcode, if that is what signed in: good for carrying on without asking again. */
+  const offeredRef = useRef(signedInWith?.kind === "notebook" ? signedInWith.passcode : null);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   const authLostRef = useRef(onAuthLost);
@@ -58,7 +60,9 @@ export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenPro
     else fail(errorMessage(cause, fallbackEn, fallbackZh));
   }
 
-  function load() {
+  /** Look where the upgrade stands and go to that step; `notice` says why, when it is not the one that was open. */
+  function load(notice?: string) {
+    jobRef.current = null;
     setError(null);
     void run(
       async () => {
@@ -68,10 +72,34 @@ export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenPro
           await doneRef.current();
           return;
         }
+        if (found.keys && offeredRef.current !== null) {
+          // Refused only if the keys were replaced since; then the step below asks.
+          jobRef.current = await resumeUpgrade(found.keys, offeredRef.current).catch((cause: unknown) => {
+            if (cause instanceof ApiError && cause.code === "INVALID_LOGIN") return null;
+            throw cause;
+          });
+          offeredRef.current = null;
+          if (jobRef.current) return;
+        }
         goTo(found.keys && found.sealed.memos + found.sealed.images > 0 ? "resume" : "intro", 1);
+        if (notice) setError(notice);
       },
       (cause) => refuse(cause, "Couldn’t check the notebook. Try again.", "无法检查笔记本状态，请重试")
-    );
+    ).then(() => {
+      if (jobRef.current) encrypt();
+    });
+  }
+
+  /**
+   * Another device's keys took the place of the ones made here, or it is
+   * further along than this screen: what was chosen here counts for nothing.
+   */
+  function overtaken(cause: unknown): boolean {
+    if (!(cause instanceof ApiError) || !["E2EE_REPLACED", "E2EE_IN_PROGRESS", "E2EE_ALREADY_ACTIVE", "BACKUP_INCOMPLETE"].includes(cause.code)) return false;
+    setNext("");
+    setRecoveryCode("");
+    load(errorMessage(cause, "Another device is ahead.", "另一台设备进度更新"));
+    return true;
   }
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -85,7 +113,7 @@ export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenPro
         const blob = await backupBeforeUpgrade((finished, total) => setBackup({ done: finished, total }));
         downloadBlob(blob, `memo-backup-${dateKey(new Date())}.json`);
       },
-      (cause) => refuse(cause, "Couldn’t export the backup.", "导出备份失败")
+      (cause) => overtaken(cause) || refuse(cause, "Couldn’t export the backup.", "导出备份失败")
     ).finally(() => setBackup(null));
   }
 
@@ -101,7 +129,7 @@ export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenPro
     if (step === "current") {
       void run(
         async () => {
-          await login(value);
+          await login(value, "previous");
           setCurrent(value);
           goTo("enter", 1);
         },
@@ -154,6 +182,7 @@ export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenPro
         jobRef.current = await beginUpgrade(current, next, recoveryCode);
       },
       (cause) => {
+        if (overtaken(cause)) return;
         if (cause instanceof ApiError && cause.code === "WRONG_CURRENT_PASSCODE") {
           setCurrent("");
           goTo("current", -1);
@@ -179,7 +208,7 @@ export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenPro
         if (found.mode !== "active") await runUpgrade(job, setDone);
         await doneRef.current();
       },
-      (cause) => refuse(cause, "Encryption stopped part-way. Nothing is lost; try again to continue.", "加密中途停止，数据没有丢失，重试即可继续")
+      (cause) => overtaken(cause) || refuse(cause, "Encryption stopped part-way. Nothing is lost; try again to continue.", "加密中途停止，数据没有丢失，重试即可继续")
     );
   }
 
@@ -192,7 +221,7 @@ export function UpgradeScreen({ passcode, onDone, onAuthLost }: UpgradeScreenPro
     return (
       <AuthCard {...shared} title="MEMO" line="" busyLine={tr("Opening your notebook…", "正在打开笔记本…")}>
         {busy ? null : (
-          <button type="button" className="ghost-button auth-primary" onClick={load}>
+          <button type="button" className="ghost-button auth-primary" onClick={() => load()}>
             {tr("Retry", "重试")}
           </button>
         )}

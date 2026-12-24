@@ -111,6 +111,7 @@ describe("upgrading a notebook the server could read", () => {
       ],
       tags: [{ path: "work", pinnedAt: DATE }],
       total: 2,
+      whole: true,
       nextAfter: null
     });
     expect((await call(getImage, "/api/e2ee/image/photo", { cookie, params: { id: "photo" } })).status).toBe(200);
@@ -126,6 +127,7 @@ describe("upgrading a notebook the server could read", () => {
   it("seals text, images and tag names, then switches the passcode in one step", async () => {
     const notebook = await newNotebook();
     const { keys } = notebook;
+    const inbox = notebook.setup.sealedInbox;
     expect((await call(begin, "/api/e2ee/begin", { cookie, body: { password: PASSCODE, setup: notebook.setup } })).status).toBe(200);
     // Nothing is sealed yet, so starting over (a closed tab) is still fine.
     expect((await call(begin, "/api/e2ee/begin", { cookie, body: { password: PASSCODE, setup: notebook.setup } })).status).toBe(200);
@@ -138,13 +140,13 @@ describe("upgrading a notebook the server could read", () => {
     expect(work.images).toEqual([{ id: "photo", memoId: "m-enc", mime: "image/png", width: 4, height: 3, bytes: 3 }]);
     expect(work.tags).toEqual([{ path: "work", pinnedAt: DATE }]);
 
-    const readable = await call(sealMemos, "/api/e2ee/memos", { cookie, body: { memos: work.memos } });
+    const readable = await call(sealMemos, "/api/e2ee/memos", { cookie, body: { inbox, memos: work.memos } });
     expect(await codeOf(readable)).toBe("NOT_ENCRYPTED");
     const memos = await Promise.all(work.memos.map(async ({ id, content }) => ({ id, content: await sealText(keys, id, content) })));
-    const first = await call(sealMemos, "/api/e2ee/memos", { cookie, body: { memos } });
+    const first = await call(sealMemos, "/api/e2ee/memos", { cookie, body: { inbox, memos } });
     await expect(first.json()).resolves.toEqual({ sealed: 2 });
     // A repeated page (its answer was lost) changes nothing.
-    const replay = await call(sealMemos, "/api/e2ee/memos", { cookie, body: { memos: [{ id: "m-enc", content: fakeSealed() }] } });
+    const replay = await call(sealMemos, "/api/e2ee/memos", { cookie, body: { inbox, memos: [{ id: "m-enc", content: fakeSealed() }] } });
     await expect(replay.json()).resolves.toEqual({ sealed: 0 });
 
     // The keys can no longer be swapped: these rows would be lost.
@@ -160,21 +162,21 @@ describe("upgrading a notebook the server could read", () => {
     await expect(unwrapNotebookKey(notebook.passcode.wrap, "passcode", resumed.keys.wrappedKey)).resolves.toEqual(notebook.notebookKey);
 
     // An image is still readable: not done, and the old passcode still signs in.
-    const early = await call(complete, "/api/e2ee/complete", { cookie, body: { tags: [] } });
+    const early = await call(complete, "/api/e2ee/complete", { cookie, body: { inbox, tags: [] } });
     expect(await codeOf(early)).toBe("E2EE_NOT_FINISHED");
     expect((await call(login, "/api/auth/login", { body: { password: PASSCODE } })).status).toBe(200);
 
     const image = await call(getImage, "/api/e2ee/image/photo", { cookie, params: { id: "photo" } });
     await expect(image.json()).resolves.toEqual({ data: "AQID", thumb: "CQg=", thumbMime: "image/webp" });
     const { id: _id, ...sealed } = await sealedImage(keys, "m-enc", "photo", [1, 2, 3], [9, 8]);
-    expect((await call(putImage, "/api/e2ee/image/photo", { method: "PUT", cookie, params: { id: "photo" }, body: sealed })).status).toBe(200);
+    expect((await call(putImage, "/api/e2ee/image/photo", { method: "PUT", cookie, params: { id: "photo" }, body: { inbox, ...sealed } })).status).toBe(200);
     expect((await call(getImage, "/api/e2ee/image/photo", { cookie, params: { id: "photo" } })).status).toBe(404);
 
     const before = await env.DB.prepare("SELECT n, sync_epoch FROM sync_counter").first<{ n: number; sync_epoch: string }>();
     const tagId = await tagIdOf(keys, "work");
     const finished = await call(complete, "/api/e2ee/complete", {
       cookie,
-      body: { tags: [{ id: tagId, sealedPath: await sealTagPath(keys, tagId, "work"), pinnedAt: DATE }] }
+      body: { inbox, tags: [{ id: tagId, sealedPath: await sealTagPath(keys, tagId, "work"), pinnedAt: DATE }] }
     });
     expect(finished.status).toBe(200);
     const fresh = cookieHeader(finished.headers.get("Set-Cookie")!);
@@ -212,13 +214,41 @@ describe("upgrading a notebook the server could read", () => {
     for (const trace of ["never sealed", "enc1:", "work", "AQID", "image/png", "image/webp"]) expect(dump).not.toContain(trace);
   });
 
+  it("turns away every step taken with keys that were replaced", async () => {
+    const mine = await newNotebook();
+    const theirs = await newNotebook();
+    await call(begin, "/api/e2ee/begin", { cookie, body: { password: PASSCODE, setup: mine.setup } });
+    await call(begin, "/api/e2ee/begin", { cookie, body: { password: PASSCODE, setup: theirs.setup } });
+    const memos = [{ id: "m-enc", content: await sealText(mine.keys, "m-enc", "x") }];
+    const { id: _id, ...image } = await sealedImage(mine.keys, "m-enc", "photo", [1, 2, 3], [9, 8]);
+    const steps = (inbox: string | undefined) => [
+      call(sealMemos, "/api/e2ee/memos", { cookie, body: { inbox, memos } }),
+      call(putImage, "/api/e2ee/image/photo", { method: "PUT", cookie, params: { id: "photo" }, body: { inbox, ...image } }),
+      call(complete, "/api/e2ee/complete", { cookie, body: { inbox, tags: [] } })
+    ];
+    for (const inbox of [mine.setup.sealedInbox, undefined]) {
+      for (const answer of await Promise.all(steps(inbox))) expect([answer.status, await codeOf(answer)]).toEqual([409, "E2EE_REPLACED"]);
+    }
+    expect(await readPending()).toMatchObject({ memos: [{ id: "m-enc" }, { id: "m-plain" }], images: [{ id: "photo" }] });
+  });
+
+  it("signs in with the new passcode's proof while it runs, and says what the proof is made from", async () => {
+    const { setup } = await newNotebook();
+    await call(begin, "/api/e2ee/begin", { cookie, body: { password: PASSCODE, setup } });
+    await expect((await call(authStatus, "/api/auth/status", {})).json()).resolves.toMatchObject({ mode: "migrating", kdf: setup.kdf });
+    const answer = await call(login, "/api/auth/login", { body: { proof: setup.proof } });
+    await expect(answer.json()).resolves.toEqual({ ok: true, mode: "migrating" });
+    expect((await call(state, "/api/e2ee/state", { cookie: cookieHeader(answer.headers.get("Set-Cookie")!) })).status).toBe(200);
+    expect((await call(login, "/api/auth/login", { body: { proof: (await newNotebook()).setup.proof } })).status).toBe(401);
+  });
+
   it("finishes at once for a notebook with nothing in it", async () => {
     await env.DB.batch(["memos", "memo_images", "tag_meta"].map((table) => env.DB.prepare(`DELETE FROM ${table}`)));
     const { setup } = await newNotebook();
     expect(await codeOf(await call(complete, "/api/e2ee/complete", { cookie, body: { tags: [] } }))).toBe("E2EE_NOT_FINISHED");
     await call(begin, "/api/e2ee/begin", { cookie, body: { password: PASSCODE, setup } });
     const before = await syncCounter();
-    expect((await call(complete, "/api/e2ee/complete", { cookie, body: { tags: [] } })).status).toBe(200);
+    expect((await call(complete, "/api/e2ee/complete", { cookie, body: { inbox: setup.sealedInbox, tags: [] } })).status).toBe(200);
     expect(await syncCounter()).toBe(before + 1);
   });
 

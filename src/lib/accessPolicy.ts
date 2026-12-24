@@ -65,8 +65,6 @@ export const DEFAULT_POLICY: AccessPolicy = {
   expiresAt: null
 };
 
-export const MAX_POLICY_TAGS = 50;
-
 /** Drops what the rest of the rules make meaningless, so equal permissions are equal policies. */
 export function normalizePolicy(policy: AccessPolicy): AccessPolicy {
   const reads = policy.read !== "none";
@@ -84,6 +82,28 @@ export function normalizePolicy(policy: AccessPolicy): AccessPolicy {
     edit: reads ? policy.edit : "none",
     trash: reads ? policy.trash : "none"
   };
+}
+
+/** Whether taking `path` off every memo would show this key memos it is hiding now. */
+export function hidesTag(policy: AccessPolicy, path: string): boolean {
+  return normalizePolicy(policy).exclude.some((hidden) => tagMatches(hidden, path) || tagMatches(path, hidden));
+}
+
+/**
+ * The same permissions once `from` is called `to`. A hidden tag stays hidden,
+ * under the old name too: a rename cut short leaves some memos with it.
+ * What the key may read moves along only to a name no memo has yet; onto one
+ * in use, it would open memos that were never meant for it.
+ */
+export function renamedPolicy(policy: AccessPolicy, from: string, to: string, toInUse: boolean): AccessPolicy {
+  const moved = (tag: string) => (tagMatches(tag, from) ? to + tag.slice(from.length) : tag);
+  const hidden = policy.exclude.flatMap((tag) => (tagMatches(tag, from) ? [moved(tag)] : tagMatches(from, tag) && !tagMatches(to, tag) ? [to] : []));
+  return normalizePolicy({
+    ...policy,
+    exclude: [...policy.exclude, ...hidden],
+    tags: toInUse ? policy.tags : policy.tags.map(moved),
+    stampTag: policy.stampTag === null || toInUse ? policy.stampTag : moved(policy.stampTag)
+  });
 }
 
 export type PolicyProblem = "tags-missing" | "tag-invalid" | "nothing-allowed" | "daily-invalid" | "expired" | "stamp-hidden";

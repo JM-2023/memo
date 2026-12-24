@@ -42,7 +42,7 @@ function open(props: Partial<Parameters<typeof UpgradeScreen>[0]> = {}) {
   render(
     <LanguageProvider>
       <TipProvider>
-        <UpgradeScreen passcode="2468" onDone={onDone} onAuthLost={onAuthLost} {...props} />
+        <UpgradeScreen signedInWith={{ passcode: "2468", kind: "previous" }} onDone={onDone} onAuthLost={onAuthLost} {...props} />
       </TipProvider>
     </LanguageProvider>
   );
@@ -84,7 +84,7 @@ describe("moving a notebook to end-to-end encryption", () => {
   });
 
   it("refuses the old passcode as the new one: the server has seen it", async () => {
-    const { user } = open({ passcode: "old-passcode-1" });
+    const { user } = open({ signedInWith: { passcode: "old-passcode-1", kind: "previous" } });
     await user.click(await screen.findByRole("button", { name: "Continue" }));
     await heading("Choose a new passcode");
     await user.keyboard("old-passcode-1{Enter}");
@@ -114,6 +114,32 @@ describe("moving a notebook to end-to-end encryption", () => {
     await user.click(retry);
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(mocks.runUpgrade).toHaveBeenCalledTimes(2);
+  });
+
+  it("carries on by itself after signing in with the new passcode", async () => {
+    mocks.getUpgradeState.mockResolvedValue({ mode: "migrating", keys: { wrapped: true }, remaining: { memos: 5, images: 0 }, sealed: { memos: 7, images: 3 } });
+    const { onDone } = open({ signedInWith: { passcode: "correct-horse-9", kind: "notebook" } });
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mocks.resumeUpgrade).toHaveBeenCalledWith({ wrapped: true }, "correct-horse-9");
+    expect(mocks.runUpgrade).toHaveBeenCalledWith(job, expect.any(Function));
+  });
+
+  it.each(["E2EE_REPLACED", "E2EE_IN_PROGRESS"])("drops what was chosen here once another device's keys are in place (%s)", async (code) => {
+    const { user, onDone } = open();
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
+    await user.keyboard("correct-horse-9{Enter}");
+    await heading("Enter it again to confirm");
+    await user.keyboard("correct-horse-9{Enter}");
+    (code === "E2EE_REPLACED" ? mocks.runUpgrade : mocks.beginUpgrade).mockRejectedValueOnce(new ApiError(code, 409, "replaced"));
+    mocks.getUpgradeState.mockResolvedValue({ mode: "migrating", keys: { theirs: true }, remaining: { memos: 5, images: 0 }, sealed: { memos: 7, images: 3 } });
+    await user.click(await screen.findByRole("button", { name: "I’ve saved it, encrypt now" }));
+
+    await heading("Finish encrypting your notebook");
+    expect((await screen.findByRole("alert")).textContent).toMatch(code === "E2EE_REPLACED" ? /Another device started this over/ : /already begun/);
+    expect(onDone).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText(/passcode/i, { selector: "input" }), "their-passcode-1{Enter}");
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mocks.resumeUpgrade).toHaveBeenLastCalledWith({ theirs: true }, "their-passcode-1");
   });
 
   it("goes straight in when another device finished, and leaves on a lost session", async () => {

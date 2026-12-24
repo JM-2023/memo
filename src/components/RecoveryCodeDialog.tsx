@@ -5,28 +5,34 @@ import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { nudgeRefusal, useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import { ApiError, AuthRequiredError, renewRecoveryCode } from "../lib/api";
+import { ApiError, AuthRequiredError, prepareRecoveryCode, type NewRecoveryCode } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { PasscodeField } from "./PasscodeField";
 import { RecoveryCode } from "./RecoveryCode";
 
 interface RecoveryCodeDialogProps {
   onClose: () => void;
+  /** The new code has taken the old one's place. */
+  onRenewed?: () => void;
   onAuthLost: () => void;
   closeSignal?: number;
 }
 
 /**
  * A fresh recovery code. The one in use can't be shown again (nothing keeps
- * it), so this makes another, which replaces it.
+ * it), so this makes another. It is shown before it takes over: were it the
+ * other way round, a lost answer would leave the owner with a dead code and
+ * no sight of the live one.
  */
-export function RecoveryCodeDialog({ onClose, onAuthLost, closeSignal }: RecoveryCodeDialogProps) {
+export function RecoveryCodeDialog({ onClose, onRenewed, onAuthLost, closeSignal }: RecoveryCodeDialogProps) {
   const { errorMessage, tr } = useI18n();
   const reducedMotion = useReducedMotion();
   const [passcode, setPasscode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [code, setCode] = useState<string | null>(null);
+  const [next, setNext] = useState<NewRecoveryCode | null>(null);
+  /** The switch was asked for and no answer came: either code may be the live one. */
+  const [unsure, setUnsure] = useState(false);
   const mountedRef = useRef(true);
   const titleId = useId();
   const leadId = useId();
@@ -38,8 +44,8 @@ export function RecoveryCodeDialog({ onClose, onAuthLost, closeSignal }: Recover
   const overlayRef = useModalA11y<HTMLDivElement>({ onEscape: requestBack, escapeDisabled: busy, initialFocusRef: fieldRef });
   const { closing, closingRef, leave } = useOverlayExit(overlayRef);
   useKeyboardInset(overlayRef);
-  // The new code is on screen this once: only its own button closes it.
-  const holds = () => busy || code !== null;
+  // Leaving with the new code on screen takes one of its own buttons.
+  const holds = () => busy || next !== null;
   const backdrop = useBackdropDismiss(requestBack, { resist: holds });
   useCloseSignal(closeSignal, requestBack);
 
@@ -50,8 +56,8 @@ export function RecoveryCodeDialog({ onClose, onAuthLost, closeSignal }: Recover
     };
   }, []);
   useEffect(() => {
-    if (code) doneButtonRef.current?.focus();
-  }, [code]);
+    if (next) doneButtonRef.current?.focus();
+  }, [next]);
 
   function requestClose() {
     if (busy || closingRef.current) return;
@@ -78,10 +84,10 @@ export function RecoveryCodeDialog({ onClose, onAuthLost, closeSignal }: Recover
     setError(null);
     setBusy(true);
     try {
-      const next = await renewRecoveryCode(passcode);
+      const prepared = await prepareRecoveryCode(passcode);
       if (!mountedRef.current) return;
       setPasscode("");
-      setCode(next);
+      setNext(prepared);
     } catch (cause) {
       if (cause instanceof AuthRequiredError) {
         onAuthLost();
@@ -93,6 +99,28 @@ export function RecoveryCodeDialog({ onClose, onAuthLost, closeSignal }: Recover
           ? tr("That’s not the current passcode.", "当前密码不正确")
           : errorMessage(cause, "Couldn’t make a new code. Try again.", "无法生成新的恢复码，请重试")
       );
+    } finally {
+      if (mountedRef.current) setBusy(false);
+    }
+  }
+
+  /** The code is saved: put it in the old one's place. */
+  async function activate() {
+    if (!next || busy || closingRef.current) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await next.activate();
+      onRenewed?.();
+      if (mountedRef.current) leave(onClose);
+    } catch (cause) {
+      if (cause instanceof AuthRequiredError) {
+        onAuthLost();
+        return;
+      }
+      if (!mountedRef.current) return;
+      if (!(cause instanceof ApiError) || cause.status === 0 || cause.status === 408 || cause.status >= 500) setUnsure(true);
+      setError(errorMessage(cause, "Couldn’t switch to the new code. Try again.", "无法启用新的恢复码，请重试"));
     } finally {
       if (mountedRef.current) setBusy(false);
     }
@@ -111,20 +139,31 @@ export function RecoveryCodeDialog({ onClose, onAuthLost, closeSignal }: Recover
       {...backdrop}
     >
       <div className="confirm-card passcode-card" onClick={(event) => event.stopPropagation()}>
-        <h2 id={titleId}>{code ? tr("Your new recovery code", "新的恢复码") : tr("New recovery code", "更换恢复码")}</h2>
+        <h2 id={titleId}>{next ? tr("Your new recovery code", "新的恢复码") : tr("New recovery code", "更换恢复码")}</h2>
         <p id={leadId}>
-          {code
-            ? tr("Save it now; it won’t be shown again. The old code no longer works.", "请现在保存，之后不会再显示。旧的恢复码已失效。")
+          {next
+            ? tr("Save it now; it won’t be shown again. The old code stops working once you confirm.", "请现在保存，之后不会再显示。确认后，旧的恢复码随即失效。")
             : tr(
                 "The recovery code opens your memos if you forget the passcode. A new one replaces the one you saved.",
                 "忘记密码时，恢复码可以打开你的笔记。生成新的之后，原来保存的那个会失效。"
               )}
         </p>
-        {code ? (
+        {next ? (
           <>
-            <RecoveryCode code={code} />
+            <RecoveryCode code={next.code} />
+            <p className={`passcode-note${error ? " is-error" : ""}`} aria-live="polite">
+              {error ? <span key={error}>{error}</span> : null}
+            </p>
+            {unsure ? (
+              <p className="passcode-note">
+                <span>{tr("Keep both codes until this goes through: either one may be the one that works.", "成功之前请同时保留新旧两个恢复码，任何一个都可能是有效的。")}</span>
+              </p>
+            ) : null}
             <div className="confirm-actions">
-              <button ref={doneButtonRef} type="button" className="accent-button" onClick={() => leave(onClose)}>
+              <button type="button" className="ghost-button" onClick={requestClose} disabled={busy}>
+                {unsure ? tr("Close", "关闭") : tr("Keep the old code", "保留旧码")}
+              </button>
+              <button ref={doneButtonRef} type="button" className={`accent-button${busy ? " is-busy" : ""}`} disabled={busy} onClick={() => void activate()}>
                 {tr("I’ve saved it", "我已保存好")}
               </button>
             </div>

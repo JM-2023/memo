@@ -193,7 +193,7 @@ describe("losing the session mid-use", () => {
     expect(mocks.clearLocalDeviceData).not.toHaveBeenCalled();
 
     await signInAgain(user);
-    expect(mocks.login).toHaveBeenCalledWith("2468");
+    expect(mocks.login).toHaveBeenCalledWith("2468", "notebook");
     expect(composer().value).toBe("unsent thought");
     const resumed = document.querySelector<HTMLTextAreaElement>(".editor-edit textarea");
     expect(resumed?.value).toBe("half-finished edit");
@@ -325,6 +325,51 @@ function renderGate(props: Partial<Parameters<typeof LoginScreen>[0]> = {}) {
   return { onLogin: props.onLogin ?? onLogin, onSetup: props.onSetup ?? onSetup, field: screen.getByLabelText("Passcode") as HTMLInputElement };
 }
 
+describe("the gate while the upgrade is under way", () => {
+  it("asks for the new passcode, and for the old one only when told so", async () => {
+    const user = userEvent.setup();
+    const onLogin = vi.fn(async () => undefined);
+    renderGate({ upgrading: true, onLogin });
+    expect(screen.getByText("Encryption isn’t finished yet. Enter the new passcode to continue.")).not.toBeNull();
+    await user.keyboard("brand-new-1{Enter}");
+    await waitFor(() => expect(onLogin).toHaveBeenLastCalledWith("brand-new-1", "notebook"));
+
+    await user.click(await screen.findByRole("button", { name: "Use the old passcode" }));
+    expect(screen.getByText("Enter the passcode from before the encryption.")).not.toBeNull();
+    const field = screen.getByLabelText("Passcode") as HTMLInputElement;
+    expect(field.value).toBe("");
+    expect(document.activeElement).toBe(field);
+    await user.keyboard("2468{Enter}");
+    await waitFor(() => expect(onLogin).toHaveBeenLastCalledWith("2468", "previous"));
+  });
+
+  it("notices that another device began or finished it, and says which passcode it wants now", async () => {
+    mocks.bootstrap.mockRejectedValue(new AuthRequiredError());
+    mocks.getAuthStatus.mockResolvedValue({ needsSetup: false, setupAllowed: true, mode: "legacy" });
+    const user = userEvent.setup();
+    render(
+      <Providers>
+        <App />
+      </Providers>
+    );
+    const field = await screen.findByLabelText("Passcode");
+    expect(screen.queryByRole("button", { name: "Use the old passcode" })).toBeNull();
+
+    mocks.getAuthStatus.mockResolvedValue({ needsSetup: false, setupAllowed: true, mode: "migrating" });
+    mocks.login.mockRejectedValueOnce(new ApiError("INVALID_LOGIN", 401, "Invalid login"));
+    await user.type(field, "2468{Enter}");
+    expect(await screen.findByText("Encryption has already begun. Continue with the new passcode chosen then.")).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Use the old passcode" })).not.toBeNull();
+
+    mocks.getAuthStatus.mockResolvedValue({ needsSetup: false, setupAllowed: true, mode: "active" });
+    mocks.login.mockRejectedValueOnce(new ApiError("INVALID_LOGIN", 401, "Invalid login"));
+    await user.keyboard("2468{Enter}");
+    expect(await screen.findByText("Your notebook is encrypted now. Sign in with the new passcode chosen for it.")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Use the old passcode" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Forgot passcode?" })).not.toBeNull();
+  });
+});
+
 describe("passcode entry", () => {
   it("takes letters, symbols and a password manager's fill, on a full keyboard", async () => {
     const { onLogin, field } = renderGate();
@@ -337,7 +382,7 @@ describe("passcode entry", () => {
     fireEvent.change(field, { target: { value: "Memo-2026-x!" } });
     expect((screen.getByRole("button", { name: "Unlock" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.submit(field.form!);
-    await waitFor(() => expect(onLogin).toHaveBeenCalledWith("Memo-2026-x!"));
+    await waitFor(() => expect(onLogin).toHaveBeenCalledWith("Memo-2026-x!", "notebook"));
   });
 
   it("says a passcode was refused, and selects it so the next key replaces it", async () => {

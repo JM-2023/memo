@@ -64,7 +64,7 @@ export interface AuthStatus {
   needsSetup: boolean;
   setupAllowed?: boolean;
   mode?: NotebookMode;
-  /** How the passcode becomes a key; only once the notebook is sealed. */
+  /** How the passcode becomes a key; only once the notebook has its own keys. */
   kdf?: KdfParams | null;
 }
 
@@ -83,16 +83,22 @@ function post<T>(path: string, body: unknown): Promise<T> {
   return request(path, { method: "POST", body: JSON.stringify(body) });
 }
 
+/** Which passcode was typed: the notebook's, or the one from before its upgrade began. */
+export type PasscodeKind = "notebook" | "previous";
+
 /**
  * Sign in. The passcode is turned into two keys here: one proves to the
- * server that it was right, the other opens the notebook and stays. Only a
- * notebook that has not been upgraded yet still compares the passcode itself.
+ * server that it was right, the other opens the notebook and stays. Only the
+ * passcode of a notebook that was not end-to-end encrypted is still sent for
+ * the server to compare; once an upgrade has begun, only one the owner says
+ * is that old one.
  */
-export async function login(passcode: string): Promise<{ mode: NotebookMode }> {
+export async function login(passcode: string, kind: PasscodeKind = "notebook"): Promise<{ mode: NotebookMode }> {
   const { mode = "legacy", kdf } = await getAuthStatus();
-  if (mode !== "active" || !kdf) return post("/api/auth/login", { password: passcode });
+  if (!kdf || (mode === "migrating" && kind === "previous")) return post("/api/auth/login", { password: passcode });
   const unlock = await keysFromPasscode(passcode, kdf);
-  const sealed = await post<SealedNotebook>("/api/auth/login", { proof: unlock.proof });
+  const sealed = await post<SealedNotebook & { mode: NotebookMode }>("/api/auth/login", { proof: unlock.proof });
+  if (sealed.mode === "migrating") return { mode };
   await openVault(await unwrapNotebookKey(unlock.wrap, "passcode", sealed.wrappedKey), sealed.sealedInbox, sealed.cacheKey);
   return { mode };
 }
@@ -157,13 +163,23 @@ export async function recoverNotebook(recoveryCode: string, next?: string): Prom
   await openVault(notebookKey, sealed.sealedInbox, cacheKey);
 }
 
-/** Replace the recovery code; the old one stops working. The code is shown once and kept nowhere. */
-export async function renewRecoveryCode(passcode: string): Promise<string> {
+export interface NewRecoveryCode {
+  code: string;
+  /** Put it in the old one's place. Until then the old one works; repeating it changes nothing more. */
+  activate: () => Promise<void>;
+}
+
+/** A recovery code to replace the one in use, once it has been saved. It is kept nowhere else. */
+export async function prepareRecoveryCode(passcode: string): Promise<NewRecoveryCode> {
   const { unlock, wrappedKey } = await checkPasscode(passcode);
   const code = newRecoveryCode();
   const record = await recoveryRecord(code, await unwrapNotebookKey(unlock.wrap, "passcode", wrappedKey));
-  await post("/api/auth/recovery-code", { currentProof: unlock.proof, ...record });
-  return code;
+  return {
+    code,
+    activate: async () => {
+      await post("/api/auth/recovery-code", { currentProof: unlock.proof, ...record });
+    }
+  };
 }
 
 export function logout(): Promise<{ ok: boolean }> {

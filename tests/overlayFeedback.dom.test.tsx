@@ -223,7 +223,7 @@ describe("the session-expired toast", () => {
     observer.observe(document.body, { childList: true, subtree: true });
     await screen.findByRole("button", { name: "Unlock" });
     await user.keyboard("2468{Enter}");
-    expect(mocks.login).toHaveBeenCalledWith("2468");
+    expect(mocks.login).toHaveBeenCalledWith("2468", "notebook");
     await waitFor(() => expect(document.querySelector(".app-shell")).not.toBeNull());
     // One stack across the gate → notebook swap (no remount, no replayed
     // entrance), and the toast has left it.

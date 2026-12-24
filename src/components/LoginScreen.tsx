@@ -2,6 +2,7 @@ import { NotebookPen } from "lucide-react";
 import { useState } from "react";
 import { DEMO_MODE, DEMO_PASSCODE } from "../lib/demo";
 import { newRecoveryCode } from "../lib/e2ee";
+import type { PasscodeKind } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { passcodeIssueText, passcodeRuleText } from "../lib/passcodeCopy";
 import { passcodeIssue } from "../lib/passcodeRules";
@@ -17,7 +18,9 @@ interface LoginScreenProps {
    * runInitialBoot), so the card's own mark doesn't pop in a second time.
    */
   markCarried?: boolean;
-  onLogin: (passcode: string) => Promise<void>;
+  /** The upgrade to end-to-end encryption has begun: the passcode chosen for it signs in, and the old one still does. */
+  upgrading?: boolean;
+  onLogin: (passcode: string, kind: PasscodeKind) => Promise<void>;
   onSetup: (passcode: string, recoveryCode: string) => Promise<void>;
   /**
    * Forgotten passcode: with the code alone, checks it; with a new passcode
@@ -34,11 +37,13 @@ type Step = "login" | "code" | "enter" | "confirm" | "save";
  * confirm) in the same field and then shows the recovery code. Nothing
  * behind the gate is fetched until a session cookie exists.
  */
-export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = false, onLogin, onSetup, onRecover }: LoginScreenProps) {
+export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = false, upgrading = false, onLogin, onSetup, onRecover }: LoginScreenProps) {
   const { errorMessage, tr } = useI18n();
   const card = useAuthCard();
   const { busyRef, fail, run, setError } = card;
   const [recovering, setRecovering] = useState(false);
+  /** While upgrading: the passcode from before is what is asked for. */
+  const [previous, setPrevious] = useState(false);
   // The public demo's passcode is no secret: it is filled in and said.
   const [value, setValue] = useState(DEMO_MODE && !needsSetup ? DEMO_PASSCODE : "");
   const [step, setStep] = useState<Step>(needsSetup ? "enter" : "login");
@@ -74,7 +79,7 @@ export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = fal
     setError(null);
     if (step === "login") {
       void run(
-        () => onLogin(value),
+        () => onLogin(value, upgrading && previous ? "previous" : "notebook"),
         (cause) => fail(errorMessage(cause, "Couldn’t sign in. Try again.", "登录失败，请重试"))
       );
     } else if (step === "code") {
@@ -183,7 +188,11 @@ export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = fal
   const line = {
     login: DEMO_MODE
       ? tr(`Demo notebook — the passcode is “${DEMO_PASSCODE}”.`, `演示笔记本，密码是“${DEMO_PASSCODE}”。`)
-      : tr("Enter your passcode to unlock your memos.", "输入密码解锁你的笔记"),
+      : !upgrading
+        ? tr("Enter your passcode to unlock your memos.", "输入密码解锁你的笔记")
+        : previous
+          ? tr("Enter the passcode from before the encryption.", "请输入加密之前的旧密码")
+          : tr("Encryption isn’t finished yet. Enter the new passcode to continue.", "加密尚未完成，请输入新密码继续"),
     code: tr("Enter the recovery code you saved when you set the passcode.", "请输入设置密码时保存的恢复码"),
     enter: passcodeRuleText(tr),
     confirm: tr("Enter the same passcode one more time.", "请再输入一次刚才的密码")
@@ -213,6 +222,21 @@ export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = fal
         submitLabel={submitLabel}
         more={step !== "login" && !(recovering && step === "confirm")}
       />
+      {upgrading && step === "login" ? (
+        <button
+          type="button"
+          className="auth-link"
+          disabled={card.busy}
+          onClick={() => {
+            setPrevious(!previous);
+            setError(null);
+            setValue("");
+            card.fieldRef.current?.focus();
+          }}
+        >
+          {previous ? tr("Use the new passcode", "改用新密码") : tr("Use the old passcode", "改用旧密码")}
+        </button>
+      ) : null}
       {onRecover && !needsSetup && !DEMO_MODE ? (
         <button type="button" className="auth-link" disabled={card.busy} onClick={() => setRecovery(!recovering)}>
           {recovering ? tr("Back to sign in", "返回登录") : tr("Forgot passcode?", "忘记密码？")}

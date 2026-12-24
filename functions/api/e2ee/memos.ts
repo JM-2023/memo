@@ -1,6 +1,6 @@
 import { isSealedText, SEALED_FORMAT } from "../../../src/lib/sealed";
 import { requireSession, verifiedSession } from "../_utils/auth";
-import { LEGACY_MEMO_SQL } from "../_utils/e2ee";
+import { LEGACY_MEMO_SQL, refuseUpgradeStep, RUN_IS_CURRENT_SQL } from "../_utils/e2ee";
 import { notEncrypted, VALID_ENTITY_ID } from "../_utils/memos";
 import { apiError, json, readJson, requireSameOrigin } from "../_utils/response";
 import type { AppContext } from "../_utils/types";
@@ -19,14 +19,13 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
   if (originError) return originError;
   const denied = await requireSession(context);
   if (denied) return denied;
-  if (verifiedSession(context)?.e2ee?.status !== "migrating") {
-    return apiError(409, "E2EE_NOT_FINISHED", "No upgrade is running.");
-  }
 
-  const body = await readJson<{ memos?: unknown }>(context.request, 16_000_000).catch(() => null);
+  const body = await readJson<{ inbox?: unknown; memos?: unknown }>(context.request, 16_000_000).catch(() => null);
   if (!Array.isArray(body?.memos) || body.memos.length === 0 || body.memos.length > MAX_MEMOS) {
     return apiError(400, "INVALID_REQUEST_BODY", "Invalid request body");
   }
+  const refused = refuseUpgradeStep(verifiedSession(context)?.e2ee, body.inbox);
+  if (refused) return refused;
   const db = context.env.DB;
   // One statement per memo or per small group keeps every bound value legal.
   const groups: string[][] = [];
@@ -51,9 +50,9 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
           `UPDATE memos SET content = src.content, content_format = '${SEALED_FORMAT}'
            FROM (SELECT json_extract(value, '$[0]') AS id, json_extract(value, '$[1]') AS content FROM json_each(?)) AS src
            WHERE memos.id = src.id AND memos.${LEGACY_MEMO_SQL}
-             AND EXISTS (SELECT 1 FROM e2ee_state WHERE status = 'migrating')`
+             AND ${RUN_IS_CURRENT_SQL}`
         )
-        .bind(`[${rows.join(",")}]`)
+        .bind(`[${rows.join(",")}]`, body.inbox)
     )
   );
   return json({ sealed: results.reduce((sum, result) => sum + Number(result.meta?.changes ?? 0), 0) });

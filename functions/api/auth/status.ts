@@ -6,7 +6,7 @@ import { allowsInAppSetup } from "./setup";
 
 /**
  * What a device needs before it can sign in: which stage encryption is at
- * and, once it is active, how to turn the passcode into keys. The salt and
+ * and, once the notebook has its own keys, how to turn the passcode into keys. The salt and
  * the cost settings are not secret.
  */
 export async function onRequestGet(context: AppContext): Promise<Response> {
@@ -20,6 +20,6 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
     // form whose submit can only fail. Hostname rules are not secret.
     setupAllowed: allowsInAppSetup(context.request),
     mode,
-    kdf: e2ee?.status === "active" ? kdfOf(e2ee) : null
+    kdf: e2ee ? kdfOf(e2ee) : null
   });
 }

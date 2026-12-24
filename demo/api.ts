@@ -23,6 +23,13 @@ import * as setup from "../functions/api/auth/setup";
 import * as status from "../functions/api/auth/status";
 import * as verify from "../functions/api/auth/verify";
 import * as bootstrap from "../functions/api/bootstrap";
+import * as upgradeBackup from "../functions/api/e2ee/backup";
+import * as upgradeBegin from "../functions/api/e2ee/begin";
+import * as upgradeComplete from "../functions/api/e2ee/complete";
+import * as upgradeImage from "../functions/api/e2ee/image/[id]";
+import * as upgradeMemos from "../functions/api/e2ee/memos";
+import * as upgradePending from "../functions/api/e2ee/pending";
+import * as upgradeState from "../functions/api/e2ee/state";
 import * as exportData from "../functions/api/export";
 import * as image from "../functions/api/images/[id]";
 import * as importData from "../functions/api/import";
@@ -38,7 +45,6 @@ type Handler = (context: AppContext) => Promise<Response> | Response;
 type Module = Partial<Record<"onRequest" | "onRequestGet" | "onRequestPost" | "onRequestPut" | "onRequestDelete", Handler>>;
 
 // Pages' file routes, most specific first (memos/batch before memos/[id]).
-// The upgrade's (api/e2ee/) are left out: nothing here starts unencrypted.
 const ROUTES: Array<[RegExp, Module]> = [
   [/^\/api\/access$/, accessKeys],
   [/^\/api\/access\/(?<id>[^/]+)\/shares$/, accessShares],
@@ -57,6 +63,13 @@ const ROUTES: Array<[RegExp, Module]> = [
   [/^\/api\/auth\/status$/, status],
   [/^\/api\/auth\/verify$/, verify],
   [/^\/api\/bootstrap$/, bootstrap],
+  [/^\/api\/e2ee\/backup$/, upgradeBackup],
+  [/^\/api\/e2ee\/begin$/, upgradeBegin],
+  [/^\/api\/e2ee\/complete$/, upgradeComplete],
+  [/^\/api\/e2ee\/image\/(?<id>[^/]+)$/, upgradeImage],
+  [/^\/api\/e2ee\/memos$/, upgradeMemos],
+  [/^\/api\/e2ee\/pending$/, upgradePending],
+  [/^\/api\/e2ee\/state$/, upgradeState],
   [/^\/api\/export$/, exportData],
   [/^\/api\/images\/(?<id>[^/]+)$/, image],
   [/^\/api\/import$/, importData],

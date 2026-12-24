@@ -267,6 +267,9 @@ Some things to know before handing one out:
   given the keys of those memos, sealed for it by one of your devices. A memo you tag
   `#work` becomes readable once an open MEMO has shared it, a moment later. A memo whose
   tag you remove is closed by that very edit.
+- Renaming a tag everywhere updates the keys first, so what was hidden stays hidden. Merging
+  a tag a key may read into one it may not leaves the key without those memos. Removing a tag
+  that hides memos from a key asks you first, since that key may read them afterwards.
 - Revoking a key ends its access, but cannot take back what was already read. A key that
   read all memos without exception has also held the notebook's content keys, so treat a
   leaked one as you would a leaked backup.
@@ -473,9 +476,10 @@ server held). To move one:
    ```
 
 2. Sign in with your current passcode. MEMO offers a backup, asks for a new passcode, shows
-   a recovery code, and then encrypts every memo and image on that device. Keep the page
-   open; if it is interrupted, any device picks up where it stopped with the new passcode or
-   the recovery code.
+   a recovery code, and then encrypts every memo and image on that device. The current
+   passcode is sent once more, as it always was; the new one never is. Keep the page open; if
+   it is interrupted, sign in with the new passcode on any device to carry on, or with the
+   old one and then the recovery code.
 3. Leave `MEMO_ENC_KEY` in place until that is done. It is needed to read the old memos, and
    unused afterwards.
 

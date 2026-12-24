@@ -19,6 +19,7 @@ import { DEFAULT_POLICY, parseAccessKey, type AccessPolicy } from "../src/lib/ac
 import { bootstrap, createMemo, setupPassword, updateMemo } from "../src/lib/api";
 import { newRecoveryCode } from "../src/lib/e2ee";
 import { connectNotebook } from "../src/lib/notebook";
+import { removeTag, renameTag } from "../src/lib/tagOps";
 import type { Memo, NewImagePayload } from "../src/lib/types";
 import { lockVault } from "../src/lib/vault";
 
@@ -342,6 +343,75 @@ describe("edits and lost answers", () => {
     expect((await ai.call("edit_memo", { id: "m", replacements: [{ old_text: "same same", new_text: "" }] })).text).toContain("can't be empty");
     expect((await ai.call("edit_memo", { id: "m" })).isError).toBe(true);
     expect((await appSettles())[0].content).toBe("same same");
+  });
+});
+
+describe("a tag that changes across the notebook", () => {
+  it("keeps hidden memos hidden through a rename, a rename cut short, and its undo", async () => {
+    for (let index = 0; index < 32; index += 1) await write(`s${index}`, `secret ${index} #private/diary`);
+    await write("open", "hello #work");
+    const { ai } = await grant({ read: "all", exclude: ["private"] });
+    expect(await seen(ai)).toEqual(["open"]);
+
+    // The second of two pages never arrives.
+    let pages = 0;
+    intercept = (path) => (path === "/api/memos/batch" && ++pages === 2 ? Promise.reject(new TypeError("offline")) : null);
+    await expect(renameTag("private", "personal")).rejects.toMatchObject({ status: 0 });
+    intercept = null;
+    await appSettles();
+    expect(memos.filter((memo) => memo.content.includes("#personal/diary"))).toHaveLength(30);
+    expect(await seen(ai)).toEqual(["open"]);
+
+    await renameTag("private", "personal");
+    await appSettles();
+    expect(await seen(ai)).toEqual(["open"]);
+    await write("later", "another #personal/diary");
+    await appSettles();
+    expect(await seen(ai)).toEqual(["open"]);
+
+    await renameTag("personal", "private");
+    await appSettles();
+    expect(await seen(ai)).toEqual(["open"]);
+  });
+
+  it("renames nothing if a key's rules can't follow", async () => {
+    await write("s", "secret #private");
+    const { ai } = await grant({ read: "all", exclude: ["private"] });
+    await appSettles();
+    intercept = (path, method) => (method === "PUT" && path.startsWith("/api/access/") ? Promise.reject(new TypeError("offline")) : null);
+    await expect(renameTag("private", "personal")).rejects.toMatchObject({ status: 0 });
+    intercept = null;
+    expect((await appSettles())[0].content).toBe("secret #private");
+    expect(await seen(ai)).toEqual([]);
+  });
+
+  it("takes a key's readable tag along to a new name, but not into a tag already in use", async () => {
+    await write("w", "report #work");
+    await write("h", "groceries #home");
+    const { ai, key } = await grant({ read: "tags", tags: ["work"], create: true, stampTag: "work/ai" });
+    await renameTag("work", "job");
+    await appSettles();
+    expect(await seen(ai)).toEqual(["w"]);
+    expect((await listAccessKeys()).find(({ id }) => id === key.id)?.policy).toMatchObject({ tags: ["job"], stampTag: "job/ai" });
+
+    // #home was never meant for it.
+    await renameTag("job", "home");
+    await appSettles();
+    expect(await seen(ai)).toEqual([]);
+  });
+
+  it("asks before removing a tag that keeps memos from an assistant", async () => {
+    await write("s", "secret #private/diary");
+    const { ai } = await grant({ read: "all", exclude: ["private"] }, "Desk");
+    await appSettles();
+    for (const path of ["private", "private/diary"]) {
+      await expect(removeTag(path)).rejects.toMatchObject({ code: "TAG_HIDDEN_FROM_AI", params: { keys: "Desk" } });
+    }
+    expect((await appSettles())[0].content).toBe("secret #private/diary");
+    expect(await seen(ai)).toEqual([]);
+    await removeTag("private", undefined, true);
+    await appSettles();
+    expect(await seen(ai)).toEqual(["s"]);
   });
 });
 

@@ -91,7 +91,9 @@ import {
   updateMemo,
   type BootstrapResponse,
   type MemoBatchFailure,
-  type UnrestorableMemos
+  type UnrestorableMemos,
+  type NotebookMode,
+  type PasscodeKind
 } from "./lib/api";
 import { BackupFormatError, inspectBackup, readBackupItems } from "./lib/backupFile";
 import { startBoot, type BootStart } from "./lib/boot";
@@ -1088,9 +1090,9 @@ export default function App() {
   const [needsSetup, setNeedsSetup] = useState(false);
   const [setupAllowed, setSetupAllowed] = useState(true);
   /** A recovery code exists, so the gate offers it for a forgotten passcode. */
-  const [canRecover, setCanRecover] = useState(false);
+  const [gateMode, setGateMode] = useState<NotebookMode>("legacy");
   /** The passcode just typed at the gate, for the upgrade that follows it. */
-  const [upgradePasscode, setUpgradePasscode] = useState<string>();
+  const [upgradePasscode, setUpgradePasscode] = useState<{ passcode: string; kind: PasscodeKind }>();
   const [bootError, setBootError] = useState<string | null>(null);
   const [syncState, setSyncState] = useState(() => createSyncState());
   // Cursor paired with the rendered state for cache persistence. The network
@@ -1328,6 +1330,8 @@ export default function App() {
   const [relatedMemoId, setRelatedMemoId] = useState<string | null>(null);
   const pendingBatchTagRef = useRef<PendingBatchTag | null>(null);
   const [renameTagTarget, setRenameTagTarget] = useState<string | null>(null);
+  /** A tag whose removal waits for a yes: these AI access keys hide its memos. */
+  const [revealTag, setRevealTag] = useState<{ path: string; keys: string } | null>(null);
   // Share of the server's scan finished while a rename runs (0–1).
   const [renameProgress, setRenameProgress] = useState<number | null>(null);
   const tagRenameUndoRef = useRef<(from: string, to: string) => Promise<void>>(async () => undefined);
@@ -1629,6 +1633,7 @@ export default function App() {
     setRelatedMemoId(null);
     pendingBatchTagRef.current = null;
     setRenameTagTarget(null);
+    setRevealTag(null);
     setDialogBusy(false);
     setConfirmEmptyTrash(false);
     setImportTarget(null);
@@ -2094,7 +2099,7 @@ export default function App() {
       setBootStill(false);
       bootUnreachableRef.current = false;
       setMarkCarried(false);
-      setCanRecover(true);
+      setGateMode("active");
       setUpgradePasscode(undefined);
       // The notebook opens from where the passcode went in: measured while
       // the gate is still on screen.
@@ -2243,7 +2248,7 @@ export default function App() {
           flushSync(() => {
             setNeedsSetup(statusNow.needsSetup);
             setSetupAllowed(statusNow.setupAllowed !== false);
-            setCanRecover(statusNow.mode === "active");
+            setGateMode(statusNow.mode ?? "legacy");
             setMarkCarried(animated);
             setBootStill(false);
             bootUnreachableRef.current = false;
@@ -3930,6 +3935,7 @@ export default function App() {
     modelSettingsOpen ||
     importTarget !== null ||
     renameTagTarget !== null ||
+    revealTag !== null ||
     savingFilter ||
     changingPasscode ||
     recoveryCodeOpen ||
@@ -3942,6 +3948,7 @@ export default function App() {
     reviewSettingsOpen ||
     importTarget !== null ||
     renameTagTarget !== null ||
+    revealTag !== null ||
     savingFilter ||
     changingPasscode ||
     recoveryCodeOpen ||
@@ -4278,13 +4285,13 @@ export default function App() {
   }
 
   /** Past the gate: open the notebook, or the screen that encrypts it first. */
-  async function enterSignedIn(passcode?: string) {
+  async function enterSignedIn() {
     try {
       await enterApp(true);
     } catch (cause) {
       if (cause instanceof AuthRequiredError) throw cause;
       if (needsUpgrade(cause)) {
-        setUpgradePasscode(passcode);
+        setUpgradePasscode(undefined);
         setPhase("upgrade");
         return;
       }
@@ -4293,16 +4300,27 @@ export default function App() {
     }
   }
 
-  async function handleLogin(passcode: string) {
+  async function handleLogin(passcode: string, kind: PasscodeKind) {
     sessionEpochRef.current += 1;
-    const { mode } = await login(passcode);
+    const { mode } = await login(passcode, kind).catch(async (cause: unknown) => {
+      // Another device may have begun or finished the upgrade while this gate
+      // stood here, and the passcode it asked for is no longer the one.
+      if (gateMode !== "active" && cause instanceof ApiError && (cause.code === "INVALID_LOGIN" || cause.code === "CLIENT_OUTDATED")) {
+        const now = (await getAuthStatus().catch(() => null))?.mode ?? gateMode;
+        if (now !== gateMode) {
+          setGateMode(now);
+          throw new ApiError(now === "active" ? "E2EE_ALREADY_ACTIVE" : "E2EE_IN_PROGRESS", 409, "Another device moved the upgrade on.");
+        }
+      }
+      throw cause;
+    });
     dismissAuthToast();
     if (mode === "legacy" || mode === "migrating") {
-      setUpgradePasscode(passcode);
+      setUpgradePasscode({ passcode, kind: mode === "legacy" ? "previous" : kind });
       setPhase("upgrade");
       return;
     }
-    await enterSignedIn(passcode);
+    await enterSignedIn();
   }
 
   async function handleSetup(passcode: string, recoveryCode: string) {
@@ -4321,6 +4339,15 @@ export default function App() {
     await enterSignedIn();
   }
 
+  /** Signed out in the middle of it, most likely because another device finished: the gate asks for what works now. */
+  function leaveUpgrade() {
+    dropToLogin();
+    getAuthStatus().then(
+      ({ mode }) => setGateMode(mode ?? "legacy"),
+      () => undefined
+    );
+  }
+
   async function handleUpgraded() {
     sessionEpochRef.current += 1;
     // What this device kept of the notebook was sealed for the old session.
@@ -4329,6 +4356,7 @@ export default function App() {
       await enterApp(true);
     } catch (cause) {
       if (cause instanceof AuthRequiredError) {
+        setGateMode("active");
         setPhase("login");
         return;
       }
@@ -6084,13 +6112,14 @@ export default function App() {
   // A toast's Undo outlives the render that created it; read the latest state.
   tagRenameUndoRef.current = undoTagRename;
 
-  async function handleRemoveTag(path: string) {
-    if (refuseTagRewrite(path, null)) return;
+  /** Resolves true once removed, for the dialog that asks when an AI would come to see the memos. */
+  async function handleRemoveTag(path: string, revealing = false): Promise<boolean> {
+    if (refuseTagRewrite(path, null)) return false;
     const release = sendQueue.hold();
     const scope = sendQueue.retagScope();
     try {
-      const result = await guard(() => removeTag(path));
-      if (!result) return;
+      const result = await guard(() => removeTag(path, undefined, revealing));
+      if (!result) return false;
       // One change covers the whole blast radius: the tag row leaves the
       // sidebar (its siblings FLIP up), memo bodies cross-fade to their
       // tagless text — or, when the feed was filtered by that tag, the
@@ -6111,10 +6140,16 @@ export default function App() {
       void runSync();
       notifyPeers();
       showToast(tr(`Removed #${path} from ${count(result.updated, "memo")}`, `已从 ${count(result.updated, "memo")}中移除 #${path}`));
+      return true;
     } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "TAG_HIDDEN_FROM_AI") {
+        setRevealTag({ path, keys: String(cause.params?.keys ?? "") });
+        return false;
+      }
       void runSync();
       notifyPeers();
       if (!showTagRewriteRefusal(cause, path, null)) showToast(errorMessage(cause, "Couldn’t remove the tag.", "移除标签失败"), "error");
+      return false;
     } finally {
       release();
     }
@@ -6524,15 +6559,16 @@ export default function App() {
         needsSetup={needsSetup}
         setupAllowed={setupAllowed}
         markCarried={markCarried}
+        upgrading={gateMode === "migrating"}
         onLogin={handleLogin}
         onSetup={handleSetup}
-        onRecover={canRecover ? handleRecover : undefined}
+        onRecover={gateMode === "active" ? handleRecover : undefined}
       />
     );
   }
 
   if (phase === "upgrade") {
-    return withToasts(<UpgradeScreen passcode={upgradePasscode} onDone={handleUpgraded} onAuthLost={dropToLogin} />);
+    return withToasts(<UpgradeScreen signedInWith={upgradePasscode} onDone={handleUpgraded} onAuthLost={leaveUpgrade} />);
   }
 
   const visibleSelectedCount = visibleSelected.size;
@@ -7870,6 +7906,31 @@ export default function App() {
           closeSignal={dialogCloseSignal}
         />
       ) : null}
+      {revealTag ? (
+        <ConfirmDialog
+          title={tr("Show these memos to AI?", "要让 AI 看到这些笔记吗？")}
+          body={tr(
+            `#${revealTag.path} keeps its memos hidden from ${revealTag.keys}. Without the tag, that AI access can read them if its other rules allow.`,
+            `“${revealTag.keys}”现在看不到带 #${revealTag.path} 的笔记。移除标签后，只要符合其他规则，它就能读到这些笔记。`
+          )}
+          confirmLabel={tr("Remove tag", "移除标签")}
+          busyLabel={tr("Removing…", "移除中…")}
+          busy={dialogBusy}
+          onCancel={() => {
+            if (!dialogBusy) setRevealTag(null);
+          }}
+          onConfirm={async () => {
+            setDialogBusy(true);
+            try {
+              return await handleRemoveTag(revealTag.path, true);
+            } finally {
+              setDialogBusy(false);
+            }
+          }}
+          onDone={() => setRevealTag(null)}
+          closeSignal={dialogCloseSignal}
+        />
+      ) : null}
       {renameTagTarget ? (
         <PromptDialog
           title={tr(`Rename tag #${renameTagTarget}`, `重命名标签 #${renameTagTarget}`)}
@@ -7957,7 +8018,12 @@ export default function App() {
         />
       ) : null}
       {recoveryCodeOpen ? (
-        <RecoveryCodeDialog onClose={() => setRecoveryCodeOpen(false)} onAuthLost={dropToLogin} closeSignal={dialogCloseSignal} />
+        <RecoveryCodeDialog
+          onClose={() => setRecoveryCodeOpen(false)}
+          onRenewed={() => showToast(tr("The new recovery code is in use. The old one no longer works.", "新的恢复码已启用，旧的已失效"))}
+          onAuthLost={dropToLogin}
+          closeSignal={dialogCloseSignal}
+        />
       ) : null}
       {relatedMemo ? (
         <RelatedMemosDialog

@@ -2,6 +2,7 @@
 // and the sealed copies a device opens with the passcode or recovery code.
 // Nothing here can open anything; see src/lib/e2ee.ts for the other half.
 
+import { apiError } from "./response";
 import { isKdfParams, SEALED_FORMAT, type KdfParams, type NotebookSetup } from "../../../src/lib/sealed";
 import type { AppEnv } from "./types";
 
@@ -17,6 +18,7 @@ export interface E2eeRow {
   status: "migrating" | "active";
   kdf_json: string;
   wrapped_key: string;
+  auth_hash: string;
   recovery_hash: string;
   recovery_wrapped_key: string;
   inbox_public: string;
@@ -26,7 +28,7 @@ export interface E2eeRow {
 /** For a caller that batches the read with its own lookups. */
 export function e2eeLookup(db: Pick<D1Database, "prepare">): D1PreparedStatement {
   return db.prepare(
-    `SELECT status, kdf_json, wrapped_key, recovery_hash, recovery_wrapped_key, inbox_public, sealed_inbox
+    `SELECT status, kdf_json, wrapped_key, auth_hash, recovery_hash, recovery_wrapped_key, inbox_public, sealed_inbox
      FROM e2ee_state WHERE id = 1`
   );
 }
@@ -82,6 +84,23 @@ export function insertE2ee(
       now,
       ...bindings
     );
+}
+
+/**
+ * Two devices can both begin the upgrade while nothing is sealed yet, and the
+ * later one's keys stay. What the earlier one goes on sealing would then be
+ * lost to everyone, so every step names the keys it seals with, by the inbox
+ * made along with them, and counts only while they are still the notebook's.
+ */
+export const RUN_IS_CURRENT_SQL = "EXISTS (SELECT 1 FROM e2ee_state WHERE id = 1 AND status = 'migrating' AND sealed_inbox = ?)";
+
+/** Why this step of an upgrade can't be taken, or null. */
+export function refuseUpgradeStep(e2ee: E2eeRow | null | undefined, inbox: unknown): Response | null {
+  if (e2ee?.status !== "migrating") return apiError(409, "E2EE_NOT_FINISHED", "No upgrade is running.");
+  if (typeof inbox !== "string" || inbox !== e2ee.sealed_inbox) {
+    return apiError(409, "E2EE_REPLACED", "Another device began the upgrade again, with other keys.");
+  }
+  return null;
 }
 
 export const LEGACY_MEMO_SQL = `content_format <> '${SEALED_FORMAT}'`;

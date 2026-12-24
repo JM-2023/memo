@@ -45,6 +45,15 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
         { headers: { "Set-Cookie": await createSessionCookie(context.env, state.sessionGeneration) } }
       );
     }
+    // The upgrade has begun: the passcode chosen for it signs in already, by
+    // proof, so that it need never be sent. The old one still works too.
+    if (state && e2ee && body.proof !== undefined) {
+      if (!(await verifyProof(body.proof, e2ee.auth_hash))) return apiError(401, "INVALID_LOGIN", "Invalid login");
+      return json(
+        { ok: true, mode: "migrating" },
+        { headers: { "Set-Cookie": await createSessionCookie(context.env, state.sessionGeneration) } }
+      );
+    }
     if (!state || !(await verifyPassword(String(body.password ?? ""), state.passwordHash))) {
       return apiError(401, "INVALID_LOGIN", "Invalid login");
     }
