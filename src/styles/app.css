@@ -492,7 +492,7 @@ a:hover { text-decoration: underline; }
 
 /* Shared low-cost sampling pass for the remaining glass surfaces. */
 .auth-card,
-.topbar {
+.topbar::before {
   -webkit-backdrop-filter: var(--glass-sampling);
   backdrop-filter: var(--glass-sampling);
 }
@@ -1944,44 +1944,63 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
      Horizontal inset = the content column's: the pill and searchbox align
      with the cards below, and the sticky band still spans the full column. */
   padding: 16px var(--content-inset) 12px;
-  /* 94%, not lower: the sampling pass is only a 2px blur, so a thinner
-     ground lets the card text sliding underneath stay legible behind the
-     title and the back-to-top disc. What shows through is a shade that
-     moves, not words. */
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
   /* The selection toolbar's tiers (see the responsive section) key off this
      row's own width rather than the viewport's: the row is narrowest just
      past the sidebar breakpoint, not on the smallest phone. */
   container: topbar / inline-size;
 }
-/* The band's edge: a hairline that fades in over the first 16px of scroll,
-   so cards sliding under the frosted bar meet a line instead of a smear —
-   never a drop shadow. Drawn inside the band's bottom padding rather than
-   below it, so the phone tuck's clip (which follows it up, see the 440px
-   section) can't cut it off. Scroll-driven where supported; elsewhere
-   useTopbarTuck flips data-scrolled from a sentinel. */
-/* The scrolled rule spans the content column, not the band: it starts and
-   stops where the cards do. */
+/* The band's ground, in two layers behind its content. ::before is the veil
+   it reads with: page colour behind the row, thinning out to nothing below
+   it, so cards dissolve on their way up instead of being cut at an edge.
+   ::after is a solid sheet of the page over the veil: at the top of the page
+   the bar is simply part of it, and the first 72px of scroll (the band's own
+   height) fade the sheet away, so solid turns into veil with the finger
+   rather than at a moment. Scroll-driven where supported; elsewhere
+   useTopbarTuck flips data-scrolled from a sentinel and the sheet
+   transitions.
+   Both hang 16px below the band — the gap it keeps above the cards — to give
+   the fade room to run without thinning behind the words. Layers rather than
+   a background and a mask on the bar itself: a mask would take the controls
+   with it. For the same reason the phone tuck moves these two
+   (--topbar-lift) instead of clipping the bar: a clip-path there would leave
+   the veil's backdrop-filter nothing to sample. */
+@property --topbar-lift { syntax: "<length>"; inherits: true; initial-value: 0px; }
+.topbar::before,
 .topbar::after {
   content: "";
   position: absolute;
-  inset: auto var(--content-inset) 0;
-  height: 1px;
-  background: var(--line);
-  opacity: 0;
+  inset: 0 0 -16px;
+  z-index: -1;
+  translate: 0 calc(-1 * var(--topbar-lift));
   pointer-events: none;
-  transition: opacity var(--t) var(--ease);
 }
-.topbar[data-scrolled]::after { opacity: 1; }
+/* 94%, not lower: the sampling pass is only a 2px blur, so a thinner ground
+   lets the card text sliding underneath stay legible behind the title and
+   the back-to-top disc. The stops trace an ease-in-out, measured up from the
+   bottom so one row or two fade alike: whole again 40px up, just under the
+   words, with no visible line where the fade starts or ends. */
+.topbar::before {
+  --veil: linear-gradient(to top, transparent, rgb(0 0 0 / 0.1) 8px, rgb(0 0 0 / 0.35) 16px, rgb(0 0 0 / 0.65) 24px, rgb(0 0 0 / 0.9) 32px, #000 40px);
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  -webkit-mask-image: var(--veil);
+  mask-image: var(--veil);
+}
+/* Solid for the band's full height, soft over the 16px below it: a card
+   sliding under in the first pixels of scroll meets no cut line either. */
+.topbar::after {
+  background: linear-gradient(to top, transparent, var(--bg) 16px);
+  transition: opacity var(--t-morph) var(--ease);
+}
+.topbar[data-scrolled]::after { opacity: 0; }
 @supports (animation-timeline: scroll()) {
   .topbar::after {
     transition: none;
-    animation: topbar-edge linear both;
+    animation: topbar-dissolve linear both;
     animation-timeline: scroll(root block);
-    animation-range: 0 16px;
+    animation-range: 0 72px;
   }
 }
-@keyframes topbar-edge { to { opacity: 1; } }
+@keyframes topbar-dissolve { to { opacity: 0; } }
 .drawer-toggle { display: none; }
 
 /* position: relative anchors the to-root ghost trail (see .crumb-ghosts.is-home).
@@ -7276,15 +7295,16 @@ button.stats-tag-row:active { scale: 0.992; }
 @media (max-width: 440px) {
   .topbar { flex-wrap: wrap; gap: 8px; }
   /* Reading down the feed, the search row tucks under the first row (the
-     band clips from the bottom, see useTopbarTuck) and the feed gets ~48px
-     back; scrolling up reveals it again. */
+     band's ground lifts by the row's height, see useTopbarTuck) and the feed
+     gets ~48px back; scrolling up reveals it again. The bar's box keeps its
+     height, so the part the ground left behind lets taps through to the
+     cards now showing there. */
   .topbar[data-tuck="in"] {
-    clip-path: inset(0 0 var(--topbar-tuck) 0);
+    --topbar-lift: var(--topbar-tuck);
+    pointer-events: none;
   }
+  .topbar[data-tuck="in"] > * { pointer-events: auto; }
   .topbar[data-tuck="in"] .search-tools { visibility: hidden; opacity: 0; }
-  /* The edge hairline rides up with the clip, staying on the band's
-     visible bottom. */
-  .topbar[data-tuck="in"]::after { translate: 0 calc(-1 * var(--topbar-tuck)); }
   .main-column:has(.topbar[data-tuck="in"]) .scroll-top-slot { --scroll-top-anchor: 88px; }
   .breadcrumb { flex: 0 0 calc(100% - 40px); }
   .breadcrumb:has(.filter-chip) .crumbs { flex: 1; }
@@ -7308,28 +7328,24 @@ button.stats-tag-row:active { scale: 0.992; }
   .topbar[data-tuck="in"] .search-tools { transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-slow); }
   .topbar[data-tuck="out"] { animation: topbar-untuck var(--t-slow) var(--ease-out) both; }
   .topbar[data-tuck="out"] .search-tools { transition: opacity var(--t-slow) var(--ease) 0.04s; }
-  /* In step with the clip's tuck and untuck. */
-  .topbar[data-tuck="in"]::after { transition: opacity var(--t) var(--ease), translate var(--t-slow) var(--ease); }
-  .topbar[data-tuck="out"]::after { transition: opacity var(--t) var(--ease), translate var(--t-slow) var(--ease-out); }
 }
 /* Reduced motion: the row fades instead of tucking. Out on --t-fast, the
-   band (and its hairline) closing up at once when the fade is done; back on
+   band closing up at once when the fade is done; back on
    --t, the band whole from the start (step-start), the row fading in. The
    untuck's animation still ends, which is what clears data-tuck. */
 @media (max-width: 440px) and (prefers-reduced-motion: reduce) {
   .topbar[data-tuck="in"] { animation: topbar-tuck var(--t-fast) step-end both !important; }
   .topbar[data-tuck="in"] .search-tools { transition: opacity var(--t-fast) var(--ease), visibility 0s var(--t-fast) !important; }
-  .topbar[data-tuck="in"]::after { transition: opacity var(--t) var(--ease), translate var(--t-fast) step-end !important; }
   .topbar[data-tuck="out"] { animation: topbar-untuck var(--t) step-start both !important; }
   .topbar[data-tuck="out"] .search-tools { transition: opacity var(--t) var(--ease) !important; }
 }
 @keyframes topbar-tuck {
-  from { clip-path: inset(0 0 0 0); }
-  to { clip-path: inset(0 0 var(--topbar-tuck) 0); }
+  from { --topbar-lift: 0px; }
+  to { --topbar-lift: var(--topbar-tuck); }
 }
 @keyframes topbar-untuck {
-  from { clip-path: inset(0 0 var(--topbar-tuck) 0); }
-  to { clip-path: inset(0 0 0 0); }
+  from { --topbar-lift: var(--topbar-tuck); }
+  to { --topbar-lift: 0px; }
 }
 
 @media (max-width: 560px) {

@@ -14,7 +14,7 @@ const JUMP_HOLD = 300;
 /**
  * On phones the sticky topbar is two rows (~120px): location on the first,
  * search on the second. Reading down the feed, the search row tucks away
- * under the first one (the band clips from the bottom) and the feed gets the
+ * under the first one (the band's ground lifts off it) and the feed gets the
  * room back; any scroll up, focus inside the bar, or the top of the page
  * brings it back. The first row — drawer toggle, location, lens chips —
  * never moves. Only the reader's own scrolling counts: a place the app puts
@@ -108,10 +108,11 @@ export function useTopbarTuck(ref: RefObject<HTMLElement>, enabled: boolean): vo
     };
   }, [ref, enabled]);
 
-  // The band's bottom hairline fades in over the first 16px of scroll. Where
-  // scroll-driven animations run, CSS does it alone (see .topbar::after);
-  // elsewhere a 16px sentinel at the top of the page flips data-scrolled
-  // once it has scrolled out, and the hairline transitions in.
+  // The band is solid at the top of the page and turns into a veil as it
+  // scrolls. Where scroll-driven animations run, CSS does it alone (see
+  // .topbar::after); elsewhere a 16px sentinel at the top of the page flips
+  // data-scrolled once it has scrolled out, and the solid sheet transitions
+  // away.
   useEffect(() => {
     const bar = ref.current;
     if (!enabled || !bar) return;
