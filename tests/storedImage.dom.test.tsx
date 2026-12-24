@@ -175,6 +175,18 @@ describe("stored image tiles", () => {
     );
   });
 
+  it("tries again by itself when the connection comes back", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    renderCard(memoWith([image("offline")]));
+    await screen.findByRole("button", { name: "Couldn’t load image. Retry" });
+    fireEvent(window, new Event("online"));
+    expect(await screen.findByRole("button", { name: /^View image/ })).toBeTruthy();
+    // Loaded: the next time around there is nothing to retry.
+    const requests = fetchMock.mock.calls.length;
+    fireEvent(window, new Event("online"));
+    expect(fetchMock).toHaveBeenCalledTimes(requests);
+  });
+
   it("keeps the failed tile up while retrying, says so, and holds even a fast second failure", async () => {
     const user = userEvent.setup();
     fetchMock.mockResolvedValue(new Response("{}", { status: 503, headers: { "Content-Type": "application/json" } }));

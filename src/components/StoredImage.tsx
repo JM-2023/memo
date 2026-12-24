@@ -208,6 +208,14 @@ export function useStoredImage(image: MemoImage, sizing: ImageSizing, ref: RefOb
     setAttempt((value) => value + 1);
   }, []);
 
+  // What failed for want of a connection is tried again when it returns.
+  const failed = state.status === "error" && mode !== "ghost";
+  useEffect(() => {
+    if (!failed) return;
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [failed, retry]);
+
   return { src: state.src, status: state.status, arriving: state.arriving, retrying, retry, onDecodeError };
 }
 

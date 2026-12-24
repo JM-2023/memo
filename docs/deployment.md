@@ -237,7 +237,7 @@ see the official [D1 pricing](https://developers.cloudflare.com/d1/platform/pric
 and [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) pages for
 current values. Images are stored as their encrypted bytes, so a 900 KB image costs about
 900 KB plus its preview; watch D1 storage if the notebook is image-heavy. The
-[Storage](guide.md#storage) view in the notebook menu shows the database's size against
+[Storage](guide.md#storage) section of Settings shows the database's size against
 that ceiling and every stored image by size, so the largest ones and old Trash are easy to
 find and clear.
 
