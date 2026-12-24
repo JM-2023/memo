@@ -2,7 +2,8 @@ import { Hash, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { policyProblemText } from "../lib/accessCopy";
 import { normalizePolicy, policyAllows, policyProblem, type AccessPolicy, type ReadRule, type WriteRule } from "../lib/accessPolicy";
-import { addDays, dateKey, dateKeyOf, formatTime } from "../lib/dates";
+import { addDays, dateKeyOf, formatTime } from "../lib/dates";
+import { useToday } from "../hooks/useToday";
 import { useI18n } from "../lib/i18n";
 import { isValidTagPath, tagMatches, tagsOf } from "../lib/tags";
 import type { Memo } from "../lib/types";
@@ -246,6 +247,7 @@ const LIFETIMES = [7, 30, 90, 365] as const;
 /** What an assistant may do with this key. The footer counts the memos the choices open, as they change. */
 export function AccessKeyForm({ initial, accessId, memos, knownTags, busy, submitLabel, onDirty, onCancel, onSubmit }: AccessKeyFormProps) {
   const { count, locale, tr } = useI18n();
+  const today = useToday();
   const tagChoices = useMemo(() => withParents(knownTags), [knownTags]);
   const [name, setName] = useState(initial.name);
   const [policy, setPolicy] = useState(initial.policy);
@@ -377,7 +379,7 @@ export function AccessKeyForm({ initial, accessId, memos, knownTags, busy, submi
                 id={sinceId}
                 className="prompt-input access-input"
                 type="date"
-                max={dateKey(new Date())}
+                max={today}
                 value={policy.since === null ? "" : dateKeyOf(policy.since)}
                 onChange={(event) => {
                   const [year, month, day] = event.target.value.split("-").map(Number);

@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
     subgraph device["Your device"]
-        ui["React 18 app<br>encrypts and decrypts"]
+        ui["React 19 app<br>encrypts and decrypts"]
         idb[("IndexedDB<br>sealed snapshot<br>+ vector index")]
         wasm["Embedding model<br>(WebAssembly, optional)"]
         ui <--> idb
@@ -47,6 +47,18 @@ Pages compiles it on deploy. For Workers, `npm run build:worker` has Wrangler do
 compilation, and [`wrangler.example.toml`](../wrangler.example.toml) puts the result behind
 Cloudflare's asset router. There is no second list of routes to keep.
 `tests/workerDeployment.test.ts` runs that template as it stands.
+
+**App is an order of hooks.** Each file in `src/app/` owns one concern and returns what it
+makes; `App.tsx` calls them in order, passes each the results it reads, and lays out the page.
+[React Compiler](https://react.dev/learn/react-compiler) memoizes the build, and the tests run
+its output. It skips a component it cannot follow, and a few here read refs while rendering.
+Two things follow from it: a value that changes with the clock comes from a hook
+(`useToday`), and an object made only for its identity has to contain what should renew it.
+
+**The stylesheet has two layers.** [`app.css`](../src/styles/app.css) loads one file per part
+of the interface into the layer `app`, and `still.css`, what reduced motion changes, into the
+layer `still` after it. A rule there wins whatever its specificity, so neither needs
+`!important`. A stylesheet outside the layers would win over both.
 
 How the notebook is encrypted is described in [Security](security.md).
 
@@ -90,6 +102,7 @@ src/app/         What App is made of: one hook per concern (session, lens, navig
 src/components/  Feed, composer, sidebar, dialogs, share card, semantic panel
 src/hooks/       Outbox, semantic search, sheets, drawers, modal a11y, reduced motion
 src/lib/         Encryption, access rules, sync, cache, outbox, search, tags, Markdown, stats, motion, model loader/runtime
+src/styles/      app.css and the sheets it loads; shareCard.css, which also styles the exported picture
 scripts/         Passcode hashing, the MCP server's build and the build-output verifier
 tests/           Unit and DOM tests   ·   tests-workers/  runtime + migration tests
 docs/            Guide, AI access, security, deployment, design notes, demo notebook, screenshots

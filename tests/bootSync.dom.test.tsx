@@ -5,8 +5,9 @@ import { workspaceStorage } from "../src/lib/workspaceStorage";
 
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
+import { lazyLoaders } from "../src/components/lazyDialogs";
 import { TipProvider } from "../src/components/Tip";
 import { ApiError, AuthRequiredError, type BootstrapResponse, type SyncResponse } from "../src/lib/api";
 import type { SealedSnapshotHandle, Snapshot } from "../src/lib/cache";
@@ -15,6 +16,9 @@ import type { Memo, TagMeta } from "../src/lib/types";
 import type { PurgedMemo } from "../src/lib/syncState";
 
 workspaceSession();
+
+// Two tests below race the retry clock while they open Settings: its chunk has to be there already.
+beforeAll(async () => void (await lazyLoaders.settings()), 60_000);
 
 type ApplyChanges = (memos: readonly Memo[], purged: readonly PurgedMemo[], tags: readonly TagMeta[], cursor: number) => void;
 

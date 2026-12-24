@@ -213,7 +213,7 @@ npm run worker:dev
 ```
 
 Open <http://localhost:8788>, choose a passcode, and save the recovery code. To look around
-with something in it, import the [demo notebook](docs/demo/notebook.json) from the notebook menu.
+with something in it, import the [demo notebook](docs/demo/notebook.json) from **Settings → General**.
 
 ### Put it online
 

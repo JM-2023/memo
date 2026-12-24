@@ -129,7 +129,12 @@ export function useFeed({ records, lens, review, editing, memoActions, selection
   // their results watched the feed truncate to one page under them and the
   // browser clamp their scroll into whatever was left.
   const feedQueryKey = view === "trash" ? `trash:${trashSearch}` : feedQuery;
-  const feedWindowKey = useMemo(() => ({}), [view, activeTag, activeDay, statsDrilldown, feedQueryKey, filters, sortKey, semanticOn]);
+  // (The key holds the lenses, though only its identity is read: an empty one
+  // is the same object forever to React Compiler.)
+  const feedWindowKey = useMemo(
+    () => ({ view, activeTag, activeDay, statsDrilldown, feedQueryKey, filters, sortKey, semanticOn }),
+    [view, activeTag, activeDay, statsDrilldown, feedQueryKey, filters, sortKey, semanticOn]
+  );
   const [renderWindow, setRenderWindow] = useState<FeedWindow<object>>({ key: {}, cap: FEED_PAGE });
   // Resolve a stale generation synchronously during render. An effect would
   // reconcile the previous, potentially huge window once before shrinking it.

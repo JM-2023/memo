@@ -1,7 +1,7 @@
 import { ChevronDown, NotebookPen } from "lucide-react";
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
-import { dateKey } from "../lib/dates";
 import { DEMO_MODE, resetDemo } from "../lib/demo";
+import { useToday } from "../hooks/useToday";
 import { useI18n } from "../lib/i18n";
 import { loadPeriod, persistPeriod } from "../lib/sidebarMemory";
 import { dayKeyOf, rangeStats, totalStats, type PeriodKind } from "../lib/stats";
@@ -227,7 +227,7 @@ function SidebarView(props: SidebarProps) {
     page && stats ? { strong: `${count(stats.memoCount, "memo")} · ${count(stats.wordSum, "character")}`, text: page.label } : null;
   // A page with nothing on it says so in one line instead of two zeros.
   // "This week" while the page holds today; a page paged back to is "that".
-  const todayKey = dateKey(new Date());
+  const todayKey = useToday();
   const onToday = page !== null && page.start <= todayKey && todayKey <= page.end;
   const names = PERIOD_NAMES[period];
   const periodEmpty = stats !== null && stats.memoCount === 0;

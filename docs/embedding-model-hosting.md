@@ -12,9 +12,9 @@ Implementation map:
 | IndexedDB freeze (logout-cleared) | `src/lib/modelStore.ts`               |
 | Mirror chain + SHA-256 verify    | `src/lib/modelLoader.ts`               |
 | transformers.js wiring + self-test | `src/lib/modelRuntime.ts`            |
-| Download/import/export dialog    | `src/components/ModelSettingsModal.tsx`|
+| Download/import/export pane      | `src/components/settings/SemanticPane.tsx` |
 | Sealed vector index (logout-wiped) | `src/lib/semanticIndex.ts`           |
-| Feed integration                 | `src/hooks/useSemanticSearch.ts`, `App.tsx` |
+| Feed integration                 | `src/hooks/useSemanticSearch.ts`, `src/app/useSemanticState.ts` |
 | WASM copy + stray prune          | `vite.config.ts`                       |
 | Build assertions                 | `scripts/verify-pages-output.mjs`      |
 | CSP for mirrors + wasm           | `functions/_middleware.ts`             |

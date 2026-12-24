@@ -1,6 +1,5 @@
 import { Component, lazy, type ReactNode, Suspense } from "react";
 
-/** Stable per-App action surface — what keeps FeedItem memoization honest. */
 /* Dialogs opened on demand ship as their own chunks, fetched in idle time
    after start-up so opening one stays instant. */
 export const lazyLoaders = {

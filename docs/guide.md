@@ -4,7 +4,8 @@ Everything the notebook can do. The pictures use a fictional [demo notebook](dem
 
 ## Capture
 
-The composer sits at the top of the feed and stays out of the way. Type, tag,
+The composer sits at the top of the feed and stays out of the way: on a phone it is
+one line until you tap it, and a button brings it back from further down. Type, tag,
 send. Tag autocomplete offers the paths you already use, so a notebook does not
 quietly grow three spellings of the same idea.
 
@@ -137,8 +138,8 @@ All timestamps are stored in UTC and rendered in the reader's local time zone.
 
 ## Storage
 
-A D1 database on the Free plan stops accepting writes at 500 MB, so the notebook menu
-has a **Storage** view that shows how close it is. The figure is the size D1 itself
+A D1 database on the Free plan stops accepting writes at 500 MB, so **Settings →
+Storage** shows how close it is. The figure is the size D1 itself
 reports for the database file, set against the ceiling and split by what fills it:
 images, memo text, Trash, and everything else (indexes and sync history). Text and
 images are measured as stored — sealed memos count their ciphertext, attachments their
@@ -163,11 +164,16 @@ or save the PNG.
 
 ![The share dialog rendering a quote memo as a cream card with a dateline](screenshots/share-card.png)
 
-## Appearance
+## Settings and appearance
+
+Everything there is to set is in one panel, opened from the notebook menu at the foot of
+the sidebar: general, daily review, semantic search, security, AI access and storage. On a
+phone it fills the screen, one section at a time.
 
 Light, dark, or follow the system. English or Simplified Chinese, remembered per
 browser. The layout collapses to a single column with a drawer on phones (swipe from
-the edge to open it). With *Reduce motion* turned on in the system, slides and morphs
+the edge to open it), search folds to an icon, and menus and dialogs come up from the
+bottom edge. With *Reduce motion* turned on in the system, slides and morphs
 become short dissolves rather than disappearing outright, so nothing changes without
 a cue. Dialogs trap focus and return it, and results are announced to screen readers.
 

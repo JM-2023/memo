@@ -1,6 +1,6 @@
 # AI access
 
-**AI access** in the notebook menu makes access keys for assistants that speak
+**Settings → AI access** makes access keys for assistants that speak
 [MCP](https://modelcontextprotocol.io/), such as Claude Code and Claude Desktop. Each key
 has its own rules, and the form counts the memos they open while you choose them.
 

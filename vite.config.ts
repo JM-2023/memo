@@ -54,8 +54,15 @@ function copyOrtRuntime(): Plugin {
   };
 }
 
+/**
+ * React Compiler remembers what a component made for as long as its inputs
+ * stand. It leaves alone what it cannot follow (a ref read while rendering, a
+ * try/finally), so nothing depends on it. The tests run its output too.
+ */
+export const reactWithCompiler = () => react({ babel: { plugins: ["babel-plugin-react-compiler"] } });
+
 export default defineConfig({
-  plugins: [react(), copyOrtRuntime()],
+  plugins: [reactWithCompiler(), copyOrtRuntime()],
   define: {
     __ORT_WASM_BASE__: JSON.stringify(ORT_WASM_BASE)
   },
