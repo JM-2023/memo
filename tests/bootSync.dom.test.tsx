@@ -264,7 +264,8 @@ describe("cold start", () => {
 
     expect(await screen.findByText("memo-1 original")).toBeTruthy();
     expect(mocks.bootstrap.mock.calls).toEqual([[], ["cursor-1", 10], ["cursor-1", 10], ["cursor-1", 10], ["cursor-2", 10]]);
-    expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+    // The line folds away with its button inert, then goes.
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Retry" })).toBeNull());
   });
 });
 

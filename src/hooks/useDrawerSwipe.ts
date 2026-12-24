@@ -55,7 +55,7 @@ function stretched(dx: number): number {
  * drawer open) and the closing one, and cancelling it hands the
  * element straight back to its classes.
  */
-export function useDrawerSwipe(drawerRef: RefObject<HTMLElement>, backdropRef: RefObject<HTMLElement>, open: boolean, onClose: () => void): void {
+export function useDrawerSwipe(drawerRef: RefObject<HTMLElement | null>, backdropRef: RefObject<HTMLElement | null>, open: boolean, onClose: () => void): void {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 

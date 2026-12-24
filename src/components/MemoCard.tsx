@@ -354,7 +354,7 @@ const SELECT_RING_MAX_MS = 90;
  * ring land at once on the cap, and a review masthead above the list
  * shifted the count by one. Rendered inside the feed; draws nothing.
  */
-export function SelectRingStagger({ active, feedRef }: { active: boolean; feedRef: RefObject<HTMLElement> }) {
+export function SelectRingStagger({ active, feedRef }: { active: boolean; feedRef: RefObject<HTMLElement | null> }) {
   useLayoutEffect(() => {
     const feed = feedRef.current;
     if (!active || !feed) return;

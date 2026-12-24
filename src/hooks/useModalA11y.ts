@@ -174,7 +174,7 @@ interface ModalA11yOptions {
   enabled?: boolean;
   onEscape?: () => void;
   escapeDisabled?: boolean;
-  initialFocusRef?: RefObject<HTMLElement>;
+  initialFocusRef?: RefObject<HTMLElement | null>;
   /** Permit focus in a body portal owned by this surface, such as a menu. */
   allowOutsideSelector?: string;
   /** Keep an outside branch interactive, such as a drawer backdrop. */

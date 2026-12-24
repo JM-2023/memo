@@ -1985,7 +1985,10 @@ export default function App() {
       job.failures += 1;
       if (job.failures >= BOOTSTRAP_FAILED_AFTER) setBootstrapLoad((load) => (load && !load.failed ? { ...load, failed: true } : load));
       const delay = Math.min(BOOTSTRAP_RETRY_MAX_MS, 1_000 * 2 ** Math.min(job.failures - 1, 5));
-      job.timer = window.setTimeout(() => void pumpBootstrapRef.current(), delay);
+      job.timer = window.setTimeout(() => {
+        job.timer = 0;
+        void pumpBootstrapRef.current();
+      }, delay);
     } finally {
       job.running = false;
       // A passcode change renews the session epoch, which parks a page still
@@ -2011,8 +2014,10 @@ export default function App() {
     return bootstrapJobRef.current !== job || job.failures === 0;
   }, []);
 
+  // A page that just failed has its own retry waiting: coming back here must
+  // not cut that backoff short.
   useEffect(() => {
-    if (phase === "ready" && !changingPasscode) void pumpBootstrapRef.current();
+    if (phase === "ready" && !changingPasscode && !bootstrapJobRef.current?.timer) void pumpBootstrapRef.current();
   }, [phase, changingPasscode]);
 
   useEffect(() => {

@@ -26,7 +26,7 @@ const JUMP_HOLD = 300;
  * reduced motion both are fades: the row fades out and the band closes up
  * behind it at once, and back.
  */
-export function useTopbarTuck(ref: RefObject<HTMLElement>, enabled: boolean): void {
+export function useTopbarTuck(ref: RefObject<HTMLElement | null>, enabled: boolean): void {
   useEffect(() => {
     const bar = ref.current;
     if (!enabled || !bar) return;

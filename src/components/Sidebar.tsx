@@ -92,7 +92,7 @@ const GLIDE_EASING = EASE_OUT;
  * at once instead of the glide: the old mark fades where it was while the
  * new one fades in on its row, and nothing travels.
  */
-function useSelectionGlide(rootRef: RefObject<HTMLElement>, place: string | null) {
+function useSelectionGlide(rootRef: RefObject<HTMLElement | null>, place: string | null) {
   const placeRef = useRef(place);
   // Set by a render that moved the place: the mark's rect and look as painted.
   const moveRef = useRef<{ from: DOMRect | null; radius: string; tint: string } | null>(null);

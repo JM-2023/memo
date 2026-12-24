@@ -215,7 +215,7 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (c
 /** Folds away with what decides whether it applies. */
 function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <div className={`review-tagbox${open ? " is-open" : ""}`} ref={(node) => node?.toggleAttribute("inert", !open)}>
+    <div className={`review-tagbox${open ? " is-open" : ""}`} inert={!open}>
       <div>
         <div className="access-fold">{children}</div>
       </div>

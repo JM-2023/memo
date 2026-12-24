@@ -134,7 +134,7 @@ export interface OverlayExit {
  * the reduced-motion dissolve and a flung sheet's own pace both line up; an
  * exit begun mid-entrance carries on from the painted frame.
  */
-export function useOverlayExit(overlayRef: RefObject<HTMLElement>, fallbackMs = OVERLAY_EXIT_MS): OverlayExit {
+export function useOverlayExit(overlayRef: RefObject<HTMLElement | null>, fallbackMs = OVERLAY_EXIT_MS): OverlayExit {
   const reducedMotion = useReducedMotion();
   const [closing, setClosing] = useState(false);
   const closingRef = useRef(false);

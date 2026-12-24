@@ -84,9 +84,9 @@ export interface AttachmentTilesOptions {
   isLocked: () => boolean;
   notes: AttachmentNotes;
   /** The editor's root, field and Add image button: where focus goes from a removed tile. */
-  rootRef: RefObject<HTMLElement>;
-  areaRef: RefObject<HTMLTextAreaElement>;
-  addImageRef: RefObject<HTMLButtonElement>;
+  rootRef: RefObject<HTMLElement | null>;
+  areaRef: RefObject<HTMLTextAreaElement | null>;
+  addImageRef: RefObject<HTMLButtonElement | null>;
   mountedRef: { readonly current: boolean };
   /** Raises the "Removed the image" toast with its Undo (see EditorProps.onNotice). */
   onNotice?: (text: string, action?: { label: string; run: () => void }) => void;

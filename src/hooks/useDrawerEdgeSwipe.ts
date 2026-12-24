@@ -61,7 +61,7 @@ function offsetFor(dx: number, width: number): number {
  * browser from scrolling the page meanwhile. Under reduced motion the drag
  * still follows the finger, and the release dissolves instead of sliding.
  */
-export function useDrawerEdgeSwipe(drawerRef: RefObject<HTMLElement>, backdropRef: RefObject<HTMLElement>, open: boolean, enabled: boolean, onOpen: () => void): void {
+export function useDrawerEdgeSwipe(drawerRef: RefObject<HTMLElement | null>, backdropRef: RefObject<HTMLElement | null>, open: boolean, enabled: boolean, onOpen: () => void): void {
   const onOpenRef = useRef(onOpen);
   onOpenRef.current = onOpen;
 

@@ -62,7 +62,7 @@ export function ChangePasscode({ onClose, onDone, onAuthLost, closeSignal }: Cha
   const titleId = useId();
   const leadId = useId();
   const baseId = useId();
-  const fieldRefs: Record<Field, RefObject<HTMLInputElement>> = {
+  const fieldRefs: Record<Field, RefObject<HTMLInputElement | null>> = {
     current: useRef<HTMLInputElement>(null),
     next: useRef<HTMLInputElement>(null),
     confirm: useRef<HTMLInputElement>(null)

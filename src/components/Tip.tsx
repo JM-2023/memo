@@ -222,7 +222,7 @@ export function TipProvider({ children }: { children: ReactNode }) {
   const api = useMemo(() => ({ show, hide, bind }), [show, hide, bind]);
 
   return (
-    <TipContext.Provider value={api}>
+    <TipContext value={api}>
       {children}
       {createPortal(
         <div
@@ -239,6 +239,6 @@ export function TipProvider({ children }: { children: ReactNode }) {
         </div>,
         document.body
       )}
-    </TipContext.Provider>
+    </TipContext>
   );
 }
