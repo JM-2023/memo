@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { groupDuplicates, linkKey, linksOf } from "../src/lib/duplicates";
 import { EMBEDDING_DIM } from "../src/lib/modelRuntime";
 import type { SemanticIndex, SemanticRow } from "../src/lib/semanticIndex";
@@ -197,7 +197,11 @@ describe("findSimilarPairs", () => {
   it("keeps what it found: a later index only compares the memos that are new or changed", async () => {
     const entries = clusteredNotebook(300);
     const first = memoVectorsOf(indexOf(entries));
+    // The search looks at the clock as it goes: how often is how much it did,
+    // whatever the machine's speed.
+    const clock = vi.spyOn(performance, "now");
     expectExact(await findSimilarPairs(first, { floor: 0.9 }), first, 0.9);
+    const whole = clock.mock.calls.length;
     expect(knownSimilarPairs(first, 0.9)).toEqual(await findSimilarPairs(first, { floor: 0.9 }));
 
     // m0 is edited into a copy of m7, m3 is trashed, two memos arrive (one a
@@ -206,14 +210,16 @@ describe("findSimilarPairs", () => {
     next.push(["late-copy", [entries[11][1][0].slice()]], ["late", clusteredNotebook(1, 99, "late")[0][1]]);
     const second = memoVectorsOf(indexOf(next));
     expect(knownSimilarPairs(second, 0.9)).toBeNull();
-    let progressed = false;
-    const found = await findSimilarPairs(second, { floor: 0.9, onProgress: () => (progressed = true) });
+    clock.mockClear();
+    const found = await findSimilarPairs(second, { floor: 0.9 });
+    const later = clock.mock.calls.length;
+    clock.mockRestore();
     expectExact(found, second, 0.9);
     expect(found!.some((pair) => pair.a === "m0" && pair.b === "m7" && pair.score > 0.999)).toBe(true);
     expect(found!.some((pair) => pair.a === "m11" && pair.b === "late-copy")).toBe(true);
     expect(found!.some((pair) => pair.a === "m3" || pair.b === "m3")).toBe(false);
-    // Three memos against three hundred fit in one slice: nothing to report.
-    expect(progressed).toBe(false);
+    // Three memos against three hundred, not three hundred against each other.
+    expect(later).toBeLessThan(whole / 10);
   });
 
   it("stays exact as a small notebook grows big enough for fitted directions", async () => {

@@ -52,8 +52,8 @@ of your conversation.
 
 ### Hand it over
 
-**Settings → AI access** makes the key. The MCP server is one file that runs on your
-own computer with Node.js 20 or later, whichever assistant you use:
+**Settings → AI access** makes the key. The MCP server is one file that runs on your own
+computer with Node.js 20 or later, whichever assistant you use:
 
 ```bash
 curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs

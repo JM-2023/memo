@@ -133,6 +133,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // As a closing page does: a reading place still waiting to be saved would
+  // land in the next test's storage.
+  window.dispatchEvent(new Event("pagehide"));
   cleanup();
   delete (Element.prototype as Element & { getAnimations?: () => Animation[] }).getAnimations;
   vi.unstubAllGlobals();
@@ -483,7 +486,8 @@ describe("trash search", () => {
     expect(document.activeElement).not.toBe(search);
 
     await user.type(search, "nothing like it");
-    expect(await screen.findByText("No matching memos in Trash")).toBeTruthy();
+    // Read out as well, once typing settles.
+    expect(await screen.findByText("No matching memos in Trash", { selector: ".feed-empty-title" })).toBeTruthy();
   });
 });
 
