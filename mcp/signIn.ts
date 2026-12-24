@@ -28,9 +28,10 @@ h1{margin:0 0 8px;font-size:20px;line-height:1.35}
 p{margin:0 0 14px;color:var(--soft)}
 label{display:block;margin:18px 0 6px;font-weight:600}
 input{width:100%;padding:10px 12px;font:16px ui-monospace,Menlo,monospace;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:10px}
+input~p{margin:10px 0 0}
 .warn{color:var(--warn)}
 .row{display:flex;align-items:center;gap:18px;margin-top:18px}
-button,.go{padding:10px 20px;font:600 15px/1.4 inherit;font-family:inherit;color:var(--on);background:var(--leaf);border:0;border-radius:10px;cursor:pointer;text-decoration:none}
+button,.go{padding:10px 20px;font:inherit;font-weight:600;color:var(--on);background:var(--leaf);border:0;border-radius:10px;cursor:pointer;text-decoration:none}
 a{color:var(--soft)}
 :focus-visible{outline:2px solid var(--leaf);outline-offset:2px}`;
 

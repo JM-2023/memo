@@ -714,6 +714,9 @@ describe("away from the user's computer", () => {
       const refused = await submit(moved, accessKeyString(key, ORIGIN)!);
       expect(refused.status).toBe(400);
       expect(await refused.text()).not.toContain("evil");
+      const unproven = new URL(page);
+      unproven.searchParams.delete("code_challenge");
+      expect((await fetch(unproven, { redirect: "manual" })).status).toBe(400);
 
       const register = (uri: string) => fetch(new URL("/api/mcp/register", ORIGIN), { method: "POST", body: JSON.stringify({ redirect_uris: [uri] }) });
       for (const uri of ["http://notes.example/", "javascript:alert(1)", "https://claude.ai@evil.example/", "app://back", "nonsense"]) expect((await register(uri)).status, uri).toBe(400);

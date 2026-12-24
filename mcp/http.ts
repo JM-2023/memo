@@ -151,15 +151,13 @@ async function authorize(request: Request, options: RemoteOptions, origin: strin
   const id = query.get("client_id") ?? "";
   const redirect = query.get("redirect_uri") ?? "";
   const client = readClientId(id);
-  // Nothing goes to an address this client never registered, not even an error.
-  if (!client?.redirects.includes(redirect)) return errorPage(zh);
   const state = query.get("state");
   const challenge = query.get("code_challenge") ?? "";
-  const refuse = (error: string) => backTo(redirect, { error, state, iss: origin });
-  if (query.get("response_type") !== "code" || query.get("code_challenge_method") !== "S256" || !/^[\w-]{43}$/.test(challenge)) {
-    return Response.redirect(refuse("invalid_request"), 302);
+  // Anyone can register any address, so nobody is sent to one without a click, not even with an error.
+  if (!client?.redirects.includes(redirect) || query.get("response_type") !== "code" || query.get("code_challenge_method") !== "S256" || !/^[\w-]{43}$/.test(challenge)) {
+    return errorPage(zh);
   }
-  const asking: Asking = { zh, name: client.name, redirect, action: `${url.pathname}${url.search}`, cancel: refuse("access_denied") };
+  const asking: Asking = { zh, name: client.name, redirect, action: `${url.pathname}${url.search}`, cancel: backTo(redirect, { error: "access_denied", state, iss: origin }) };
   if (request.method === "GET") return signInPage(asking);
 
   const from = request.headers.get("Origin");
