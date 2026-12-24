@@ -142,7 +142,7 @@ has a **Storage** view that shows how close it is. The figure is the size D1 its
 reports for the database file, set against the ceiling and split by what fills it:
 images, memo text, Trash, and everything else (indexes and sync history). Text and
 images are measured as stored — sealed memos count their ciphertext, attachments their
-base64 original plus feed preview — with `octet_length`, which reads sizes from the
+original plus feed preview — with `octet_length`, which reads sizes from the
 record header, so opening the view costs one row read per memo and per image and
 loads no image data.
 

@@ -3,6 +3,7 @@
 // what this file shapes is ciphertext plus the dates and ids around it.
 
 import { isSealedBytes, isSealedMeta, MAX_SEALED_IMAGE_CHARS, MAX_SEALED_THUMB_CHARS, SEALED_FORMAT } from "../../../src/lib/sealed";
+import { DATA_FROM_HEX_SQL, dataPieces, THUMB_FROM_HEX_SQL, thumbHex } from "./imageBytes";
 import { apiError } from "./response";
 
 export interface MemoRow {
@@ -183,9 +184,20 @@ export function insertImage(
 ): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO memo_images (id, memo_id, ord, mime, bytes, format, sealed_meta, data_base64, thumb_base64, created_at)
-       SELECT ?, ?, ?, '${SEALED_MIME}', ?, '${SEALED_FORMAT}', ?, ?, ?, ?
+      `INSERT INTO memo_images (id, memo_id, ord, mime, bytes, format, sealed_meta, data_base64, data, thumb, created_at)
+       SELECT ?, ?, ?, '${SEALED_MIME}', ?, '${SEALED_FORMAT}', ?, '', ${DATA_FROM_HEX_SQL}, ${THUMB_FROM_HEX_SQL}, ?
        WHERE EXISTS (SELECT 1 FROM memos WHERE id = ? AND mutation_token = ?)`
     )
-    .bind(image.id, memoId, ord, base64Bytes(image.data), image.meta, image.data, image.thumb, createdAt, memoId, mutationToken);
+    .bind(
+      image.id,
+      memoId,
+      ord,
+      base64Bytes(image.data),
+      image.meta,
+      ...dataPieces(image.data),
+      thumbHex(image.thumb),
+      createdAt,
+      memoId,
+      mutationToken
+    );
 }

@@ -60,8 +60,9 @@ npx wrangler pages secret put APP_PASSWORD_HASH
 npm run deploy
 ```
 
-Later releases are `npm run deploy`, plus `npm run db:migrate:remote` when a new
-migration file exists.
+Later releases are `npm run deploy`, after `npm run db:migrate:remote` when there is a new
+migration file. The release you are running keeps working on the migrated database in
+between.
 
 <details>
 <summary><strong>Pages routing and cache notes</strong></summary>
@@ -156,17 +157,21 @@ file is plain text for as long as you keep it.
 Images are compressed in the browser to WebP (JPEG fallback; PNG when a transparent
 image fits), limited to 1600px on the longest edge — images longer than 2:1, such as
 scrolling screenshots, to 1280px on the short edge and 6 megapixels instead — and
-900 KB per file, and stored base64-encoded in D1 alongside a feed preview of at most
-140 KB — so no R2 bucket is required. A memo holds up to nine stored images and
-40,000 characters. External HTTPS image links are displayed remotely and consume no
-storage.
+900 KB per file, and stored in D1 alongside a feed preview of at most 140 KB — so no R2
+bucket is required. A memo holds up to nine stored images and 40,000 characters. External
+HTTPS image links are displayed remotely and consume no storage.
 
 Cloudflare's Free plan currently includes 5 million D1 rows read per day, 100,000 rows
 written per day, 5 GB of D1 storage per account, and a 500 MB maximum per database —
 see the official [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)
 and [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) pages for
-current values. Base64 inflates binary size by about a third, so a 900 KB image costs
-roughly 1.2 MB before database overhead; watch D1 storage if the notebook is
-image-heavy. The [Storage](guide.md#storage) view in the notebook menu shows the database's
-size against that ceiling and every stored image by size, so the largest ones and old
-Trash are easy to find and clear.
+current values. Images are stored as their encrypted bytes, so a 900 KB image costs about
+900 KB plus its preview; watch D1 storage if the notebook is image-heavy. The
+[Storage](guide.md#storage) view in the notebook menu shows the database's size against
+that ceiling and every stored image by size, so the largest ones and old Trash are easy to
+find and clear.
+
+Releases up to 3.0.1 stored images as base64 text, a third larger. Those images keep
+working, and an open notebook converts them by itself, one with every sync, until none is
+left. Release 3.0.1 cannot show an image stored as bytes, so going back to it means
+restoring the database with Time Travel as well.

@@ -31,12 +31,15 @@ import m0005 from "../migrations/0005_auth_state.sql";
 import m0006 from "../migrations/0006_image_thumbs.sql";
 import m0007 from "../migrations/0007_bootstrap_created_order.sql";
 import m0008 from "../migrations/0008_end_to_end_encryption.sql";
+import m0009 from "../migrations/0009_binary_images.sql";
 
 declare const self: ServiceWorkerGlobalScope;
 /** Set by scripts/build-demo.mjs: the hashed URL of sql.js's WebAssembly. */
 declare const SQL_WASM_URL: string;
 
-const MIGRATIONS = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008];
+const MIGRATIONS = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008, m0009];
+/** The schema of a notebook saved before the demo wrote its version down. */
+const UNVERSIONED_SCHEMA = 8;
 
 // ---------------------------------------------------------------------------
 // Persistence: one IndexedDB record holds the database file and whether the
@@ -125,6 +128,12 @@ function open(SQL: SqlJsStatic, file: Uint8Array | null, secret: string, signedI
   return box;
 }
 
+/** Bring the schema up to date; the database file remembers in user_version how far it got. */
+function migrate(sqlite: Database, from: number): void {
+  for (const migration of MIGRATIONS.slice(from)) sqlite.exec(migration);
+  sqlite.exec(`PRAGMA user_version = ${MIGRATIONS.length}`);
+}
+
 /** The demo notebook, moved forward so its last day is today and its weeks lead up to now. */
 function shiftedNotebook(): typeof notebook {
   const stamps = notebook.memos.map((entry) => Date.parse(entry.createdAt)).filter(Number.isFinite);
@@ -158,7 +167,7 @@ async function respond(box: Sandbox, request: Request, waitUntil: (promise: Prom
  */
 async function seed(SQL: SqlJsStatic): Promise<Sandbox> {
   const box = open(SQL, null, randomSecret(), false);
-  for (const migration of MIGRATIONS) box.sqlite.exec(migration);
+  migrate(box.sqlite, 0);
   const outside = self.fetch;
   // A host name that may set a passcode in the app (functions/api/auth/setup.ts).
   self.fetch = (input, init) => respond(box, new Request(new URL(String(input), "http://localhost"), init), () => undefined);
@@ -175,8 +184,14 @@ async function seed(SQL: SqlJsStatic): Promise<Sandbox> {
 async function load(): Promise<Sandbox> {
   const SQL = await loadSqlJs();
   const saved = await readSaved().catch(() => null);
-  if (saved?.file && saved.secret) return open(SQL, saved.file, saved.secret, saved.signedIn);
-  return seed(SQL);
+  if (!saved?.file || !saved.secret) return seed(SQL);
+  const box = open(SQL, saved.file, saved.secret, saved.signedIn);
+  const schema = Number(box.sqlite.exec("PRAGMA user_version")[0].values[0][0]) || UNVERSIONED_SCHEMA;
+  if (schema < MIGRATIONS.length) {
+    migrate(box.sqlite, schema);
+    await persist(box);
+  }
+  return box;
 }
 
 function ready(): Promise<Sandbox> {

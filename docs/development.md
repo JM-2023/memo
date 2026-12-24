@@ -34,6 +34,14 @@ frozen review batch are per-device furniture in `localStorage`; they are outside
 sync pipeline by design. Logout clears the ones that name tags or memos (saved
 filters, review settings and batch) and keeps display preferences such as sort order.
 
+**Images are bytes in D1, and base64 on the wire.** `memo_images.data` and `thumb` hold
+the sealed bytes. The client sends and exports them as base64, and D1 would pass a BLOB as
+a JSON array of numbers, so the server binds them with `unhex(?)` and reads them with
+`hex()`: for a 1 MB image that is 7 ms of CPU instead of 54 to write, and 10 instead of 26
+to read. A row written before migration 0009 still has its text in `data_base64`, and
+`data` is NULL; `/api/sync` converts one of them after each answer
+([`imageBytes.ts`](../functions/api/_utils/imageBytes.ts)).
+
 How the notebook is encrypted is described in [Security](security.md).
 
 ## Scripts
@@ -65,7 +73,7 @@ migration to an isolated D1 binding, so migrations are exercised on every run.
 functions/api/   Pages Functions: auth, memos, images, tags, sync, storage, export/import,
                  e2ee (the upgrade), access (AI keys), agent (what the MCP server calls)
 mcp/             The MCP server: fetches, decrypts and offers tools within a key's rules
-migrations/      D1 schema history (0001 … 0008)
+migrations/      D1 schema history (0001 … 0009)
 src/components/  Feed, composer, sidebar, dialogs, share card, semantic panel
 src/hooks/       Outbox, semantic search, sheets, drawers, modal a11y, reduced motion
 src/lib/         Encryption, access rules, sync, cache, outbox, search, tags, Markdown, stats, motion, model loader/runtime
