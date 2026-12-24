@@ -164,10 +164,19 @@ once, on the same release.
    hostname under **Custom domains** in the Pages project, and keep the project itself for a
    while. Its `*.pages.dev` address goes on redirecting to your hostname.
 
-To go back, remove the hostname from the Worker (**Settings → Domains & Routes**) and add it
-again under **Custom domains** in the Pages project, which still has its last deployment and
-its secrets. Swap the two config files before the next `npm run deploy:pages`. The memos
-written in between are in the same database; devices sign in once more.
+A route does the same without touching the hostname's DNS record, and keeps Pages one step
+away. The Worker answers first for as long as the route exists; delete it and Pages answers
+again:
+
+```toml
+routes = [{ pattern = "notes.example.com/*", zone_name = "example.com" }]
+```
+
+To go back from a custom domain, remove the hostname from the Worker (**Settings → Domains &
+Routes**) and add it again under **Custom domains** in the Pages project, which still has
+its last deployment and its secrets. Swap the two config files before the next `npm run
+deploy:pages`. The memos written in between are in the same database; devices sign in once
+more.
 
 ## Upgrading to end-to-end encryption
 
