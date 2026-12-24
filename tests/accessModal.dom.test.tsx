@@ -199,6 +199,9 @@ describe("making a key", () => {
     );
     await user.click(screen.getByRole("button", { name: "Claude Desktop" }));
     expect(screen.getByRole("link", { name: "memo.mcpb" }).getAttribute("href")).toBe("/mcp/memo.mcpb");
+    await user.click(screen.getByRole("button", { name: "ChatGPT" }));
+    expect(screen.getByRole("group", { name: "download command" }).textContent).toBe(`curl -fo ~/memo-mcp.mjs ${window.location.origin}/mcp/memo-mcp.mjs`);
+    expect(screen.getByRole("group", { name: "setup command" }).textContent).toBe(`codex mcp add memo --env MEMO_ACCESS_KEY=${key} -- node ~/memo-mcp.mjs`);
     await user.click(screen.getByRole("button", { name: "Other apps" }));
     expect(JSON.parse(screen.getByRole("group", { name: "MCP settings" }).textContent ?? "")).toMatchObject({
       mcpServers: { memo: { command: "node", env: { MEMO_ACCESS_KEY: key } } }

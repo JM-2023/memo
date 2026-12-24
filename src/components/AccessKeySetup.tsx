@@ -4,7 +4,7 @@ import { accessKeyString, type AccessKey } from "../lib/accessKeys";
 import { DEMO_MODE } from "../lib/demo";
 import { useI18n } from "../lib/i18n";
 
-type Client = "code" | "desktop" | "other";
+type Client = "code" | "desktop" | "chatgpt" | "other";
 
 function CopyBlock({ label, text, wrap = false }: { label: string; text: string; wrap?: boolean }) {
   const { tr } = useI18n();
@@ -49,8 +49,16 @@ export function AccessKeySetup({ access }: { access: AccessKey }) {
   const clients: { value: Client; label: string }[] = [
     { value: "code", label: "Claude Code" },
     { value: "desktop", label: "Claude Desktop" },
+    { value: "chatgpt", label: "ChatGPT" },
     { value: "other", label: tr("Other apps", "其他应用") }
   ];
+
+  const download = (
+    <li>
+      {tr("Download the MCP server (needs Node.js 20 or later):", "下载 MCP 服务器（需要 Node.js 20 或更高版本）：")}
+      <CopyBlock label={tr("download command", "下载命令")} text={`curl -fo ~/memo-mcp.mjs ${server}`} />
+    </li>
+  );
 
   return (
     <div className="review-body">
@@ -91,10 +99,7 @@ export function AccessKeySetup({ access }: { access: AccessKey }) {
 
         {client === "code" ? (
           <ol className="access-steps">
-            <li>
-              {tr("Download the MCP server (needs Node.js 20 or later):", "下载 MCP 服务器（需要 Node.js 20 或更高版本）：")}
-              <CopyBlock label={tr("download command", "下载命令")} text={`curl -fo ~/memo-mcp.mjs ${server}`} />
-            </li>
+            {download}
             <li>
               {tr("Add it to Claude Code:", "添加到 Claude Code：")}
               <CopyBlock
@@ -115,6 +120,27 @@ export function AccessKeySetup({ access }: { access: AccessKey }) {
             </li>
             <li>{tr("Paste the access key above when it asks.", "安装时粘贴上面的访问密钥。")}</li>
           </ol>
+        ) : client === "chatgpt" ? (
+          <>
+            <ol className="access-steps">
+              {download}
+              <li>
+                {tr("Add it to ChatGPT’s desktop app and Codex, which share their MCP servers:", "添加到 ChatGPT 桌面应用和 Codex（两者共用 MCP 设置）：")}
+                <CopyBlock
+                  wrap
+                  label={tr("setup command", "添加命令")}
+                  text={`codex mcp add memo --env MEMO_ACCESS_KEY=${key} -- node ~/memo-mcp.mjs`}
+                />
+              </li>
+              <li>{tr("Restart the app if it is open.", "如果应用已经打开，请重新启动。")}</li>
+            </ol>
+            <p className="access-note">
+              {tr(
+                "No codex command? In the app, open Settings → MCP servers → Add server and choose STDIO. The command is node, its argument the full path to memo-mcp.mjs, and MEMO_ACCESS_KEY an environment variable. ChatGPT in the browser can’t run it.",
+                "没有 codex 命令？在应用里打开 Settings → MCP servers → Add server，选择 STDIO：命令填 node，参数填 memo-mcp.mjs 的完整路径，再加一个环境变量 MEMO_ACCESS_KEY。网页版 ChatGPT 无法运行它。"
+              )}
+            </p>
+          </>
         ) : (
           <ol className="access-steps">
             <li>
