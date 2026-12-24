@@ -1,8 +1,8 @@
 # AI access
 
 **Settings → AI access** makes access keys for assistants that speak
-[MCP](https://modelcontextprotocol.io/), such as Claude, Claude Code, ChatGPT and Codex. Each key has its own rules, and the form counts the memos they open
-while you choose them.
+[MCP](https://modelcontextprotocol.io/), such as Claude, Claude Code, ChatGPT and Codex. Each
+key has its own rules, and the form counts the memos they open while you choose them.
 
 <img src="screenshots/ai-access.png" width="360" alt="The form for a new access key">
 
