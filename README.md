@@ -228,3 +228,8 @@ real database.
 - **[Security](docs/security.md):** the encryption design, and what it does not cover
 - **[Deployment](docs/deployment.md):** going online, settings, limits, backups and upgrades
 - **[Development](docs/development.md):** architecture, project layout, scripts, tests and the demo build
+
+## License
+
+[MIT](LICENSE). The two bundled fonts, Dancing Script and STIX Two Math, keep their own
+[SIL Open Font License](src/assets/fonts/).
