@@ -1,5 +1,6 @@
 import { Minus, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useLatest } from "../../hooks/useLatest";
 import { useI18n } from "../../lib/i18n";
 import {
   REVIEW_COUNT_MAX,
@@ -68,8 +69,7 @@ export function ReviewPane({ settings, memos, knownTags, onSave, hiddenCount = 0
   const [range, setRange] = useState<ReviewRange>(settings.range);
   const [countValue, setCountValue] = useState(settings.count);
 
-  const saveRef = useRef(onSave);
-  saveRef.current = onSave;
+  const saveRef = useLatest(onSave);
 
   // One evaluation instant for the whole dialog: the eligibility preview must
   // not drift across midnight while the dialog sits open.
@@ -79,8 +79,7 @@ export function ReviewPane({ settings, memos, knownTags, onSave, hiddenCount = 0
     () => ({ scope, tags: [...selectedTags].sort(), range, count: countValue }),
     [scope, selectedTags, range, countValue]
   );
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
+  const draftRef = useLatest(draft);
 
   const eligibleCount = useMemo(() => eligibleReviewMemos(memos, draft, now).length, [memos, draft, now]);
   const needsTags = scope === "include" || scope === "exclude";

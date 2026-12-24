@@ -1,6 +1,7 @@
 import { Bookmark, Brain, Hash, History, ListX, Search, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
+import { useLatest } from "../hooks/useLatest";
 import { formatDayLabel } from "../lib/dates";
 import { useLayer } from "../hooks/useLayer";
 import { useI18n } from "../lib/i18n";
@@ -110,8 +111,7 @@ export function useSearchJump(options: SearchJumpOptions): SearchJump {
   const { count, formatNumber, locale, tr } = useI18n();
   const listId = useId();
   const popRef = useRef<HTMLDivElement>(null);
-  const callbacksRef = useRef(options);
-  callbacksRef.current = options;
+  const callbacksRef = useLatest(options);
   const [activeId, setActiveId] = useState<string | null>(null);
   const canForget = Boolean(options.onForgetRecent);
   const canClear = Boolean(options.onClearRecents);

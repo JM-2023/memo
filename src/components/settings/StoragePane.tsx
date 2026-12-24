@@ -1,5 +1,6 @@
 import { ChevronRight, Loader2, RotateCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { useLatest } from "../../hooks/useLatest";
 import type { SemanticSearchStatus } from "../../hooks/useSemanticSearch";
 import type { StorageReport } from "../../lib/api";
 import { displayUrl } from "../../lib/content";
@@ -120,8 +121,7 @@ export function StoragePane({
   const leavingRowRef = useRef<{ id: string; index: number } | null>(null);
   /** The set in Trash changed since the report was last asked for. */
   const reportStaleRef = useRef(false);
-  const callbacksRef = useRef({ onOpenMemo, onOpenTrash, loadReport });
-  callbacksRef.current = { onOpenMemo, onOpenTrash, loadReport };
+  const callbacksRef = useLatest({ onOpenMemo, onOpenTrash, loadReport });
   // Esc and Back step out of Duplicates before they close the panel.
   const pane = useSettingsPane({
     holds: (way) => way === "stray" && purging,

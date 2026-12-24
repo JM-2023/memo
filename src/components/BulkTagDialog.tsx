@@ -2,6 +2,7 @@ import { Hash, Loader2, Tags, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { boopCard, useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
+import { useLatest } from "../hooks/useLatest";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { nudgeRefusal, useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import { useReducedMotion } from "../hooks/useReducedMotion";
@@ -66,10 +67,8 @@ export function BulkTagDialog({
   const reducedMotion = useReducedMotion();
   const inputRef = useRef<HTMLInputElement>(null);
   const fieldRef = useRef<HTMLLabelElement>(null);
-  const dismissRef = useRef(onDismiss);
-  const appliedRef = useRef(onApplied);
-  dismissRef.current = onDismiss;
-  appliedRef.current = onApplied;
+  const dismissRef = useLatest(onDismiss);
+  const appliedRef = useLatest(onApplied);
 
   const tag = normalizeTag(value);
   const error = tag && !isValidTagPath(tag) ? tr("Use letters, numbers, _, -, · and / between levels.", "标签可使用文字、数字、_、-、·，层级之间用 /。") : null;
@@ -88,8 +87,7 @@ export function BulkTagDialog({
   }, [knownTags, owned, recommended, value]);
   // Typed (or picked) input isn't thrown away by a stray tap on the backdrop,
   // a sheet pulled down or Back; Esc, Cancel and ✕ still close.
-  const dirtyRef = useRef(false);
-  dirtyRef.current = value.trim().length > 0;
+  const dirtyRef = useLatest(value.trim().length > 0);
   const overlayRef = useModalA11y<HTMLDivElement>({
     onEscape: requestDismiss,
     escapeDisabled: submitting,

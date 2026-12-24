@@ -1,5 +1,6 @@
 import { KeyRound, Loader2, Pause, Pencil, Play, Plus, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLatest } from "../../hooks/useLatest";
 import { describePolicy } from "../../lib/accessCopy";
 import { createAccessKey, listAccessKeys, pauseAccessKey, revokeAccessKey, syncAccessShares, updateAccessKey, type AccessKey } from "../../lib/accessKeys";
 import { DEFAULT_POLICY, serverRules } from "../../lib/accessPolicy";
@@ -43,8 +44,7 @@ export function AccessPane({ memos, knownTags, loadingMemos, onAuthLost }: Acces
   const dirtyRef = useRef(false);
   const mountedRef = useRef(true);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const latest = useRef({ memos, loadingMemos, onAuthLost, errorMessage, tr });
-  latest.current = { memos, loadingMemos, onAuthLost, errorMessage, tr };
+  const latest = useLatest({ memos, loadingMemos, onAuthLost, errorMessage, tr });
 
   useSettingsPane({
     locked: busy !== null,

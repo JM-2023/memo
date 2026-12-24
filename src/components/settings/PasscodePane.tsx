@@ -1,5 +1,6 @@
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useLatest } from "../../hooks/useLatest";
 import { nudgeRefusal } from "../../hooks/useOverlayExit";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
 import { ApiError, AuthRequiredError, changePassword, verifyPasscode } from "../../lib/api";
@@ -64,16 +65,13 @@ export function PasscodePane({ onBack, onDone, onAuthLost }: PasscodePaneProps) 
     next: useRef<HTMLInputElement>(null),
     confirm: useRef<HTMLInputElement>(null)
   };
-  const valuesRef = useRef(values);
-  valuesRef.current = values;
+  const valuesRef = useLatest(values);
   const busyRef = useRef(false);
   const checkedRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const doneTimerRef = useRef(0);
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
-  const authLostRef = useRef(onAuthLost);
-  authLostRef.current = onAuthLost;
+  const doneRef = useLatest(onDone);
+  const authLostRef = useLatest(onAuthLost);
   const dirty = FIELDS.some((field) => values[field] !== "");
   const { leave } = useSettingsPane({
     locked: busyLook,

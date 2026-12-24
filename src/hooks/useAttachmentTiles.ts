@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject
 } from "react";
+import { useLatest } from "./useLatest";
 import { ImageSlotLedger } from "../lib/imageSlots";
 import { compressImage } from "../lib/images";
 import { useI18n } from "../lib/i18n";
@@ -152,8 +153,7 @@ export function useAttachmentTiles({
   // Attachments play their exit animation before the state actually drops
   // them — keyed by image id, stored or pending.
   const [removingKeys, setRemovingKeys] = useState<ReadonlySet<string>>(new Set());
-  const onNoticeRef = useRef(onNotice);
-  onNoticeRef.current = onNotice;
+  const onNoticeRef = useLatest(onNotice);
   // Pending images removed with an Undo on offer: their previews stay alive
   // until the Undo is spent or out of reach (UNDO_HOLD), the draft is sent,
   // or the editor closes. A send bumps the epoch, so an Undo raised before
@@ -183,8 +183,7 @@ export function useAttachmentTiles({
 
   // What the latest render holds, for calls that outlive their render (a
   // send's landing clears the composer from inside the owner's update).
-  const latestRef = useRef({ newImages, removingKeys });
-  latestRef.current = { newImages, removingKeys };
+  const latestRef = useLatest({ newImages, removingKeys });
 
   /**
    * Start an attachment's exit. Focus on its × would fall to <body> once the

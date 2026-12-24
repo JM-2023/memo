@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useLatest } from "./useLatest";
 import { EASE, EASE_POP, T_FAST, T_SLOW } from "../lib/motion";
 
 /** Phones re-present dialogs as bottom sheets (app.css, "Dialogs as bottom sheets"). */
@@ -253,10 +254,8 @@ function mountTouchGuard(): () => void {
  * on a backdrop click.
  */
 export function useSheet(onDismiss: () => void, options?: SheetOptions): BackdropDismissProps {
-  const dismissRef = useRef(onDismiss);
-  dismissRef.current = onDismiss;
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
+  const dismissRef = useLatest(onDismiss);
+  const optionsRef = useLatest(options);
   const pressedBackdropRef = useRef(false);
   const cleanupRef = useRef<(() => void) | null>(null);
 

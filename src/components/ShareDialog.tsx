@@ -14,6 +14,7 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
+import { useLatest } from "../hooks/useLatest";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import { useReducedMotion } from "../hooks/useReducedMotion";
@@ -372,10 +373,8 @@ export function ShareDialog({ memo, onToast, onClose, closeSignal }: ShareDialog
   // either gesture short.
   const head = useInkPhase(reducedMotion);
   const marks = useInkPhase(reducedMotion);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-  const busyRef = useRef(busy);
-  busyRef.current = busy;
+  const closeRef = useLatest(onClose);
+  const busyRef = useLatest(busy);
   const cardRef = useRef<HTMLDivElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
   const copyRef = useRef<HTMLButtonElement>(null);

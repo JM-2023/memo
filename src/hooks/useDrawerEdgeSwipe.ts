@@ -1,4 +1,5 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
+import { useLatest } from "./useLatest";
 import { EASE_OUT, SPRING_MS, T_BASE, T_ENTER, T_FAST } from "../lib/motion";
 
 /** A touch must start this close to the left edge to be the drawer's. */
@@ -62,8 +63,7 @@ function offsetFor(dx: number, width: number): number {
  * still follows the finger, and the release dissolves instead of sliding.
  */
 export function useDrawerEdgeSwipe(drawerRef: RefObject<HTMLElement | null>, backdropRef: RefObject<HTMLElement | null>, open: boolean, enabled: boolean, onOpen: () => void): void {
-  const onOpenRef = useRef(onOpen);
-  onOpenRef.current = onOpen;
+  const onOpenRef = useLatest(onOpen);
 
   useEffect(() => {
     if (open || !enabled) return;

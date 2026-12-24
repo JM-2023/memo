@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useLatest } from "./useLatest";
 import { addLayer, hasBottomSheetLayer, layerCount, subscribeLayers, type LayerOptions } from "../lib/layerStack";
 
 /**
@@ -9,10 +10,8 @@ import { addLayer, hasBottomSheetLayer, layerCount, subscribeLayers, type LayerO
  * commit (a menu item opening a dialog) never leaves the stack empty.
  */
 export function useLayer(open: boolean, onBack: () => void, options: LayerOptions = {}): void {
-  const backRef = useRef(onBack);
-  backRef.current = onBack;
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
+  const backRef = useLatest(onBack);
+  const optionsRef = useLatest(options);
   useLayoutEffect(() => {
     if (!open) return;
     return addLayer(

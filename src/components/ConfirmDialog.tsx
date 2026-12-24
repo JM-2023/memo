@@ -1,6 +1,7 @@
 import { Check, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useBackdropDismiss } from "../hooks/useBackdropDismiss";
+import { useLatest } from "../hooks/useLatest";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import { useI18n } from "../lib/i18n";
@@ -76,10 +77,8 @@ export function ConfirmDialog({
   const [done, setDone] = useState(false);
   const doneTimerRef = useRef(0);
   const mountedRef = useRef(true);
-  const cancelRef = useRef(onCancel);
-  cancelRef.current = onCancel;
-  const doneRef = useRef(onDone);
-  doneRef.current = onDone;
+  const cancelRef = useLatest(onCancel);
+  const doneRef = useLatest(onDone);
   const titleId = useId();
   const bodyId = useId();
   const noteId = useId();

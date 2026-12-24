@@ -1,5 +1,6 @@
 import { ChevronDown, Download, FileDown, RefreshCw, Trash2, Upload } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLatest } from "../../hooks/useLatest";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
 import {
   useSemanticProgress,
@@ -224,8 +225,7 @@ export function SemanticPane({
   const disposedRef = useRef(false);
   const readyReportedRef = useRef(false);
   const cancelledHereRef = useRef(false);
-  const modelReadyRef = useRef(onModelReady);
-  modelReadyRef.current = onModelReady;
+  const modelReadyRef = useLatest(onModelReady);
 
   const safeSetLocal = useCallback((next: Local) => {
     if (!disposedRef.current) setLocal(next);

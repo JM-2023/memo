@@ -178,7 +178,7 @@ function useSelectionGlide(rootRef: RefObject<HTMLElement | null>, place: string
 
 function SidebarView(props: SidebarProps) {
   const { memos, tagTree, uniqueTagCount, countsByDay, activeTag, activeDay, filtersActive, view, trashCount, theme } = props;
-  const { language, setLanguage, tr, count } = useI18n();
+  const { language, tr, count } = useI18n();
   const tip = useTip();
   // Kept across reloads (lib/sidebarMemory), so a reader who lives in the
   // month calendar doesn't land back on the week every time.

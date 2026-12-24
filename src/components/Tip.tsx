@@ -12,6 +12,7 @@ import {
   type ReactNode
 } from "react";
 import { createPortal } from "react-dom";
+import { useLatest } from "../hooks/useLatest";
 
 export interface TipContent {
   /** Emphasised leading part, e.g. "3 条". */
@@ -107,8 +108,7 @@ export function TipProvider({ children }: { children: ReactNode }) {
   const bubbleRef = useRef<HTMLDivElement>(null);
   const showTimer = useRef(0);
   const hideTimer = useRef(0);
-  const visibleRef = useRef(false);
-  visibleRef.current = visible;
+  const visibleRef = useLatest(visible);
   const lastHiddenAtRef = useRef(Number.NEGATIVE_INFINITY);
 
   useEffect(() => {

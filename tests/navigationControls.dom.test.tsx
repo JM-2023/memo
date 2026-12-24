@@ -12,7 +12,7 @@ import { StatsModal } from "../src/components/StatsModal";
 import { SyncNotice } from "../src/components/SyncNotice";
 import { TagTree } from "../src/components/TagTree";
 import { TipProvider } from "../src/components/Tip";
-import { useTopbarTuck } from "../src/hooks/useTopbarTuck";
+import { useTopbarVeil } from "../src/hooks/useTopbarVeil";
 import { addDays, dateKey, formatDayLabel } from "../src/lib/dates";
 import { LanguageProvider } from "../src/lib/i18n";
 import { EMPTY_FILTERS, type FeedFilters } from "../src/lib/search";
@@ -470,7 +470,7 @@ describe("topbar edge", () => {
     );
     function Bar() {
       const ref = useRef<HTMLDivElement>(null);
-      useTopbarTuck(ref, true);
+      useTopbarVeil(ref, true);
       return <div ref={ref} className="topbar" />;
     }
     const { container, unmount } = render(<Bar />);

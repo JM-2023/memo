@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useLatest } from "./useLatest";
 import { useReducedMotion } from "./useReducedMotion";
 import { EASE, EXIT_MS } from "../lib/motion";
 
@@ -141,8 +142,7 @@ export function useOverlayExit(overlayRef: RefObject<HTMLElement | null>, fallba
   const callbackRef = useRef<(() => void) | null>(null);
   const framesRef = useRef<{ overlay: PaintedFrame | null; card: PaintedFrame | null }>({ overlay: null, card: null });
   const cancelRef = useRef<(() => void) | null>(null);
-  const reducedRef = useRef(reducedMotion);
-  reducedRef.current = reducedMotion;
+  const reducedRef = useLatest(reducedMotion);
 
   const leave = useCallback(
     (callback: () => void) => {
@@ -192,8 +192,7 @@ export function useOverlayExit(overlayRef: RefObject<HTMLElement | null>, fallba
  */
 export function useCloseSignal(signal: number | undefined, requestClose: () => void): void {
   const seenRef = useRef(signal);
-  const requestRef = useRef(requestClose);
-  requestRef.current = requestClose;
+  const requestRef = useLatest(requestClose);
   useEffect(() => {
     if (signal === seenRef.current) return;
     seenRef.current = signal;

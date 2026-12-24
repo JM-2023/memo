@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, ExternalLink, ImageOff, Loader2, RotateCw, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { flushSync } from "react-dom";
+import { useLatest, useLatestInto } from "../hooks/useLatest";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { useI18n } from "../lib/i18n";
@@ -324,8 +325,7 @@ export function Lightbox({ items, index, onClose, closeSignal = 0 }: LightboxPro
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const closeTimer = useRef(0);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  const closeRef = useLatest(onClose);
   const dragRef = useRef<Drag | null>(null);
   const suppressClickUntil = useRef(0);
   // The zoom lives on the picture's own style (--lb-zs/zx/zy), so a gesture
@@ -576,8 +576,7 @@ export function Lightbox({ items, index, onClose, closeSignal = 0 }: LightboxPro
   const overlayRef = useModalA11y<HTMLDivElement>({ onEscape: () => requestClose(), initialFocusRef: closeButtonRef });
 
   // The feed tile of the picture on screen, if it is still in the feed.
-  const currentRef = useRef(current);
-  currentRef.current = current;
+  const currentRef = useLatest(current);
   function currentTile(): HTMLElement | null {
     const grid = openerRef.current?.closest(".memo-images");
     return grid?.querySelector<HTMLElement>(`[data-lightbox-index="${currentRef.current}"]`) ?? null;
@@ -598,8 +597,7 @@ export function Lightbox({ items, index, onClose, closeSignal = 0 }: LightboxPro
   // ←/→ page, Home/End jump to the ends, + / − / 0 zoom. A lone image has
   // nowhere to go; a held modifier means a browser shortcut (Cmd+← and
   // Alt+← are Back, Ctrl/⌘ + + zooms the page); a closing viewer is done.
-  const keyRef = useRef<(event: KeyboardEvent) => void>(() => undefined);
-  keyRef.current = (event) => {
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (closingRef.current || event.defaultPrevented || event.isComposing) return;
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (zoomByKey(event.key)) {
@@ -613,10 +611,10 @@ export function Lightbox({ items, index, onClose, closeSignal = 0 }: LightboxPro
     else if (event.key === "End") goTo(items.length - 1, "fwd");
     else return;
     event.preventDefault();
-  };
+  });
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => keyRef.current(event);
+    const onKey = (event: KeyboardEvent) => onKeyDown(event);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
@@ -634,8 +632,7 @@ export function Lightbox({ items, index, onClose, closeSignal = 0 }: LightboxPro
   // not: left to the browser, it chains to the page, and on a Mac that
   // overscroll is history Back, which would take the viewer away with it.
   const wheelPagerRef = useRef<ReturnType<typeof createWheelPager> | null>(null);
-  const wheelRef = useRef<(event: WheelEvent) => void>(() => undefined);
-  wheelRef.current = (event) => {
+  const onWheelTurn = useEffectEvent((event: WheelEvent) => {
     if (event.ctrlKey || event.metaKey) {
       if (!canZoom()) return;
       event.preventDefault();
@@ -657,7 +654,7 @@ export function Lightbox({ items, index, onClose, closeSignal = 0 }: LightboxPro
     if (!image) return;
     const limits = panLimits(restBox(image, overlayRef.current), zoom.s);
     paintZoom({ s: zoom.s, x: clampTo(zoom.x - event.deltaX, limits.x), y: clampTo(zoom.y - event.deltaY, limits.y) }, "live");
-  };
+  });
 
   /** A plain wheel at fit: sideways it is a swipe to page; up and down are left alone. */
   function pageByWheel(event: WheelEvent) {
@@ -676,7 +673,7 @@ export function Lightbox({ items, index, onClose, closeSignal = 0 }: LightboxPro
   useEffect(() => {
     const overlay = overlayRef.current;
     if (!overlay) return;
-    const onWheel = (event: WheelEvent) => wheelRef.current(event);
+    const onWheel = (event: WheelEvent) => onWheelTurn(event);
     overlay.addEventListener("wheel", onWheel, { passive: false });
     return () => overlay.removeEventListener("wheel", onWheel);
   }, [overlayRef]);
@@ -997,7 +994,7 @@ export function Lightbox({ items, index, onClose, closeSignal = 0 }: LightboxPro
   // (Never under a key already on screen: the page leaving, or a two-picture
   // set's other side.)
   const peekClear = peekKey !== imageKey && peekKey !== outgoing?.key;
-  peekShownRef.current = Boolean(peekItem && peekSrc && peekClear);
+  useLatestInto(peekShownRef, Boolean(peekItem && peekSrc && peekClear));
 
   return (
     <div

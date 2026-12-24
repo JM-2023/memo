@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
+import { useLatest } from "../hooks/useLatest";
 import { mountLiveIcon, type LiveIconHandle, type LiveOn } from "../lib/liveIcon";
 import type { LiveIconName } from "../lib/liveIconArt";
 
@@ -31,8 +32,7 @@ interface LiveIconProps {
 export function LiveIcon({ name, on, size = 18 }: LiveIconProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const handleRef = useRef<LiveIconHandle | null>(null);
-  const onRef = useRef(on);
-  onRef.current = on;
+  const onRef = useLatest(on);
 
   // Before paint, so an icon is never a blank frame.
   useLayoutEffect(() => {

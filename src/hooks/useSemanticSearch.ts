@@ -23,6 +23,7 @@
 // store (`live`) that only the surface showing them subscribes to.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useLatest } from "./useLatest";
 import { storedModelState } from "../lib/modelLoader";
 import { MODEL_MANIFEST } from "../lib/modelManifest";
 import { getEmbedder, RETRIEVAL_QUERY_PREFIX, runModelSelfTest, type EmbedFn } from "../lib/modelRuntime";
@@ -195,8 +196,7 @@ export function useSemanticSearch(
   /** Bumped when a pass ends that a debounced pass had to wait for. */
   const [rerunEpoch, setRerunEpoch] = useState(0);
 
-  const statusRef = useRef(status);
-  statusRef.current = status;
+  const statusRef = useLatest(status);
   // Written where leadership changes, not during render: activation reads it
   // across awaits that can land before the re-render that commits it.
   const leaderRef = useRef(false);
@@ -219,8 +219,7 @@ export function useSemanticSearch(
   const embedderRef = useRef<Promise<EmbedFn> | null>(null);
   const indexRef = useRef<SemanticIndex | null>(null);
   const generationRef = useRef(0);
-  const queryRef = useRef(query);
-  queryRef.current = query;
+  const queryRef = useLatest(query);
   const queryVectorsRef = useRef(new Map<string, Float32Array>());
   const queryTaskRef = useRef<{ query: string; promise: Promise<Float32Array> } | null>(null);
   /** The published ranking, for effects that must know whether one is showing. */
@@ -231,10 +230,8 @@ export function useSemanticSearch(
   }, []);
   const searchGenerationRef = useRef(0);
   const queryBusyRef = useRef(false);
-  const memosRef = useRef(memos);
-  memosRef.current = memos;
-  const publishRef = useRef(publish);
-  publishRef.current = publish;
+  const memosRef = useLatest(memos);
+  const publishRef = useLatest(publish);
   const channelRef = useRef<BroadcastChannel | null>(null);
   /** Consumed by the activation pass below: wipe the store before rebuilding. */
   const purgeRef = useRef(false);
@@ -309,8 +306,7 @@ export function useSemanticSearch(
     setRebuilding(true);
     setRetryEpoch((epoch) => epoch + 1);
   }, [post]);
-  const rebuildRef = useRef(rebuild);
-  rebuildRef.current = rebuild;
+  const rebuildRef = useLatest(rebuild);
 
   /**
    * One indexing pass from `start`, in the indexer tab. Only a pass with text
