@@ -7,7 +7,9 @@ leaves your device, so the server has the ciphertext and nothing to open it with
 text up there is not decoration. It is what the app stored when we saved that sentence.
 
 There is an [MCP](https://modelcontextprotocol.io/) server built in, too. Claude, ChatGPT, or any
-other assistant that speaks MCP can work with the notes you choose and with no others.
+other assistant that speaks MCP can work with the notes you choose and with no others. It runs on
+your own computer, or on a server so that it works while your computer is off. A server that does
+this can read those notes, and [this table says which server, and when](#hand-it-over).
 
 <p align="center">
   <b><a href="#one-question-four-answers">Four answers</a></b> ·
@@ -52,20 +54,46 @@ of your conversation.
 
 ### Hand it over
 
-**Settings → AI access** makes the key. The MCP server is one file that runs on your own
-computer with Node.js 20 or later, whichever assistant you use:
+An assistant can’t read ciphertext, so MEMO’s MCP server opens the notes for it. You choose where
+that happens, for each assistant separately:
+
+| | On your computer | On your MEMO site | On another server of yours |
+| --- | --- | --- | --- |
+| **Works with your computer off, and from your phone** | No | Yes | Yes |
+| **To set up** | Download one file | Nothing to install | Download one file, add HTTPS |
+| **Who keeps the access key** | Your computer | The app you connect | The app you connect |
+| **Where the notes are opened** | Your computer | Your Cloudflare account | That server |
+| **What your MEMO site can read** | Nothing | **Whatever that key opens** | Nothing |
+
+> [!IMPORTANT]
+> **The middle column is the one exception to “your server can’t.”** Every request brings the
+> site the whole access key, and the site opens the notes to answer it. MEMO does that in memory
+> and stores neither the key nor the text, but for those notes you are trusting the server, not
+> the encryption. If you never connect an assistant this way, the site has nothing to open
+> anything with.
+
+Going with either server? Cut that assistant a key for just the tags it needs. A key for *all*
+memos carries what opens the whole notebook, images and Trash included.
+
+**Settings → AI access** makes the key, and its **Connect** page has the lines below filled in.
+
+<details open>
+<summary><b>On your computer</b></summary>
+<br>
+
+You need Node.js 20 or later. Download the MCP server:
 
 ```bash
 curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs
 ```
 
-**Claude Code**
+Then add it to **Claude Code**
 
 ```bash
 claude mcp add memo --scope user --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
 ```
 
-**ChatGPT’s desktop app and Codex**, which share their MCP settings
+or to **ChatGPT’s desktop app and Codex**, which share their MCP settings.
 
 ```bash
 codex mcp add memo --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
@@ -73,6 +101,48 @@ codex mcp add memo --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
 
 You can also add it inside the ChatGPT app, under **Settings → MCP servers**. Claude Desktop
 installs it as an extension, and other MCP clients run the same file.
+
+</details>
+
+<details>
+<summary><b>On your MEMO site</b>, for Claude and ChatGPT in a browser or on a phone</summary>
+<br>
+
+Your site already answers at this address:
+
+```text
+https://<your-memo>/api/mcp
+```
+
+Add it to **Claude** as a custom connector, or to **ChatGPT** as a custom MCP server if your plan
+has them, and sign in with OAuth. A page of your MEMO opens. Paste the access key there.
+[Where to click →](docs/ai-access.md#on-your-memo-site)
+
+While the assistant works, your Cloudflare account can read what this key opens.
+
+</details>
+
+<details>
+<summary><b>On another server of yours</b>, so your MEMO site stays blind</summary>
+<br>
+
+The same file, on a machine that stays on:
+
+```bash
+curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs
+```
+
+```bash
+MEMO_URL=https://<your-memo> node ~/memo-mcp.mjs --http 8787
+```
+
+Put HTTPS in front of it, then connect Claude or ChatGPT to `https://<that-server>/mcp` in the
+same way. [An example with Caddy →](docs/ai-access.md#on-your-own-server)
+
+That machine can now read what the key opens, so make it one you trust.
+
+</details>
+
 [All the rules, and the tools they turn on →](docs/ai-access.md)
 
 ## The notebook itself
@@ -192,6 +262,9 @@ Encryption hides what you write. It does not hide that you write.
 | Memo text, images and tag names | How many memos there are, how big, and when each was written |
 | Your passcode, recovery code or any open key | Which memos each access key was given |
 | What you search for | When you and your assistants connect |
+
+There is one exception, and only you can make it: an assistant connected
+[on your MEMO site](#hand-it-over) lets the server read what its key opens and what it searches for.
 
 ### Where the lock ends
 
