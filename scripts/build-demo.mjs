@@ -1,7 +1,7 @@
 // The public demo build: the app with VITE_DEMO=1 in dist-demo/, plus the
 // service worker that runs functions/ in the browser (demo/sw.ts) and the
 // sql.js WebAssembly it opens the notebook with. Deploy it from demo/pages/
-// (see README, "Public demo"), whose only Function is the demo middleware.
+// (see docs/development.md, "Public demo"), whose only Function is the demo middleware.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
