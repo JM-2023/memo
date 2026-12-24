@@ -17,6 +17,7 @@ import {
 } from "./e2ee";
 import { MAX_CONTENT_CHARS, memoBodyIssue } from "./memoRules";
 import { connectedNotebook } from "./notebook";
+import { bindOfflineToHistory, dropOutdatedOffline, rememberForOffline } from "./offlineUnlock";
 import { ApiError, AuthRequiredError, request, type RequestOptions } from "./request";
 import type { KdfParams, PasscodeRecord } from "./sealed";
 import type { PurgedMemo } from "./syncState";
@@ -75,8 +76,10 @@ interface SealedNotebook {
   cacheKey: string;
 }
 
-export function getAuthStatus(): Promise<AuthStatus> {
-  return request("/api/auth/status");
+export async function getAuthStatus(): Promise<AuthStatus> {
+  const status = await request<AuthStatus>("/api/auth/status");
+  void dropOutdatedOffline(status);
+  return status;
 }
 
 function post<T>(path: string, body: unknown): Promise<T> {
@@ -106,6 +109,7 @@ export async function login(passcode: string, kind: PasscodeKind = "notebook"): 
   const sealed = await post<SealedNotebook & { mode: NotebookMode }>("/api/auth/login-proof", { proof: unlock.proof });
   if (sealed.mode === "migrating") return { mode: sealed.mode };
   await openVault(await unwrapNotebookKey(unlock.wrap, "passcode", sealed.wrappedKey), sealed.sealedInbox, sealed.cacheKey);
+  await rememberForOffline({ kdf, wrappedKey: sealed.wrappedKey, sealedInbox: sealed.sealedInbox });
   return { mode: sealed.mode };
 }
 
@@ -114,6 +118,7 @@ export async function setupPassword(passcode: string, recoveryCode: string): Pro
   const { notebookKey, setup } = await newNotebookSetup(passcode, recoveryCode);
   const { cacheKey } = await post<{ cacheKey: string }>("/api/auth/setup", setup);
   await openVault(notebookKey, setup.sealedInbox, cacheKey);
+  await rememberForOffline(setup);
 }
 
 interface CheckedPasscode {
@@ -126,10 +131,14 @@ async function checkPasscode(passcode: string): Promise<CheckedPasscode> {
   if (!kdf) throw new AuthRequiredError();
   const unlock = await keysFromPasscode(passcode, kdf);
   const { wrappedKey } = await post<{ wrappedKey: string }>("/api/auth/verify", { proof: unlock.proof });
+  // A device that signed in before there was an offline copy gets one here,
+  // without having to sign out first.
+  const open = openedVault();
+  if (open) await rememberForOffline({ kdf, wrappedKey, sealedInbox: open.sealedInbox });
   return { unlock, wrappedKey };
 }
 
-/** Check the current passcode of a signed-in session; changes nothing. */
+/** Check the current passcode of a signed-in session; changes nothing on the server. */
 export async function verifyPasscode(passcode: string): Promise<{ ok: boolean }> {
   await checkPasscode(passcode);
   return { ok: true };
@@ -142,8 +151,10 @@ export async function changePassword(current: string, next: string): Promise<{ o
   const notebookKey = await unwrapNotebookKey(unlock.wrap, "passcode", wrappedKey);
   const record: PasscodeRecord = await passcodeRecord(next, notebookKey);
   const { cacheKey } = await post<{ cacheKey: string }>("/api/auth/change-password", { currentProof: unlock.proof, next: record });
-  // The key to this device's copy was replaced along with the passcode.
+  // The key to this device's copy was replaced along with the passcode, and
+  // the copy for opening offline has to answer to the new one.
   await openVault(notebookKey, sealedInbox, cacheKey);
+  await rememberForOffline({ kdf: record.kdf, wrappedKey: record.wrappedKey, sealedInbox });
   return { ok: true };
 }
 
@@ -156,11 +167,10 @@ export async function recoverNotebook(recoveryCode: string, next?: string): Prom
   const sealed = await post<{ recoveryWrappedKey: string; sealedInbox: string }>("/api/auth/recover", { recoveryProof: unlock.proof });
   if (next === undefined) return;
   const notebookKey = await unwrapNotebookKey(unlock.wrap, "recovery", sealed.recoveryWrappedKey);
-  const { cacheKey } = await post<{ cacheKey: string }>("/api/auth/recover", {
-    recoveryProof: unlock.proof,
-    next: await passcodeRecord(next, notebookKey)
-  });
+  const record = await passcodeRecord(next, notebookKey);
+  const { cacheKey } = await post<{ cacheKey: string }>("/api/auth/recover", { recoveryProof: unlock.proof, next: record });
   await openVault(notebookKey, sealed.sealedInbox, cacheKey);
+  await rememberForOffline({ kdf: record.kdf, wrappedKey: record.wrappedKey, sealedInbox: sealed.sealedInbox });
 }
 
 export interface NewRecoveryCode {
@@ -210,9 +220,10 @@ type Sealed<T extends { memos: Memo[]; tags: TagMeta[] }> = Omit<T, "memos" | "t
  * is the notebook's own key for data at rest here (cache.ts), which the
  * server never had.
  */
-async function openPage<T extends { memos: Memo[]; tags: TagMeta[]; cacheKey?: string }>(page: Sealed<T>): Promise<T> {
+async function openPage<T extends { memos: Memo[]; tags: TagMeta[]; cacheKey?: string; syncEpoch: string }>(page: Sealed<T>): Promise<T> {
   if (!openedVault() && page.cacheKey) await unlockFromDevice(page.cacheKey);
   const { keys } = openVaultOrThrow();
+  void bindOfflineToHistory(page.syncEpoch);
   const [memos, tags] = await Promise.all([openMemos(keys, page.memos), openTags(keys, page.tags)]);
   return { ...page, memos, tags, cacheKey: page.cacheKey ? keys.cacheKey : undefined } as unknown as T;
 }

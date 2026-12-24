@@ -21,6 +21,7 @@ import {
   type Bytes,
   type NotebookKeys
 } from "./e2ee";
+import { rememberForOffline } from "./offlineUnlock";
 import { ApiError, request } from "./request";
 import type { KdfParams } from "./sealed";
 import { openVault } from "./vault";
@@ -49,30 +50,34 @@ export interface UpgradeJob {
   notebookKey: Bytes;
   /** Also names this set of keys to the server, which seals with no other. */
   sealedInbox: string;
+  /** The new passcode's settings and the notebook key it seals, for opening offline once the upgrade is done. */
+  kdf: KdfParams;
+  wrappedKey: string;
 }
 
 export async function beginUpgrade(currentPasscode: string, nextPasscode: string, recoveryCode: string): Promise<UpgradeJob> {
   const { notebookKey, setup } = await newNotebookSetup(nextPasscode, recoveryCode);
   await request("/api/e2ee/begin", { method: "POST", body: JSON.stringify({ password: currentPasscode, setup }) });
-  return { notebookKey, sealedInbox: setup.sealedInbox };
+  return { notebookKey, sealedInbox: setup.sealedInbox, kdf: setup.kdf, wrappedKey: setup.wrappedKey };
 }
 
 /** Carry on with an upgrade begun earlier, or on another device: with the new passcode chosen then, or the recovery code. */
 export async function resumeUpgrade(keys: NonNullable<UpgradeState["keys"]>, secret: string): Promise<UpgradeJob> {
+  const { sealedInbox, kdf, wrappedKey } = keys;
   try {
     const recovery = normalizeRecoveryCode(secret);
     if (recovery) {
       try {
         const notebookKey = await unwrapNotebookKey((await keysFromRecoveryCode(recovery)).wrap, "recovery", keys.recoveryWrappedKey);
-        return { notebookKey, sealedInbox: keys.sealedInbox };
+        return { notebookKey, sealedInbox, kdf, wrappedKey };
       } catch (cause) {
         // A valid passcode (e.g. 32 hex characters) can look like a code.
         // Try the passcode as typed, without the recovery normalization.
         if (!(cause instanceof SealError)) throw cause;
       }
     }
-    const notebookKey = await unwrapNotebookKey((await keysFromPasscode(secret, keys.kdf)).wrap, "passcode", keys.wrappedKey);
-    return { notebookKey, sealedInbox: keys.sealedInbox };
+    const notebookKey = await unwrapNotebookKey((await keysFromPasscode(secret, kdf)).wrap, "passcode", wrappedKey);
+    return { notebookKey, sealedInbox, kdf, wrappedKey };
   } catch (cause) {
     if (cause instanceof SealError) throw new ApiError("INVALID_LOGIN", 401, "Neither the new passcode nor the recovery code.");
     throw cause;
@@ -193,6 +198,7 @@ export async function runUpgrade(job: UpgradeJob, onProgress?: (done: number) =>
     }
     const { cacheKey } = await request<{ cacheKey: string }>("/api/e2ee/complete", { method: "POST", body });
     await openVault(job.notebookKey, inbox, cacheKey);
+    await rememberForOffline(job);
     return;
   }
 }
