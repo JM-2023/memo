@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Lightbox, openLightboxFrom } from "../src/components/Lightbox";
 import { LanguageProvider } from "../src/lib/i18n";
 import { clearImageCache, peekImage, primeImage } from "../src/lib/imageCache";
+import { imageServer, openTestVault } from "./notebook";
 
 const ITEMS = [{ src: "/one.png" }, { src: "/two.png" }, { src: "/three.png" }];
 
@@ -537,14 +538,16 @@ describe("Lightbox loading", () => {
 
 describe("Lightbox over the image cache", () => {
   const STORED = [
-    { src: "/api/images/a", imageId: "a" },
-    { src: "/api/images/b", imageId: "b" },
-    { src: "/api/images/c", imageId: "c" }
+    { src: "", imageId: "a" },
+    { src: "", imageId: "b" },
+    { src: "", imageId: "c" }
   ];
   let fetchMock: ReturnType<typeof vi.fn>;
   let finish: Map<string, (response: Response) => void>;
+  let keys: Awaited<ReturnType<typeof openTestVault>>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    keys = await openTestVault();
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => `blob:test/${Math.random()}`) });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
     finish = new Map();
@@ -557,7 +560,11 @@ describe("Lightbox over the image cache", () => {
     vi.unstubAllGlobals();
   });
 
-  const webp = () => new Response(new Uint8Array([1, 2]), { headers: { "Content-Type": "image/webp" } });
+  /** The server answers a request already out. */
+  async function answer(url: string, response?: Response) {
+    const resolve = await waitFor(() => finish.get(url) ?? Promise.reject(new Error(`${url} was not requested`)));
+    resolve(response ?? (await imageServer(keys, [1, 2])(url)));
+  }
 
   it("paints the feed's cached preview at once, without a spinner, and swaps in the original", async () => {
     primeImage("a", "thumb", new Blob([new Uint8Array([1])], { type: "image/webp" }));
@@ -566,11 +573,11 @@ describe("Lightbox over the image cache", () => {
     const picture = screen.getByRole("img", { name: "Image 1 of 3" });
     expect(picture.getAttribute("src")).toBe(preview);
     expect(document.querySelector(".lightbox-status.is-loading")).toBeNull();
-    expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/api/images/a"]);
+    await waitFor(() => expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/api/images/a"]));
     fireEvent.load(picture);
     expect(picture.classList.contains("is-pending")).toBe(false);
 
-    await act(async () => finish.get("/api/images/a")!(webp()));
+    await act(async () => answer("/api/images/a"));
     await waitFor(() => expect(picture.getAttribute("src")).toBe(peekImage("a", "full")));
     // The same element, never hidden again while the original replaces the preview.
     expect(screen.getByRole("img", { name: "Image 1 of 3" })).toBe(picture);
@@ -581,7 +588,7 @@ describe("Lightbox over the image cache", () => {
     renderLocalized(<Lightbox items={STORED} index={1} onClose={vi.fn()} />);
     expect(screen.queryByRole("img", { name: "Image 2 of 3" })).toBeNull();
     expect(document.querySelector(".lightbox-status.is-loading")).not.toBeNull();
-    await act(async () => finish.get("/api/images/b")!(webp()));
+    await act(async () => answer("/api/images/b"));
     const picture = await screen.findByRole("img", { name: "Image 2 of 3" });
     expect(picture.getAttribute("src")).toBe(peekImage("b", "full"));
   });
@@ -596,7 +603,7 @@ describe("Lightbox over the image cache", () => {
 
   it("says when a stored picture cannot be fetched", async () => {
     renderLocalized(<Lightbox items={STORED} index={0} onClose={vi.fn()} />);
-    await act(async () => finish.get("/api/images/a")!(new Response("{}", { status: 503 })));
+    await act(async () => answer("/api/images/a", new Response("{}", { status: 503 })));
     expect((await screen.findByRole("alert")).textContent).toBe("Couldn’t load image");
     expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
   });

@@ -41,7 +41,7 @@ export type LiveIconName =
   | "inbox" | "sparkle" | "trash"
   | "monitor" | "sun" | "moon"
   | "tag" | "image" | "link" | "todo" | "bookmark"
-  | "contrast" | "globe" | "brain" | "lock" | "drive" | "export" | "import" | "reset" | "exit"
+  | "contrast" | "globe" | "brain" | "lock" | "key" | "bot" | "drive" | "export" | "import" | "reset" | "exit"
   | "plane";
 
 export const LIVE_ICON_ART: Record<LiveIconName, IconArt> = {
@@ -179,6 +179,25 @@ export const LIVE_ICON_ART: Record<LiveIconName, IconArt> = {
       ["kf", "M10.5 15.6a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z"]
     ],
     moves: [[1, "y", -1.8]]
+  },
+  // The key turns in its lock and back.
+  key: {
+    parts: [
+      ["s", "M11.6 12.4l8-8M16.4 7.6l3 3", 2.3],
+      ["f", "M2.9 15.9a5.2 5.2 0 1 0 10.4 0a5.2 5.2 0 1 0 -10.4 0z"],
+      ["kf", "M6.4 15.9a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z"]
+    ],
+    moves: [[-1, "r", -14, 8.1, 15.9]]
+  },
+  // The antenna bobs while the eyes blink.
+  bot: {
+    parts: [
+      ["f", "M7.2 7.6h9.6a3.4 3.4 0 0 1 3.4 3.4v5.6a3.4 3.4 0 0 1-3.4 3.4H7.2a3.4 3.4 0 0 1-3.4-3.4V11a3.4 3.4 0 0 1 3.4-3.4z"],
+      ["s", "M12 7.4V4.2", 2.1],
+      ["kf", "M7.6 13.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z"],
+      ["kf", "M13.6 13.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z"]
+    ],
+    moves: [[1, "y", -1.2]]
   },
   // Two drives; their lights blink one after the other.
   drive: {

@@ -67,8 +67,8 @@ function whole(value: unknown): number {
  * What the notebook costs in D1, read in one batch. `octet_length` takes a
  * value's size from the record header, so neither memo text nor the base64
  * image columns are loaded; the scan costs one row read per memo and per
- * attachment and nothing per byte. Content is measured as stored — sealed
- * (enc1:) rows count their ciphertext — because that is what fills the file.
+ * attachment and nothing per byte. Everything is measured as stored, in
+ * ciphertext, because that is what fills the file.
  */
 export async function onRequestGet(context: AppContext): Promise<Response> {
   const denied = await requireAuth(context);

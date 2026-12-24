@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, exportData, importDataInChunks, isTransientImportFailure, type BackupItem, type BackupMemo } from "../src/lib/api";
 import { BackupFormatError, BackupScanner, inspectBackup, readBackupItems } from "../src/lib/backupFile";
+import { memoKeyOf, openImage, openMemoText, fromBase64, type NotebookKeys } from "../src/lib/e2ee";
+import { openTags, type WireImage, type WireTag } from "../src/lib/wire";
+import { openTestVault, sealedImage, sealedMemo, sealedTag } from "./notebook";
+
+let keys: NotebookKeys;
+beforeEach(async () => {
+  keys = await openTestVault();
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -84,11 +92,15 @@ describe("backup file reader", () => {
   });
 });
 
-function importFetch(results: (body: { memos: BackupMemo[]; tags: unknown[] }) => unknown = (body) => ({ imported: body.memos.length, skipped: 0, images: 0 })) {
-  const bodies: { memos: BackupMemo[]; tags: unknown[] }[] = [];
+interface ImportBody {
+  memos: (Omit<BackupMemo, "images"> & { images: WireImage[] })[];
+  tags: Omit<WireTag, "seq">[];
+}
+
+function importFetch(results: (body: ImportBody) => unknown = (body) => ({ imported: body.memos.length, skipped: 0, images: 0 })) {
+  const bodies: ImportBody[] = [];
   const fetchMock = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body)) as { format: string; version: number; memos: BackupMemo[]; tags: unknown[] };
-    expect(body).toMatchObject({ format: "memo-backup", version: 1 });
+    const body = JSON.parse(String(init?.body)) as ImportBody;
     bodies.push(body);
     return new Response(JSON.stringify(results(body)), { status: 200 });
   });
@@ -112,12 +124,42 @@ describe("chunked import", () => {
     expect(progress.mock.calls.map(([value]) => value.done)).toEqual([100, 200, 250]);
   });
 
-  it("budgets one statement per memo with images and bounds text and image weight", async () => {
+  it("seals every memo, image and tag before it is sent", async () => {
+    const bodies = importFetch();
+    await importDataInChunks([
+      { kind: "memo", memo: memo("a", { content: "secret #plan", images: [{ id: "i", mime: "image/png", width: 3, height: 2, dataBase64: "AQID" }] }) },
+      { kind: "tag", tag: { path: "plan", pinnedAt: "2026-07-16T00:00:00.000Z" } }
+    ]);
+    expect(JSON.stringify(bodies)).not.toMatch(/secret|plan|image\/png|AQID"/);
+    const [sent] = bodies[0].memos;
+    const key = await memoKeyOf(keys, "a");
+    await expect(openMemoText(key, "a", sent.content)).resolves.toBe("secret #plan");
+    expect(await openImage(key, "i", "full", fromBase64(sent.images[0].data))).toEqual({ mime: "image/png", bytes: new Uint8Array([1, 2, 3]) });
+    await expect(openTags(keys, bodies[0].tags as WireTag[])).resolves.toMatchObject([{ path: "plan" }]);
+  });
+
+  it("refuses what a memo written in the app could not be, and skips a pin it cannot use", async () => {
+    const bodies = importFetch();
+    const image = { id: "i", mime: "image/png", width: 1, height: 1, dataBase64: "AQID" };
+    const refused = async (broken: Partial<BackupMemo>, code: string) =>
+      expect(importDataInChunks([{ kind: "memo", memo: memo("x", broken) }])).rejects.toMatchObject({ code, status: 400 });
+    await refused({ id: "not an id" }, "BACKUP_MEMO_INVALID");
+    await refused({ content: "   " }, "BACKUP_MEMO_INVALID");
+    await refused({ content: "x".repeat(40_001) }, "MEMO_CONTENT_TOO_LONG");
+    await refused({ images: [image, image] }, "BACKUP_IMAGE_INVALID");
+    await refused({ images: [{ ...image, dataBase64: "not/base64!" }] }, "BACKUP_IMAGE_INVALID");
+    await refused({ images: [{ ...image, mime: "image/svg+xml" }] }, "IMAGE_TYPE_UNSUPPORTED");
+    await refused({ images: Array.from({ length: 10 }, (_, index) => ({ ...image, id: `i${index}` })) }, "IMAGE_LIMIT_EXCEEDED");
+    await importDataInChunks([{ kind: "tag", tag: { path: "bad tag", pinnedAt: "2026-07-16T00:00:00.000Z" } }, { kind: "tag", tag: { path: "work", pinnedAt: null } }]);
+    expect(bodies).toHaveLength(0);
+  });
+
+  it("budgets one statement per image and bounds text and image weight", async () => {
     const bodies = importFetch();
     const image = { id: "x", mime: "image/png", width: 1, height: 1, dataBase64: "AQ==" };
     const withImages: BackupItem[] = Array.from({ length: 40 }, (_, index) => ({ kind: "memo", memo: memo(`i${index}`, { images: [{ ...image, id: `img${index}` }] }) }));
     await importDataInChunks(withImages);
-    // 35 statements: three shared text statements + one per memo with images.
+    // 35 statements: three shared text statements + one per image.
     expect(bodies.map((body) => body.memos.length)).toEqual([32, 8]);
 
     bodies.length = 0;
@@ -150,29 +192,50 @@ describe("chunked import", () => {
 });
 
 describe("paged export", () => {
-  function exportFetch(pages: { body: string; headers: Record<string, string> }[]) {
+  interface Page {
+    memos: unknown[];
+    tags?: WireTag[];
+    total?: number | null;
+    nextAfter?: string | null;
+  }
+  function exportFetch(pages: Page[]) {
     const urls: string[] = [];
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string | URL | Request) => {
         urls.push(String(input));
-        const page = pages[urls.length - 1];
-        return new Response(page.body, { status: 200, headers: page.headers });
+        return new Response(JSON.stringify({ exportedAt: "t", tags: [], total: null, nextAfter: null, ...pages[urls.length - 1] }));
       })
     );
     return urls;
   }
 
-  it("joins page bodies verbatim and counts progress from headers", async () => {
+  it("opens every page into one readable file and counts progress", async () => {
+    const photo = await sealedImage(keys, "b", "i", [1, 2, 3], "image/jpeg");
     const urls = exportFetch([
-      { body: '{"format":"memo-backup","version":1,"exportedAt":"t","tags":[],"memos":[{"id":"a"}', headers: { "X-Export-Count": "1", "X-Export-Total": "2", "X-Export-Next": "c1" } },
-      { body: ',{"id":"b"}]}', headers: { "X-Export-Count": "1" } }
+      {
+        memos: [await sealedMemo(keys, { id: "a", content: "first 笔记" })],
+        tags: [await sealedTag(keys, "work/项目", "2026-07-16T00:00:00.000Z")],
+        total: 2,
+        nextAfter: "c 1"
+      },
+      { memos: [{ ...(await sealedMemo(keys, { id: "b", content: "", deletedAt: "2026-01-02T00:00:00.000Z" })), images: [photo] }] }
     ]);
     const progress = vi.fn();
 
     const blob = await exportData({ onProgress: progress });
-    expect(urls).toEqual(["/api/export?parts=1", "/api/export?parts=1&after=c1"]);
-    expect(JSON.parse(await blob.text())).toEqual({ format: "memo-backup", version: 1, exportedAt: "t", tags: [], memos: [{ id: "a" }, { id: "b" }] });
+    expect(urls).toEqual(["/api/export", "/api/export?after=c%201"]);
+    const stamps = { createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", pinnedAt: null };
+    expect(JSON.parse(await blob.text())).toEqual({
+      format: "memo-backup",
+      version: 1,
+      exportedAt: "t",
+      tags: [{ path: "work/项目", pinnedAt: "2026-07-16T00:00:00.000Z" }],
+      memos: [
+        { id: "a", content: "first 笔记", ...stamps, deletedAt: null, images: [] },
+        { id: "b", content: "", ...stamps, deletedAt: "2026-01-02T00:00:00.000Z", images: [{ id: "i", mime: "image/jpeg", width: 1, height: 1, dataBase64: "AQID" }] }
+      ]
+    });
     expect(blob.type).toBe("application/json");
     expect(progress.mock.calls.map(([value]) => value)).toEqual([
       { done: 1, total: 2 },
@@ -180,47 +243,47 @@ describe("paged export", () => {
     ]);
   });
 
-  it("adds up the memos the import would refuse across pages and reports them once", async () => {
-    exportFetch([
+  it("reports once the memos the import would refuse, and those left out because they did not open", async () => {
+    const strangers = await openTestVault();
+    keys = await openTestVault();
+    const pages: Page[] = [
+      { memos: await Promise.all(["a", "b"].map((id) => sealedMemo(keys, { id, content: " " }))), total: 6, nextAfter: "c1" },
       {
-        body: '{"format":"memo-backup","version":1,"exportedAt":"t","tags":[],"memos":[{"id":"a"}',
-        headers: { "X-Export-Count": "1", "X-Export-Next": "c1", "X-Export-Unrestorable": "2", "X-Export-Unrestorable-Ids": "a,b" }
-      },
-      { body: ',{"id":"c"}]}', headers: { "X-Export-Count": "1", "X-Export-Unrestorable": "3", "X-Export-Unrestorable-Ids": "c,d,e" } }
-    ]);
+        memos: [
+          ...(await Promise.all(["c", "d"].map((id) => sealedMemo(keys, { id, content: "x".repeat(40_001) })))),
+          await sealedMemo(strangers, { id: "e", content: "sealed for someone else" }),
+          await sealedMemo(keys, { id: "f", content: "fine" })
+        ]
+      }
+    ];
+    exportFetch(pages);
     const onUnrestorable = vi.fn();
-    await exportData({ onUnrestorable });
-    expect(onUnrestorable).toHaveBeenCalledTimes(1);
-    expect(onUnrestorable).toHaveBeenCalledWith({ count: 5, ids: ["a", "b", "c"] });
+    const onUnreadable = vi.fn();
+    const blob = await exportData({ onUnrestorable, onUnreadable });
+    expect(onUnrestorable.mock.calls).toEqual([[{ count: 4, ids: ["a", "b", "c"] }]]);
+    expect(onUnreadable.mock.calls).toEqual([[1]]);
+    expect((JSON.parse(await blob.text()) as { memos: { id: string }[] }).memos.map((item) => item.id)).toEqual(["a", "b", "c", "d", "f"]);
 
-    exportFetch([{ body: '{"format":"memo-backup","version":1,"exportedAt":"t","tags":[],"memos":[]}', headers: { "X-Export-Count": "0" } }]);
+    exportFetch([{ memos: [], total: 0 }]);
     const quiet = vi.fn();
-    await exportData({ onUnrestorable: quiet });
+    await exportData({ onUnrestorable: quiet, onUnreadable: quiet });
     expect(quiet).not.toHaveBeenCalled();
   });
 
-  it("refuses a legacy page from a server that ignored parts mode instead of saving it truncated", async () => {
-    exportFetch([
-      {
-        body: '{"format":"memo-backup","version":1,"exportedAt":"t","memos":[{"id":"a"}],"tags":[],"hasMore":true,"nextAfter":"c1"}',
-        headers: { "Content-Type": "application/json" }
-      }
-    ]);
+  it("refuses an answer in another format instead of saving a file without its memos", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response('{"format":"memo-backup","version":1,"memos":[{"id":"a"}],"tags":[]}')));
     await expect(exportData()).rejects.toMatchObject({ name: "ApiError", code: "EXPORT_FORMAT_UNSUPPORTED" });
-
-    exportFetch([{ body: "{", headers: { "X-Export-Count": "many" } }]);
-    await expect(exportData()).rejects.toMatchObject({ code: "EXPORT_FORMAT_UNSUPPORTED" });
   });
 
   it("refuses a cursor that does not advance and honours a stop", async () => {
     exportFetch([
-      { body: "{", headers: { "X-Export-Count": "0", "X-Export-Total": "1", "X-Export-Next": "same" } },
-      { body: "", headers: { "X-Export-Count": "0", "X-Export-Next": "same" } }
+      { memos: [], total: 1, nextAfter: "same" },
+      { memos: [], nextAfter: "same" }
     ]);
     await expect(exportData()).rejects.toThrow("did not advance");
 
     const controller = new AbortController();
-    exportFetch([{ body: "{", headers: { "X-Export-Count": "0", "X-Export-Total": "1", "X-Export-Next": "next" } }]);
+    exportFetch([{ memos: [], total: 1, nextAfter: "next" }]);
     await expect(exportData({ signal: controller.signal, onProgress: () => controller.abort() })).rejects.toMatchObject({ name: "AbortError" });
   });
 });

@@ -1,11 +1,12 @@
-import { ArrowRight, Loader2, NotebookPen } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { useReducedMotion } from "../hooks/useReducedMotion";
+import { NotebookPen } from "lucide-react";
+import { useState } from "react";
+import { DEMO_MODE, DEMO_PASSCODE } from "../lib/demo";
+import { newRecoveryCode } from "../lib/e2ee";
 import { useI18n } from "../lib/i18n";
 import { passcodeIssueText, passcodeRuleText } from "../lib/passcodeCopy";
 import { passcodeIssue } from "../lib/passcodeRules";
-import { PasscodeField } from "./PasscodeField";
-import { DEMO_MODE, DEMO_PASSCODE } from "../lib/demo";
+import { AuthCard, AuthEntry, useAuthCard } from "./AuthCard";
+import { RecoveryCode } from "./RecoveryCode";
 
 interface LoginScreenProps {
   needsSetup: boolean;
@@ -17,153 +18,109 @@ interface LoginScreenProps {
    */
   markCarried?: boolean;
   onLogin: (passcode: string) => Promise<void>;
-  onSetup: (passcode: string) => Promise<void>;
+  onSetup: (passcode: string, recoveryCode: string) => Promise<void>;
+  /**
+   * Forgotten passcode: with the code alone, checks it; with a new passcode
+   * too, resets it and signs in. Absent where there is no recovery code yet.
+   */
+  onRecover?: (recoveryCode: string, passcode?: string) => Promise<void>;
 }
 
-type SetupStep = "enter" | "confirm";
-
-/** A refused entry shakes the card; a repeat refusal restarts the shake. */
-function shakeCard(card: HTMLElement | null, reducedMotion: boolean) {
-  try {
-    navigator.vibrate?.([12, 40, 12]);
-  } catch {
-    // Haptics are a courtesy.
-  }
-  if (!card || reducedMotion) return;
-  card.classList.remove("shake");
-  void card.offsetWidth;
-  card.classList.add("shake");
-  const clear = (event: AnimationEvent) => {
-    if (event.target !== card || event.animationName !== "shake") return;
-    card.classList.remove("shake");
-    card.removeEventListener("animationend", clear);
-  };
-  card.addEventListener("animationend", clear);
-}
+/** login; or code → enter → confirm; or, at first run, enter → confirm → save. */
+type Step = "login" | "code" | "enter" | "confirm" | "save";
 
 /**
  * Passcode gate. Login asks once; first-run setup asks twice (enter, then
- * confirm) in the same field. Nothing behind the gate is fetched until a
- * session cookie exists.
+ * confirm) in the same field and then shows the recovery code. Nothing
+ * behind the gate is fetched until a session cookie exists.
  */
-export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = false, onLogin, onSetup }: LoginScreenProps) {
+export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = false, onLogin, onSetup, onRecover }: LoginScreenProps) {
   const { errorMessage, tr } = useI18n();
-  const reducedMotion = useReducedMotion();
+  const card = useAuthCard();
+  const { busyRef, fail, run, setError } = card;
+  const [recovering, setRecovering] = useState(false);
   // The public demo's passcode is no secret: it is filled in and said.
   const [value, setValue] = useState(DEMO_MODE && !needsSetup ? DEMO_PASSCODE : "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [capsLock, setCapsLock] = useState(false);
-  const [step, setStep] = useState<SetupStep>("enter");
+  const [step, setStep] = useState<Step>(needsSetup ? "enter" : "login");
   const [stepDir, setStepDir] = useState(0);
-  const [firstPasscode, setFirstPasscode] = useState("");
-  const cardRef = useRef<HTMLElement>(null);
-  const fieldRef = useRef<HTMLInputElement>(null);
-  const busyRef = useRef(false);
+  const [passcode, setPasscode] = useState("");
+  /** The one just made (first run), or the one typed in (recovery). */
+  const [recoveryCode, setRecoveryCode] = useState("");
 
-  useEffect(() => {
-    // The field is the whole screen's purpose: it takes focus at once. (A
-    // phone raises its keyboard only where the browser allows it.)
-    fieldRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  function goTo(next: SetupStep) {
+  function goTo(next: Step, dir: 1 | -1) {
     setStep(next);
-    setStepDir(next === "confirm" ? 1 : -1);
+    setStepDir(dir);
     setValue("");
   }
 
-  /** Says why, shakes the card and selects the entry, so the next key replaces it. */
-  function fail(message: string) {
-    setError(message);
-    shakeCard(cardRef.current, reducedMotion);
-    const field = fieldRef.current;
-    if (field) {
-      field.focus({ preventScroll: true });
-      field.select();
-    }
+  function setRecovery(on: boolean) {
+    if (busyRef.current) return;
+    setRecovering(on);
+    setError(null);
+    setPasscode("");
+    setRecoveryCode("");
+    goTo(on ? "code" : "login", on ? 1 : -1);
   }
 
-  async function run(work: () => Promise<void>, onError: (cause: unknown) => void) {
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      await work();
-    } catch (cause) {
-      busyRef.current = false;
-      setBusy(false);
-      onError(cause);
-      return;
-    }
-    busyRef.current = false;
-    setBusy(false);
+  /** A refused passcode starts over from the first entry. */
+  function startAgain(message: string) {
+    setPasscode("");
+    goTo("enter", -1);
+    fail(message);
   }
 
   function submit() {
     if (busyRef.current || !value) return;
     setError(null);
-    if (!needsSetup) {
+    if (step === "login") {
       void run(
         () => onLogin(value),
         (cause) => fail(errorMessage(cause, "Couldn’t sign in. Try again.", "登录失败，请重试"))
       );
-      return;
-    }
-    if (step === "enter") {
+    } else if (step === "code") {
+      void run(
+        async () => {
+          await onRecover?.(value);
+          setRecoveryCode(value);
+          goTo("enter", 1);
+        },
+        (cause) => fail(errorMessage(cause, "Couldn’t check the recovery code. Try again.", "无法核对恢复码，请重试"))
+      );
+    } else if (step === "enter") {
       const issue = passcodeIssue(value);
       if (issue) {
         fail(passcodeIssueText(issue, tr));
         return;
       }
-      setFirstPasscode(value);
-      goTo("confirm");
-      return;
+      setPasscode(value);
+      goTo("confirm", 1);
+    } else if (value !== passcode) {
+      startAgain(tr("The passcodes didn’t match. Start again.", "两次输入不一致，请重新设置"));
+    } else if (recovering) {
+      void run(
+        async () => onRecover?.(recoveryCode, passcode),
+        (cause) => startAgain(errorMessage(cause, "Couldn’t set the passcode. Try again.", "设置失败，请重试"))
+      );
+    } else {
+      setRecoveryCode(newRecoveryCode());
+      goTo("save", 1);
     }
-    if (value !== firstPasscode) {
-      setFirstPasscode("");
-      goTo("enter");
-      fail(tr("The passcodes didn’t match. Start again.", "两次输入不一致，请重新设置"));
-      return;
-    }
-    void run(
-      () => onSetup(value),
-      (cause) => {
-        setFirstPasscode("");
-        goTo("enter");
-        fail(errorMessage(cause, "Couldn’t set the passcode. Try again.", "设置失败，请重试"));
-      }
-    );
   }
 
-  const title = needsSetup ? (step === "enter" ? tr("Create an access passcode", "创建访问密码") : tr("Enter it again to confirm", "再次输入确认")) : "MEMO";
-  // While the passcode is checked and the first page loads, say so.
-  const busyLine = busy ? (needsSetup ? tr("Saving your passcode…", "正在保存密码…") : tr("Unlocking…", "正在解锁…")) : null;
-  const restLine = needsSetup
-    ? step === "enter"
-      ? passcodeRuleText(tr)
-      : tr("Enter the same passcode one more time.", "请再输入一次刚才的密码")
-    : DEMO_MODE
-      ? tr(`Demo notebook — the passcode is “${DEMO_PASSCODE}”.`, `演示笔记本，密码是“${DEMO_PASSCODE}”。`)
-      : tr("Enter your passcode to unlock your memos.", "输入密码解锁你的笔记");
-  const capsLine = capsLock ? tr("Caps Lock is on.", "大写锁定已打开") : null;
-  const subtitle = busyLine ?? error ?? capsLine ?? restLine;
-  const lineTone = !busyLine && error ? " is-error" : !busyLine && capsLine ? " is-caps" : "";
-  const submitLabel = needsSetup
-    ? step === "enter"
-      ? tr("Next", "下一步")
-      : tr("Create passcode", "创建密码")
-    : tr("Unlock", "解锁");
-
-  // Keyed by step: a step change slides its words in (forward or back); an
-  // error, Caps Lock or busy line swaps in place.
-  const stepClass = stepDir > 0 ? "auth-step dir-fwd" : stepDir < 0 ? "auth-step dir-back" : "auth-step";
-  const screenClass = `login-screen${markCarried ? " carries-mark" : ""}`;
+  function create() {
+    if (busyRef.current) return;
+    setError(null);
+    void run(
+      () => onSetup(passcode, recoveryCode),
+      (cause) => startAgain(errorMessage(cause, "Couldn’t set the passcode. Try again.", "设置失败，请重试"))
+    );
+  }
 
   if (needsSetup && !setupAllowed) {
     // No field: setup on a public host can only fail, so say where the
     // passcode comes from instead.
     return (
-      <div className={screenClass}>
+      <div className={`login-screen${markCarried ? " carries-mark" : ""}`}>
         <section className="auth-card setup-blocked" aria-labelledby="setup-blocked-title">
           <div className="auth-brand">
             <div className="auth-mark">
@@ -193,77 +150,74 @@ export function LoginScreen({ needsSetup, setupAllowed = true, markCarried = fal
     );
   }
 
-  return (
-    <div className={screenClass}>
-      <section ref={cardRef} className="auth-card" aria-label={title} aria-busy={busy || undefined}>
-        <div className="auth-brand">
-          <div className="auth-mark">
-            <NotebookPen size={26} aria-hidden="true" />
-          </div>
-          <h1>
-            <span key={step} className={stepClass}>
-              {title}
-            </span>
-          </h1>
-          <p
-            id="auth-line"
-            className={`auth-line${lineTone}`}
-            role={error && !busyLine ? "alert" : "status"}
-            aria-live={error && !busyLine ? "assertive" : "polite"}
-            aria-atomic="true"
-          >
-            <span key={step} className={stepClass}>
-              {subtitle}
-            </span>
-          </p>
-        </div>
+  const shared = { card, step, stepDir, markCarried };
+  if (step === "save") {
+    return (
+      <AuthCard
+        {...shared}
+        wide
+        title={tr("Save your recovery code", "保存恢复码")}
+        line={tr("If you forget the passcode, only this code can open your memos.", "忘记密码时，只有它能打开你的笔记。")}
+        busyLine={tr("Creating your notebook…", "正在创建笔记本…")}
+      >
+        <RecoveryCode code={recoveryCode} />
+        <p className="auth-note">
+          {tr(
+            "Your memos are encrypted on this device before they’re sent, so nobody else can reset the passcode for you. The code won’t be shown again.",
+            "笔记会先在本机加密再上传，没有人能替你重置密码。这个恢复码不会再次显示。"
+          )}
+        </p>
+        <button type="button" className={`accent-button auth-primary${card.busy ? " is-busy" : ""}`} disabled={card.busy} onClick={create}>
+          {tr("I’ve saved it", "我已保存好")}
+        </button>
+      </AuthCard>
+    );
+  }
 
-        {/* A password manager submitting the form counts as the arrow. */}
-        <form
-          className="auth-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          {/* Password-only forms save more reliably with a fixed account name. */}
-          <input type="text" name="username" autoComplete="username" value="MEMO" readOnly hidden />
-          <PasscodeField
-            ref={fieldRef}
-            id="auth-passcode"
-            name="password"
-            large
-            value={value}
-            onChange={(next) => {
-              setValue(next);
-              setError(null);
-            }}
-            autoComplete={needsSetup ? "new-password" : "current-password"}
-            ariaLabel={tr("Passcode", "密码")}
-            placeholder={tr("Passcode", "密码")}
-            enterKeyHint={needsSetup && step === "enter" ? "next" : "go"}
-            invalid={Boolean(error)}
-            describedBy="auth-line"
-            readOnly={busy}
-            onCapsLock={setCapsLock}
-            trailing={
-              <button
-                type="submit"
-                className={`pw-submit${busy ? " is-busy" : ""}`}
-                disabled={busy || !value}
-                aria-label={submitLabel}
-                onMouseDown={(event) => event.preventDefault()}
-              >
-                <span className="busy-icon" data-busy={busy || undefined}>
-                  <ArrowRight size={18} aria-hidden="true" />
-                  <Loader2 size={18} className="spin" aria-hidden="true" />
-                </span>
-              </button>
-            }
-          />
-        </form>
-      </section>
-    </div>
+  const title = {
+    login: "MEMO",
+    code: tr("Forgot your passcode?", "忘记密码"),
+    enter: recovering ? tr("Choose a new passcode", "设置新密码") : tr("Create an access passcode", "创建访问密码"),
+    confirm: tr("Enter it again to confirm", "再次输入确认")
+  }[step];
+  const line = {
+    login: DEMO_MODE
+      ? tr(`Demo notebook — the passcode is “${DEMO_PASSCODE}”.`, `演示笔记本，密码是“${DEMO_PASSCODE}”。`)
+      : tr("Enter your passcode to unlock your memos.", "输入密码解锁你的笔记"),
+    code: tr("Enter the recovery code you saved when you set the passcode.", "请输入设置密码时保存的恢复码"),
+    enter: passcodeRuleText(tr),
+    confirm: tr("Enter the same passcode one more time.", "请再输入一次刚才的密码")
+  }[step];
+  // While the passcode is checked and the first page loads, say so.
+  const busyLine = {
+    login: tr("Unlocking…", "正在解锁…"),
+    code: tr("Checking the code…", "正在核对恢复码…"),
+    enter: undefined,
+    confirm: tr("Saving your passcode…", "正在保存密码…")
+  }[step];
+  const submitLabel = {
+    login: tr("Unlock", "解锁"),
+    code: tr("Next", "下一步"),
+    enter: tr("Next", "下一步"),
+    confirm: recovering ? tr("Set passcode", "设置密码") : tr("Next", "下一步")
+  }[step];
+
+  return (
+    <AuthCard {...shared} title={title} line={line} busyLine={busyLine}>
+      <AuthEntry
+        card={card}
+        kind={step === "login" ? "current" : step === "code" ? "code" : "new"}
+        value={value}
+        onChange={setValue}
+        onSubmit={submit}
+        submitLabel={submitLabel}
+        more={step !== "login" && !(recovering && step === "confirm")}
+      />
+      {onRecover && !needsSetup && !DEMO_MODE ? (
+        <button type="button" className="auth-link" disabled={card.busy} onClick={() => setRecovery(!recovering)}>
+          {recovering ? tr("Back to sign in", "返回登录") : tr("Forgot passcode?", "忘记密码？")}
+        </button>
+      ) : null}
+    </AuthCard>
   );
 }

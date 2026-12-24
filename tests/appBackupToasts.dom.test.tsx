@@ -9,6 +9,7 @@ import { TipProvider } from "../src/components/Tip";
 import { ApiError, type ExportProgress } from "../src/lib/api";
 import { LanguageProvider } from "../src/lib/i18n";
 import type { Memo } from "../src/lib/types";
+import { openTestVault } from "./notebook";
 
 const mocks = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),
@@ -233,6 +234,7 @@ describe("backup import failure hint", () => {
   }
 
   async function importWithSecondChunk(second: Response) {
+    await openTestVault();
     const user = userEvent.setup();
     const responses = [new Response(JSON.stringify({ imported: 100, skipped: 0, images: 0 }), { status: 200 }), second];
     vi.stubGlobal(
@@ -244,7 +246,12 @@ describe("backup import failure hint", () => {
     await user.upload(input, backupFile(101));
     const dialog = await screen.findByRole("dialog", { name: "Import this backup?" });
     await user.click(within(dialog).getByRole("button", { name: "Import" }));
-    return screen.findByRole("alert");
+    // Sealing a chunk takes a moment; the empty live region is an alert too.
+    return waitFor(() => {
+      const said = screen.getAllByRole("alert").find((alert) => alert.textContent);
+      if (!said) throw new Error("Nothing was said yet");
+      return said;
+    });
   }
 
   it("offers a rerun after a transient failure, joined as a second sentence", async () => {

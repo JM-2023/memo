@@ -9,29 +9,37 @@ export type ApiErrorCode =
   | "AUTH_REQUIRED"
   | "INVALID_LOGIN"
   | "WRONG_CURRENT_PASSCODE"
-  | "PASSCODE_INVALID"
+  | "RECOVERY_CODE_WRONG"
   | "PASSCODE_ALREADY_CONFIGURED"
+  | "CLIENT_OUTDATED"
+  | "E2EE_SETUP_REQUIRED"
+  | "E2EE_IN_PROGRESS"
+  | "E2EE_ALREADY_ACTIVE"
+  | "E2EE_NOT_FINISHED"
+  | "NOT_ENCRYPTED"
+  | "KEY_MISMATCH"
   | "INVALID_REQUEST_BODY"
   | "MEMO_NOT_FOUND"
   | "MEMO_ID_RETIRED"
   | "MEMO_TRASHED"
   | "MEMO_NOT_TRASHED"
-  | "MEMO_EMPTY"
   | "MEMO_CONTENT_TOO_LONG"
   | "IMAGE_LIMIT_EXCEEDED"
   | "IMAGE_TOO_LARGE"
-  | "IMAGE_TYPE_UNSUPPORTED"
   | "BACKUP_MEMO_INVALID"
   | "BACKUP_IMAGE_INVALID"
-  | "TAG_INVALID"
-  | "TAG_NAME_UNCHANGED"
-  | "TAG_NOT_FOUND"
-  | "TAG_OPERATION_BUSY"
-  | "TAG_REWRITE_BLOCKED"
   | "BACKUP_CHANGED"
+  | "TAG_INVALID"
   | "IMAGE_NOT_FOUND"
   | "INVALID_ORIGIN"
   | "VERSION_CONFLICT"
+  | "ACCESS_KEY_NOT_FOUND"
+  | "ACCESS_KEY_INVALID"
+  | "ACCESS_KEY_PAUSED"
+  | "ACCESS_KEY_EXPIRED"
+  | "ACCESS_DENIED"
+  | "ACCESS_DAILY_LIMIT"
+  | "ACCESS_LIMIT_EXCEEDED"
   | "DECRYPTION_FAILED"
   | "STORAGE_FULL"
   | "SETUP_DISABLED"
@@ -47,9 +55,6 @@ export type ApiErrorParams = Record<string, string | number | boolean | null>;
 export function apiError(status: number, code: ApiErrorCode, error: string, params?: ApiErrorParams): Response {
   return json(params ? { code, error, params } : { code, error }, { status });
 }
-
-/** Setup's and Change passcode's refusal of a format (src/lib/passcodeRules.ts). */
-export const PASSCODE_INVALID_MESSAGE = "Passcode must be 4-64 letters, digits or symbols, with no spaces";
 
 /**
  * D1 refuses every write once the database reaches its size limit (500 MB on

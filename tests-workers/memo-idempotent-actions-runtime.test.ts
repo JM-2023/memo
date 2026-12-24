@@ -1,70 +1,25 @@
-import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { claimInitialPassword, createSessionCookie } from "../functions/api/_utils/auth";
 import type { MemoJson } from "../functions/api/_utils/memos";
-import type { AppContext, AppEnv } from "../functions/api/_utils/types";
 import { onRequestDelete as deleteMemo, onRequestPut as putMemo } from "../functions/api/memos/[id]";
 import { onRequestPost as createMemo } from "../functions/api/memos/index";
+import { call, clearDatabase, fakeSealed, signedInNotebook } from "./notebook";
 
-// A repeated pin / trash / restore (a second tap, a retried request, another
-// device that got there first) is an intent the memo already satisfies. It
-// must answer with the memo's state, not a "changed elsewhere" conflict —
-// while a stale request that would actually change something still conflicts.
+const MEMO_ID = "idempotent-memo";
+const DRAFT = fakeSealed();
 
-const appEnv: AppEnv = env;
-const MEMO_ID = "idempotent-actions-memo";
-const ORIGIN = "https://memo.example";
-
-function context(request: Request, params: Record<string, string> = {}): AppContext {
-  return {
-    request,
-    env: appEnv,
-    functionPath: new URL(request.url).pathname,
-    params,
-    data: {},
-    waitUntil() {},
-    passThroughOnException() {},
-    async next() {
-      return new Response(null, { status: 404 });
-    }
-  } as AppContext;
+function put(cookie: string, body: unknown): Promise<Response> {
+  return call(putMemo, `/api/memos/${MEMO_ID}`, { method: "PUT", cookie, body, params: { id: MEMO_ID } });
 }
 
-function request(path: string, cookie: string, method: "POST" | "PUT" | "DELETE", body?: unknown): Request {
-  return new Request(`${ORIGIN}${path}`, {
-    method,
-    headers: {
-      Cookie: cookie.split(";", 1)[0],
-      Origin: ORIGIN,
-      ...(body === undefined ? {} : { "Content-Type": "application/json" })
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
+function trash(cookie: string, expectedSeq: number): Promise<Response> {
+  return call(deleteMemo, `/api/memos/${MEMO_ID}?expectedSeq=${expectedSeq}`, { method: "DELETE", cookie, params: { id: MEMO_ID } });
 }
 
-async function put(cookie: string, body: unknown): Promise<Response> {
-  return putMemo(context(request(`/api/memos/${MEMO_ID}`, cookie, "PUT", body), { id: MEMO_ID }));
-}
-
-async function trash(cookie: string, expectedSeq: number): Promise<Response> {
-  return deleteMemo(context(request(`/api/memos/${MEMO_ID}?expectedSeq=${expectedSeq}`, cookie, "DELETE"), { id: MEMO_ID }));
-}
-
-beforeEach(async () => {
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM memo_images WHERE memo_id = ?").bind(MEMO_ID),
-    env.DB.prepare("DELETE FROM memos WHERE id = ?").bind(MEMO_ID),
-    env.DB.prepare("DELETE FROM tombstones WHERE id = ?").bind(MEMO_ID),
-    env.DB.prepare("DELETE FROM auth_state"),
-    env.DB.prepare("DELETE FROM app_settings WHERE key IN ('local_password_hash', 'session_generation')")
-  ]);
-});
+beforeEach(clearDatabase);
 
 async function setup(): Promise<{ cookie: string; created: MemoJson }> {
-  const auth = await claimInitialPassword(appEnv, "idempotent-test-hash");
-  if (!auth) throw new Error("Test authentication state was not created");
-  const cookie = await createSessionCookie(appEnv, auth.sessionGeneration);
-  const response = await createMemo(context(request("/api/memos", cookie, "POST", { id: MEMO_ID, content: "first draft" })));
+  const { cookie } = await signedInNotebook();
+  const response = await call(createMemo, "/api/memos", { cookie, body: { id: MEMO_ID, content: DRAFT } });
   expect(response.status).toBe(200);
   return { cookie, created: ((await response.json()) as { memo: MemoJson }).memo };
 }
@@ -82,7 +37,7 @@ describe("repeated memo actions", () => {
     expect(body.memoPatch).toBeUndefined();
     expect(body.memo?.seq).toBe(pinned.memoPatch.seq);
     expect(body.memo?.pinnedAt).toBe(pinned.memoPatch.pinnedAt);
-    expect(body.memo?.content).toBe("first draft");
+    expect(body.memo?.content).toBe(DRAFT);
 
     // A stale request that would change the state still conflicts.
     const staleUnpin = await put(cookie, { expectedSeq: created.seq, pinned: false });

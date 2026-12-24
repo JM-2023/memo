@@ -43,6 +43,9 @@ if (/^\s*cache-control\s*:/im.test(headers)) {
   throw new Error("Pages _headers must not override Cloudflare's status-specific Cache-Control defaults.");
 }
 
+// What the AI access panel links to.
+for (const file of ["memo-mcp.mjs", "memo.mcpb"]) assertFile(resolve(dist, "mcp", file), "the MCP server");
+
 // The semantic model's ONNX runtime must ship with the app (same origin, no
 // CDN), versioned by the installed onnxruntime-web so cached WASM can never
 // go stale against newer JS. The model itself must never ship — it lives in
@@ -72,4 +75,4 @@ for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true }))
   }
 }
 
-console.log("Verified Pages SPA, static-asset fallback, and ONNX runtime output.");
+console.log("Verified Pages SPA, static-asset fallback, MCP server, and ONNX runtime output.");

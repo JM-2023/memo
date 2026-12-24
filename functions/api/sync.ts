@@ -1,11 +1,11 @@
 import { requireAuth, sessionCacheKey } from "./_utils/auth";
-import { openContentRows, scheduleEncryptionBackfill } from "./_utils/crypto";
 import {
   groupImages,
   MEMO_COLUMNS,
   parsePageLimit,
   shapeMemo,
   shapeTagMeta,
+  TAG_COLUMNS,
   type ImageMetaRow,
   type MemoRow,
   type TagMetaRow
@@ -25,7 +25,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
   const url = new URL(context.request.url);
   const rawSince = Number(url.searchParams.get("since") ?? "0");
   const since = Number.isFinite(rawSince) && rawSince > 0 ? Math.floor(rawSince) : 0;
-  // Bootstrap/warm start needs the IndexedDB key once. Heartbeat syncs omit
+  // Bootstrap/warm start needs the device key once. Heartbeat syncs omit
   // this flag so they do not spend an extra D1 read on an unchanged secret.
   const includeCacheKey = url.searchParams.get("cacheKey") === "1";
   const limit = parsePageLimit(url.searchParams.get("limit"));
@@ -62,7 +62,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
       .bind(since, limit),
     db
       .prepare(
-        `SELECT i.id, i.memo_id, i.ord, i.mime, i.width, i.height, i.bytes
+        `SELECT i.id, i.memo_id, i.ord, i.sealed_meta
          FROM memos m INDEXED BY idx_memos_seq_id
          JOIN memo_images i INDEXED BY idx_memo_images_memo_ord ON i.memo_id = m.id
          WHERE m.seq > ?1 AND m.seq <= ${cutoffSql}
@@ -74,7 +74,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
       .bind(since, limit),
     db
       .prepare(
-        `SELECT path, pinned_at, seq FROM tag_meta INDEXED BY idx_tag_meta_seq_path WHERE seq > ?1 AND seq <= ${cutoffSql} ORDER BY seq, path`
+        `SELECT ${TAG_COLUMNS} FROM tag_meta INDEXED BY idx_tag_meta_seq_path WHERE seq > ?1 AND seq <= ${cutoffSql} ORDER BY seq, path`
       )
       .bind(since, limit)
   ];
@@ -93,7 +93,6 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
   const syncEpoch = counterRow.sync_epoch;
   const cutoffRow = cutoffResult.results?.[0] as { cutoff?: unknown; has_more?: unknown } | undefined;
   if (typeof cutoffRow?.cutoff !== "number") {
-    scheduleEncryptionBackfill(context);
     return json({
       memos: [],
       purged: [],
@@ -109,13 +108,11 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
 
   const imagesByMemo = groupImages((imageResult.results ?? []) as unknown as ImageMetaRow[]);
   const memoRows = (memoResult.results ?? []) as unknown as MemoRow[];
-  await openContentRows(context.env, memoRows);
   const memos = memoRows.map((memo) => shapeMemo(memo, imagesByMemo.get(memo.id) ?? []));
   const purged = (tombstoneResult.results ?? []) as unknown as { id: string; seq: number }[];
   const tags = ((tagResult.results ?? []) as unknown as TagMetaRow[]).map(shapeTagMeta);
   const hasMore = Boolean(cutoffRow.has_more);
 
-  scheduleEncryptionBackfill(context);
   return json({
     memos,
     purged,

@@ -24,6 +24,8 @@ import {
 import { Component, lazy, memo as reactMemo, startTransition, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { ChangePasscode } from "./components/ChangePasscode";
+import { RecoveryCodeDialog } from "./components/RecoveryCodeDialog";
+import { UpgradeScreen } from "./components/UpgradeScreen";
 import { BulkTagDialog } from "./components/BulkTagDialog";
 import { ComposeFab } from "./components/ComposeFab";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -80,6 +82,7 @@ import {
   logout,
   pinTag,
   purgeMemo,
+  recoverNotebook,
   removeTag,
   renameTag,
   restoreMemo,
@@ -185,10 +188,18 @@ import { applyTheme, loadTheme, type ThemeChoice } from "./lib/theme";
 import type { LightboxItem, Memo, SortKey, TagMeta } from "./lib/types";
 import { useSync } from "./lib/useSync";
 import { createFeedMotion, type Departure, type FeedIntent } from "./lib/feedMotion";
+import { downloadBlob } from "./lib/download";
+import { connectNotebook } from "./lib/notebook";
+import { forgetAccessKeys, syncAccessShares } from "./lib/accessKeys";
+import { lockVault } from "./lib/vault";
 import { withViewTransition } from "./lib/viewTransition";
 import { DEMO_MODE } from "./lib/demo";
 
-type Phase = "checking" | "error" | "login" | "ready";
+/** `upgrade`: signed in to a notebook the server can still read, which this app encrypts before it opens. */
+type Phase = "checking" | "error" | "login" | "upgrade" | "ready";
+
+/** The session is good, but the server holds this notebook in a form it can read: encrypt it first. */
+const needsUpgrade = (cause: unknown) => cause instanceof ApiError && cause.code === "E2EE_SETUP_REQUIRED";
 
 /** Cold-start pages still arriving after the first one rendered. */
 interface BootstrapLoad {
@@ -834,12 +845,14 @@ const lazyLoaders = {
   share: () => import("./components/ShareDialog"),
   stats: () => import("./components/StatsModal"),
   storage: () => import("./components/StorageModal"),
+  access: () => import("./components/AccessModal"),
   review: () => import("./components/ReviewSettingsModal"),
   model: () => import("./components/ModelSettingsModal")
 };
 const ShareDialog = lazy(() => lazyLoaders.share().then((module) => ({ default: module.ShareDialog })));
 const StatsModal = lazy(() => lazyLoaders.stats().then((module) => ({ default: module.StatsModal })));
 const StorageModal = lazy(() => lazyLoaders.storage().then((module) => ({ default: module.StorageModal })));
+const AccessModal = lazy(() => lazyLoaders.access().then((module) => ({ default: module.AccessModal })));
 const ReviewSettingsModal = lazy(() => lazyLoaders.review().then((module) => ({ default: module.ReviewSettingsModal })));
 const ModelSettingsModal = lazy(() => lazyLoaders.model().then((module) => ({ default: module.ModelSettingsModal })));
 
@@ -1074,6 +1087,10 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>("checking");
   const [needsSetup, setNeedsSetup] = useState(false);
   const [setupAllowed, setSetupAllowed] = useState(true);
+  /** A recovery code exists, so the gate offers it for a forgotten passcode. */
+  const [canRecover, setCanRecover] = useState(false);
+  /** The passcode just typed at the gate, for the upgrade that follows it. */
+  const [upgradePasscode, setUpgradePasscode] = useState<string>();
   const [bootError, setBootError] = useState<string | null>(null);
   const [syncState, setSyncState] = useState(() => createSyncState());
   // Cursor paired with the rendered state for cache persistence. The network
@@ -1340,6 +1357,8 @@ export default function App() {
   // exit (bumped here, watched by both) rather than unmounting it mid-frame.
   const [layerCloseSignal, setLayerCloseSignal] = useState(0);
   const [changingPasscode, setChangingPasscode] = useState(false);
+  const [recoveryCodeOpen, setRecoveryCodeOpen] = useState(false);
+  const [accessOpen, setAccessOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -1549,6 +1568,7 @@ export default function App() {
 
   const resetSessionUi = useCallback(() => {
     clearToasts();
+    forgetAccessKeys();
     // Lens history is notebook-derived (tag paths, search words): it goes
     // with the session, and the entry on screen forgets its id. Older
     // same-document entries can't be removed; they stay inert (the login
@@ -1622,6 +1642,8 @@ export default function App() {
     setModelSettingsAttend(0);
     setEnableSemanticWhenReady(false);
     setChangingPasscode(false);
+    setRecoveryCodeOpen(false);
+    setAccessOpen(false);
     setConfirmLogout(false);
     setDrawerOpen(false);
     setDrawerClosing(false);
@@ -1786,6 +1808,7 @@ export default function App() {
         resetLocalWorkspaceState();
       } else {
         forgetCacheKey();
+        lockVault();
       }
       resetSessionUi();
       setPhase("login");
@@ -1846,6 +1869,23 @@ export default function App() {
     onPeerLogout: handlePeerLogout,
     onServerReset: handleServerReset
   });
+
+  // The server can't read a memo, so what needs the text (a tag rename) is
+  // done by the API layer on the notebook as it stands here.
+  useEffect(() => {
+    connectNotebook({
+      memo: (id) => syncStateRef.current.memos.get(id),
+      memos: () => syncStateRef.current.memos.values(),
+      tags: () => tagsOfState(syncStateRef.current),
+      complete: () => bootstrapJobRef.current === null,
+      refresh: async () => {
+        await runSync();
+        // The pull's changes are state by now; the ref follows their render.
+        await new Promise((resolve) => window.setTimeout(resolve));
+      }
+    });
+    return () => connectNotebook(null);
+  }, [runSync]);
 
   // The link to the server, said in words when it matters (rendered above
   // the composer) and spoken once each time it changes.
@@ -2054,6 +2094,8 @@ export default function App() {
       setBootStill(false);
       bootUnreachableRef.current = false;
       setMarkCarried(false);
+      setCanRecover(true);
+      setUpgradePasscode(undefined);
       // The notebook opens from where the passcode went in: measured while
       // the gate is still on screen.
       const pad = withReveal ? document.querySelector(".login-screen .auth-card")?.getBoundingClientRect() : undefined;
@@ -2102,6 +2144,19 @@ export default function App() {
       if (idleId) window.cancelIdleCallback(idleId);
     };
   }, [phase, snapshotCursor, snapshotSyncEpoch, syncState, memos, bootstrapLoad, snapshotWriter]);
+
+  // An AI access key opens the memos its rules cover, handed to it by this
+  // device (lib/accessKeys.ts). The tab that keeps the snapshot keeps those
+  // in step too, once changes settle; a failed run is made up by the next.
+  useEffect(() => {
+    if (phase !== "ready" || bootstrapLoad || !snapshotWriter || !syncStatus.online) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => void syncAccessShares(memos, controller.signal).catch(() => undefined), 1_500);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [phase, memos, bootstrapLoad, snapshotWriter, syncStatus.online]);
 
   /**
    * One start: the splash, then the notebook or the gate. A `retry` runs on
@@ -2154,6 +2209,12 @@ export default function App() {
         if (attempt === bootAttemptRef.current) settleRetry();
       } catch (cause) {
         if (attempt !== bootAttemptRef.current) return;
+        if (needsUpgrade(cause)) {
+          settleRetry();
+          setUpgradePasscode(undefined);
+          setPhase("upgrade");
+          return;
+        }
         if (!(cause instanceof AuthRequiredError)) {
           await fail(cause, "Couldn’t load your memos", "加载失败");
           return;
@@ -2182,6 +2243,7 @@ export default function App() {
           flushSync(() => {
             setNeedsSetup(statusNow.needsSetup);
             setSetupAllowed(statusNow.setupAllowed !== false);
+            setCanRecover(statusNow.mode === "active");
             setMarkCarried(animated);
             setBootStill(false);
             bootUnreachableRef.current = false;
@@ -3870,6 +3932,7 @@ export default function App() {
     renameTagTarget !== null ||
     savingFilter ||
     changingPasscode ||
+    recoveryCodeOpen ||
     confirmLogout ||
     shortcutsOpen;
   const dialogMayRefuse =
@@ -3881,10 +3944,12 @@ export default function App() {
     renameTagTarget !== null ||
     savingFilter ||
     changingPasscode ||
+    recoveryCodeOpen ||
     confirmLogout;
   useLayer(drawerOpen, () => closeDrawer(), { leaving: drawerClosing });
   useLayer(statsOpen, () => setLayerCloseSignal((count) => count + 1), { coversBottom: true });
   useLayer(storageOpen, () => setLayerCloseSignal((count) => count + 1), { coversBottom: true });
+  useLayer(accessOpen, () => setLayerCloseSignal((count) => count + 1), { mayRefuse: true, coversBottom: true });
   useLayer(lightbox !== null, () => setLayerCloseSignal((count) => count + 1));
   useLayer(dialogUp, () => setDialogCloseSignal((count) => count + 1), { mayRefuse: dialogMayRefuse, coversBottom: true });
 
@@ -4212,30 +4277,62 @@ export default function App() {
     authToastRef.current = 0;
   }
 
-  async function handleLogin(pin: string) {
-    sessionEpochRef.current += 1;
-    await login(pin);
-    dismissAuthToast();
+  /** Past the gate: open the notebook, or the screen that encrypts it first. */
+  async function enterSignedIn(passcode?: string) {
     try {
       await enterApp(true);
     } catch (cause) {
       if (cause instanceof AuthRequiredError) throw cause;
+      if (needsUpgrade(cause)) {
+        setUpgradePasscode(passcode);
+        setPhase("upgrade");
+        return;
+      }
       setBootError(errorMessage(cause, "Couldn’t load your memos", "加载失败"));
       setPhase("error");
     }
   }
 
-  async function handleSetup(pin: string) {
+  async function handleLogin(passcode: string) {
     sessionEpochRef.current += 1;
-    await setupPassword(pin);
+    const { mode } = await login(passcode);
+    dismissAuthToast();
+    if (mode === "legacy" || mode === "migrating") {
+      setUpgradePasscode(passcode);
+      setPhase("upgrade");
+      return;
+    }
+    await enterSignedIn(passcode);
+  }
+
+  async function handleSetup(passcode: string, recoveryCode: string) {
+    sessionEpochRef.current += 1;
+    await setupPassword(passcode, recoveryCode);
     setNeedsSetup(false);
     dismissAuthToast();
+    await enterSignedIn();
+  }
+
+  async function handleRecover(recoveryCode: string, passcode?: string) {
+    if (passcode === undefined) return recoverNotebook(recoveryCode);
+    sessionEpochRef.current += 1;
+    await recoverNotebook(recoveryCode, passcode);
+    dismissAuthToast();
+    await enterSignedIn();
+  }
+
+  async function handleUpgraded() {
+    sessionEpochRef.current += 1;
+    // What this device kept of the notebook was sealed for the old session.
+    await invalidateSnapshot();
     try {
       await enterApp(true);
     } catch (cause) {
-      if (cause instanceof AuthRequiredError) throw cause;
-      setBootError(errorMessage(cause, "Couldn’t load your memos", "加载失败"));
-      setPhase("error");
+      if (cause instanceof AuthRequiredError) {
+        setPhase("login");
+        return;
+      }
+      throw cause;
     }
   }
 
@@ -4760,6 +4857,10 @@ export default function App() {
    * reopens it as Esc's does.
    */
   function handleStartEdit(id: string) {
+    if (syncStateRef.current.memos.get(id)?.unreadable) {
+      showToast(tr("This memo could not be decrypted, so it can’t be edited.", "这条笔记无法解密，不能编辑"), "error");
+      return;
+    }
     const open = editingIdRef.current;
     if (open && open !== id) {
       const handle = openEditHandle();
@@ -5283,11 +5384,10 @@ export default function App() {
    * job finishes before a count would mean anything.
    */
   function runMemoBatch(op: "trash" | "restore" | "purge" | "tag", targets: Memo[], tag?: string) {
-    return batchMemos(
-      op,
-      targets.map((memo) => ({ id: memo.id, expectedSeq: memo.seq })),
-      { tag, onProgress: (settled) => setBatchProgress(settled < targets.length ? { done: settled, total: targets.length } : null) }
-    );
+    return batchMemos(op, targets, {
+      tag,
+      onProgress: (settled) => setBatchProgress(settled < targets.length ? { done: settled, total: targets.length } : null)
+    });
   }
 
   /** The first refusal's reason, appended to a batch failure toast. */
@@ -5666,6 +5766,8 @@ export default function App() {
         changingPasscodeRef.current = true;
         setChangingPasscode(true);
       }),
+    onRecoveryCode: () => closeDrawer(() => setRecoveryCodeOpen(true)),
+    onOpenAccess: () => closeDrawer(() => setAccessOpen(true)),
     onExportData: () => closeDrawer(() => void handleExport()),
     onImportData: () => closeDrawer(() => importFileRef.current?.click()),
     onLogout: () => closeDrawer(() => setConfirmLogout(true))
@@ -5678,6 +5780,7 @@ export default function App() {
     setShareMemo(null);
     setStatsOpen(false);
     setStorageOpen(false);
+    setAccessOpen(false);
     setReviewSettingsOpen(false);
     setModelSettingsOpen(false);
     showToast(tr("Couldn’t open this panel. Reload the page and try again.", "无法打开此面板，请刷新页面后重试"), "error");
@@ -5893,35 +5996,21 @@ export default function App() {
   }
 
   /**
-   * The server's TAG_REWRITE_BLOCKED, told as refuseTagRewrite tells it, and
-   * a too-long target found part-way through a job an older release began
-   * (TAG_INVALID with `done`); false for any other failure.
+   * TAG_REWRITE_BLOCKED from the rename itself (another device wrote a memo
+   * in the way meanwhile), told as refuseTagRewrite tells it; false for any
+   * other failure.
    */
   function showTagRewriteRefusal(cause: unknown, from: string, to: string | null): boolean {
     if (!(cause instanceof ApiError)) return false;
     const refusal = refusalOf(cause.params);
-    if (cause.code === "TAG_INVALID" && to !== null && refusal.done > 0) {
-      showToast(
-        tr(
-          `Renamed #${from} to #${to} in ${count(refusal.done, "memo")}, then stopped: a tag under it would be too long. Pick a shorter name to finish.`,
-          `已在 ${count(refusal.done, "memo")}中将 #${from} 重命名为 #${to}，随后停止：其下有标签会超出长度上限，请换个更短的名称完成重命名`
-        ),
-        "error"
-      );
-      return true;
-    }
     if (cause.code !== "TAG_REWRITE_BLOCKED" || refusal.empty + refusal.tooLong === 0) return false;
     const named = refusal.ids.flatMap((id) => syncState.memos.get(id) ?? []);
-    showTagRewriteBlocked(from, to, refusal.empty, refusal.tooLong, named, refusal.done);
+    showTagRewriteBlocked(from, to, refusal.empty, refusal.tooLong, named);
     return true;
   }
 
-  /**
-   * Names the memos in the way by their stamps (the first three), and what to
-   * do about them. `done` (memos already rewritten, by a job an older release
-   * began) leads the toast, so a part-finished job never reads as untouched.
-   */
-  function showTagRewriteBlocked(from: string, to: string | null, empty: number, tooLong: number, named: readonly Memo[], done = 0) {
+  /** Names the memos in the way by their stamps (the first three), and what to do about them. */
+  function showTagRewriteBlocked(from: string, to: string | null, empty: number, tooLong: number, named: readonly Memo[]) {
     const total = empty + tooLong;
     const stamps = named.slice(0, 3).map((memo) => formatTime(memo.createdAt, locale));
     const more = total - stamps.length;
@@ -5939,14 +6028,7 @@ export default function App() {
               `请先缩短内容`
             ]
           : [`would be left empty or too long`, `会变成空白或超出长度上限`, `Edit ${them} first.`, `请先编辑这些笔记`];
-    const [leadEn, leadZh] =
-      done > 0
-        ? to === null
-          ? [`Removed #${from} from ${count(done, "memo")}, then stopped`, `已从 ${count(done, "memo")}中移除 #${from}，随后停止`]
-          : [`Renamed #${from} to #${to} in ${count(done, "memo")}, then stopped`, `已在 ${count(done, "memo")}中将 #${from} 重命名为 #${to}，随后停止`]
-        : to === null
-          ? [`Couldn’t remove #${from}`, `无法移除 #${from}`]
-          : [`Couldn’t rename #${from}`, `无法重命名 #${from}`];
+    const [leadEn, leadZh] = to === null ? [`Couldn’t remove #${from}`, `无法移除 #${from}`] : [`Couldn’t rename #${from}`, `无法重命名 #${from}`];
     showToast(tr(`${leadEn}: ${count(total, "memo")} ${reasonEn}${listEn}. ${fixEn}`, `${leadZh}：${count(total, "memo")}${reasonZh}${listZh}，${fixZh}`), "error");
   }
 
@@ -6070,7 +6152,7 @@ export default function App() {
     };
     let blob: Blob | undefined;
     // Set by the last page when some memos would not import back.
-    const report: { unrestorable: UnrestorableMemos | null } = { unrestorable: null };
+    const report: { unrestorable: UnrestorableMemos | null; unreadable: number } = { unrestorable: null, unreadable: 0 };
     try {
       blob = await guard(() =>
         exportData({
@@ -6081,6 +6163,9 @@ export default function App() {
           },
           onUnrestorable: (memos) => {
             report.unrestorable = memos;
+          },
+          onUnreadable: (memos) => {
+            report.unreadable = memos;
           }
         })
       );
@@ -6097,17 +6182,19 @@ export default function App() {
     }
     finish();
     if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `memo-backup-${dateKey(new Date())}.json`;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    downloadBlob(blob, `memo-backup-${dateKey(new Date())}.json`);
+    if (report.unreadable > 0) {
+      showToast(
+        tr(
+          `Exported your backup without ${count(report.unreadable, "memo")} that couldn’t be decrypted.`,
+          `已导出备份，但有 ${count(report.unreadable, "memo")}无法解密，未包含在内`
+        ),
+        "error"
+      );
+    }
     const broken = report.unrestorable;
     if (!broken) {
-      showToast(tr("Exported your backup", "已导出备份"));
+      if (report.unreadable === 0) showToast(tr("Exported your backup", "已导出备份"));
       return;
     }
     // Memos from before today's body rule: in the file, but its import
@@ -6433,8 +6520,19 @@ export default function App() {
 
   if (phase === "login") {
     return withToasts(
-      <LoginScreen needsSetup={needsSetup} setupAllowed={setupAllowed} markCarried={markCarried} onLogin={handleLogin} onSetup={handleSetup} />
+      <LoginScreen
+        needsSetup={needsSetup}
+        setupAllowed={setupAllowed}
+        markCarried={markCarried}
+        onLogin={handleLogin}
+        onSetup={handleSetup}
+        onRecover={canRecover ? handleRecover : undefined}
+      />
     );
+  }
+
+  if (phase === "upgrade") {
+    return withToasts(<UpgradeScreen passcode={upgradePasscode} onDone={handleUpgraded} onAuthLost={dropToLogin} />);
   }
 
   const visibleSelectedCount = visibleSelected.size;
@@ -7639,6 +7737,18 @@ export default function App() {
           />
         </LazyDialog>
       ) : null}
+      {accessOpen ? (
+        <LazyDialog onFail={lazyDialogFailed}>
+          <AccessModal
+            memos={memos}
+            knownTags={knownTags}
+            loadingMemos={bootstrapLoad !== null}
+            onAuthLost={dropToLogin}
+            onClose={() => setAccessOpen(false)}
+            closeSignal={layerCloseSignal}
+          />
+        </LazyDialog>
+      ) : null}
       {bulkTagOpen ? (
         <BulkTagDialog
           selectedCount={visibleSelectedCount}
@@ -7845,6 +7955,9 @@ export default function App() {
             showToast(tr("Updated your passcode. Other devices will ask for the new one.", "已更新密码，其他设备需要输入新密码"));
           }}
         />
+      ) : null}
+      {recoveryCodeOpen ? (
+        <RecoveryCodeDialog onClose={() => setRecoveryCodeOpen(false)} onAuthLost={dropToLogin} closeSignal={dialogCloseSignal} />
       ) : null}
       {relatedMemo ? (
         <RelatedMemosDialog

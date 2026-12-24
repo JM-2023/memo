@@ -1,11 +1,11 @@
 import { requireAuth, sessionCacheKey } from "./_utils/auth";
-import { openContentRows, scheduleEncryptionBackfill } from "./_utils/crypto";
 import {
   CURRENT_SEQ_SQL,
   groupImages,
   MEMO_COLUMNS,
   shapeMemo,
   shapeTagMeta,
+  TAG_COLUMNS,
   type ImageMetaRow,
   type MemoRow,
   type TagMetaRow
@@ -17,7 +17,7 @@ const ENTITY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 /** Row cap per page. Short notes fill it; long ones hit the size budget first. */
 export const BOOTSTRAP_MAX_ROWS = 400;
 /** Stored content characters per page (ciphertext is ~4/3 of the text), so
- * a page of long memos stays a bounded decrypt + JSON job on the Free plan. */
+ * a page of long memos stays a bounded JSON job on the Free plan. */
 export const BOOTSTRAP_PAGE_CHARS = 512_000;
 /** Pinned memos ride the first page so the top of the feed never jumps. */
 const BOOTSTRAP_PINNED_MAX = 100;
@@ -101,7 +101,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
       .bind(...candidateBindings, BOOTSTRAP_PAGE_CHARS),
     db
       .prepare(
-        `SELECT i.id, i.memo_id, i.ord, i.mime, i.width, i.height, i.bytes
+        `SELECT i.id, i.memo_id, i.ord, i.sealed_meta
          FROM memo_images i
          JOIN (${candidatesSql}) page ON page.id = i.memo_id
          ORDER BY i.memo_id COLLATE BINARY, i.ord`
@@ -111,14 +111,14 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
   if (!isContinuation) {
     // Same transaction as the counter read, so CURRENT_SEQ_SQL is the cursor.
     statements.push(
-      db.prepare(`SELECT path, pinned_at, seq FROM tag_meta WHERE pinned_at IS NOT NULL AND seq <= ${CURRENT_SEQ_SQL}`),
+      db.prepare(`SELECT ${TAG_COLUMNS} FROM tag_meta WHERE pinned_at IS NOT NULL AND seq <= ${CURRENT_SEQ_SQL}`),
       db.prepare("SELECT COUNT(*) AS total FROM memos"),
       db.prepare(
         `SELECT ${MEMO_COLUMNS} FROM memos WHERE pinned_at IS NOT NULL AND deleted_at IS NULL
          ORDER BY pinned_at DESC, id DESC LIMIT ${BOOTSTRAP_PINNED_MAX}`
       ),
       db.prepare(
-        `SELECT i.id, i.memo_id, i.ord, i.mime, i.width, i.height, i.bytes
+        `SELECT i.id, i.memo_id, i.ord, i.sealed_meta
          FROM memo_images i
          JOIN (
            SELECT id FROM memos WHERE pinned_at IS NOT NULL AND deleted_at IS NULL
@@ -151,12 +151,10 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
   const hasMore = pageRows.length < candidates || pageRows.length > limit;
   const memoRows: MemoRow[] = pageRows.slice(0, limit).map(({ candidates: _candidates, ...row }) => row);
   const pageIds = new Set(memoRows.map((row) => row.id));
-  // Pinned rows the page already carries are not sent (or opened) twice.
+  // Pinned rows the page already carries are not sent twice.
   const pinnedRows = isContinuation
     ? []
     : ((results[5]?.results ?? []) as unknown as MemoRow[]).filter((row) => !pageIds.has(row.id));
-  await openContentRows(context.env, [...memoRows, ...pinnedRows]);
-
   // The page's image query joins every candidate row, including the
   // look-ahead row and rows the size budget cut, so keep only the images of
   // memos this page returns. A pinned memo among those cut candidates then
@@ -172,8 +170,6 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
   const total = isContinuation ? undefined : Number((results[4]?.results?.[0] as { total?: unknown } | undefined)?.total ?? 0);
   const last = memoRows[memoRows.length - 1];
   const nextAfter = hasMore && last ? `${last.created_at}${CURSOR_SEPARATOR}${last.id}` : null;
-
-  scheduleEncryptionBackfill(context);
 
   return json({
     memos,

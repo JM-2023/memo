@@ -5,6 +5,7 @@
  * behind a D1 shim). Every visitor gets a private notebook, seeded from
  * docs/demo/notebook.json and kept in IndexedDB; nothing they write ever
  * leaves their browser, so the public site holds no visitor content at all.
+ * A notebook an earlier demo left behind (never encrypted) is replaced.
  *
  * Sessions: a browser drops Set-Cookie from responses a worker builds, so the
  * worker cannot keep the handlers' cookie. It keeps "signed in" itself and
@@ -15,28 +16,11 @@
 import type { Database, SqlJsStatic } from "sql.js";
 import initSqlJs from "sql.js/dist/sql-wasm-browser.js";
 import notebook from "../docs/demo/notebook.json";
-import { onRequest as middleware } from "../functions/_middleware";
-import { configuredAuthState, createSessionCookie, hashPassword } from "../functions/api/_utils/auth";
-import type { AppContext, AppEnv } from "../functions/api/_utils/types";
-import * as changePassword from "../functions/api/auth/change-password";
-import * as login from "../functions/api/auth/login";
-import * as logout from "../functions/api/auth/logout";
-import * as setup from "../functions/api/auth/setup";
-import * as status from "../functions/api/auth/status";
-import * as verify from "../functions/api/auth/verify";
-import * as bootstrap from "../functions/api/bootstrap";
-import * as exportData from "../functions/api/export";
-import * as image from "../functions/api/images/[id]";
-import * as importData from "../functions/api/import";
-import * as memo from "../functions/api/memos/[id]";
-import * as memoBatch from "../functions/api/memos/batch";
-import * as memoCreate from "../functions/api/memos/index";
-import * as storage from "../functions/api/storage";
-import * as sync from "../functions/api/sync";
-import * as tagPin from "../functions/api/tags/pin";
-import * as tagRemove from "../functions/api/tags/remove";
-import * as tagRename from "../functions/api/tags/rename";
-import * as trash from "../functions/api/trash";
+import type { AppEnv } from "../functions/api/_utils/types";
+import { importDataInChunks, setupPassword } from "../src/lib/api";
+import { readBackupItems } from "../src/lib/backupFile";
+import { newRecoveryCode } from "../src/lib/e2ee";
+import { answer, failure } from "./api";
 import { ShimDatabase } from "./d1";
 import { DEMO_PASSCODE, DEMO_RESET_PATH } from "./shared";
 import m0001 from "../migrations/0001_initial.sql";
@@ -46,38 +30,13 @@ import m0004 from "../migrations/0004_sync_integrity.sql";
 import m0005 from "../migrations/0005_auth_state.sql";
 import m0006 from "../migrations/0006_image_thumbs.sql";
 import m0007 from "../migrations/0007_bootstrap_created_order.sql";
+import m0008 from "../migrations/0008_end_to_end_encryption.sql";
 
 declare const self: ServiceWorkerGlobalScope;
 /** Set by scripts/build-demo.mjs: the hashed URL of sql.js's WebAssembly. */
 declare const SQL_WASM_URL: string;
 
-const MIGRATIONS = [m0001, m0002, m0003, m0004, m0005, m0006, m0007];
-
-type Handler = (context: AppContext) => Promise<Response> | Response;
-type Module = Partial<Record<"onRequest" | "onRequestGet" | "onRequestPost" | "onRequestPut" | "onRequestDelete", Handler>>;
-
-// Pages' file routes, most specific first (memos/batch before memos/[id]).
-const ROUTES: Array<[RegExp, Module]> = [
-  [/^\/api\/auth\/change-password$/, changePassword],
-  [/^\/api\/auth\/login$/, login],
-  [/^\/api\/auth\/logout$/, logout],
-  [/^\/api\/auth\/setup$/, setup],
-  [/^\/api\/auth\/status$/, status],
-  [/^\/api\/auth\/verify$/, verify],
-  [/^\/api\/bootstrap$/, bootstrap],
-  [/^\/api\/export$/, exportData],
-  [/^\/api\/images\/(?<id>[^/]+)$/, image],
-  [/^\/api\/import$/, importData],
-  [/^\/api\/memos\/batch$/, memoBatch],
-  [/^\/api\/memos$/, memoCreate],
-  [/^\/api\/memos\/(?<id>[^/]+)$/, memo],
-  [/^\/api\/storage$/, storage],
-  [/^\/api\/sync$/, sync],
-  [/^\/api\/tags\/pin$/, tagPin],
-  [/^\/api\/tags\/remove$/, tagRemove],
-  [/^\/api\/tags\/rename$/, tagRename],
-  [/^\/api\/trash$/, trash]
-];
+const MIGRATIONS = [m0001, m0002, m0003, m0004, m0005, m0006, m0007, m0008];
 
 // ---------------------------------------------------------------------------
 // Persistence: one IndexedDB record holds the database file and whether the
@@ -90,7 +49,9 @@ interface Saved {
 }
 
 const STORE = "sandbox";
-const KEY = "notebook";
+const KEY = "encrypted-notebook";
+/** Where the demo kept its notebook before it was encrypted. */
+const OLD_KEY = "notebook";
 
 function idb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -115,6 +76,7 @@ async function writeSaved(saved: Saved): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).put(saved, KEY);
+    tx.objectStore(STORE).delete(OLD_KEY);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -175,55 +137,37 @@ function shiftedNotebook(): typeof notebook {
   return { ...notebook, memos: notebook.memos.map(moveDates), tags: (notebook.tags ?? []).map(moveDates) } as typeof notebook;
 }
 
-function context(box: Sandbox, request: Request, params: Record<string, string>, waitUntil: (promise: Promise<unknown>) => void): AppContext {
-  return {
-    request,
-    env: box.env,
-    params,
-    data: {},
-    waitUntil,
-    passThroughOnException() {},
-    functionPath: new URL(request.url).pathname,
-    next: async () => new Response(null, { status: 404 })
-  } as unknown as AppContext;
+/** One request's answer, with what the handlers' cookie would have done to the session. */
+async function respond(box: Sandbox, request: Request, waitUntil: (promise: Promise<unknown>) => void): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const response = await answer(box.env, request, box.signedIn, waitUntil);
+  if (response.ok) {
+    const before = box.signedIn;
+    if (pathname === "/api/auth/login" || pathname === "/api/auth/setup") box.signedIn = true;
+    if (pathname === "/api/auth/logout") box.signedIn = false;
+    if (box.signedIn !== before) dirty = true;
+  }
+  return response;
 }
 
-async function sessionCookie(box: Sandbox): Promise<string | null> {
-  if (!box.signedIn) return null;
-  const state = await configuredAuthState(box.env);
-  if (!state) return null;
-  const setCookie = await createSessionCookie(box.env, state.sessionGeneration);
-  return setCookie.split(";")[0];
-}
-
-/** The request as the handlers expect it, with the session cookie a browser would have sent. */
-async function withSession(box: Sandbox, request: Request): Promise<Request> {
-  const cookie = await sessionCookie(box);
-  if (!cookie) return request;
-  // A standalone Headers may carry Cookie; a Request's own may not.
-  const headers = new Headers(request.headers);
-  headers.set("Cookie", cookie);
-  Object.defineProperty(request, "headers", { value: headers });
-  return request;
-}
-
+/**
+ * A new notebook, made as the app makes one: its own client code sets the
+ * passcode and imports the demo's memos, encrypting both, with the requests
+ * answered right here. That also leaves the visitor's browser holding the
+ * notebook's key (src/lib/vault.ts), so the page opens it without a passcode.
+ */
 async function seed(SQL: SqlJsStatic): Promise<Sandbox> {
-  const box = open(SQL, null, randomSecret(), true);
+  const box = open(SQL, null, randomSecret(), false);
   for (const migration of MIGRATIONS) box.sqlite.exec(migration);
-  // The passcode row is seeded from APP_PASSWORD_HASH on its first read.
-  box.env.APP_PASSWORD_HASH = await hashPassword(DEMO_PASSCODE);
-  await configuredAuthState(box.env);
-  delete box.env.APP_PASSWORD_HASH;
-  const request = await withSession(
-    box,
-    new Request(new URL("/api/import", self.location.origin), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(shiftedNotebook())
-    })
-  );
-  const response = await importData.onRequestPost(context(box, request, {}, () => undefined));
-  if (!response.ok) throw new Error(`The demo notebook did not import (${response.status})`);
+  const outside = self.fetch;
+  // A host name that may set a passcode in the app (functions/api/auth/setup.ts).
+  self.fetch = (input, init) => respond(box, new Request(new URL(String(input), "http://localhost"), init), () => undefined);
+  try {
+    await setupPassword(DEMO_PASSCODE, newRecoveryCode());
+    await importDataInChunks(readBackupItems(new Blob([JSON.stringify(shiftedNotebook())])));
+  } finally {
+    self.fetch = outside;
+  }
   await persist(box);
   return box;
 }
@@ -246,11 +190,6 @@ function ready(): Promise<Sandbox> {
 // ---------------------------------------------------------------------------
 // Requests
 
-/** The handlers' own error shape (functions/api/_utils/response.ts apiError). */
-function failure(status: number, code: string, error: string): Response {
-  return new Response(JSON.stringify({ code, error }), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-}
-
 async function handle(event: FetchEvent, url: URL): Promise<Response> {
   if (url.pathname === DEMO_RESET_PATH && event.request.method === "POST") {
     const SQL = await loadSqlJs();
@@ -259,27 +198,8 @@ async function handle(event: FetchEvent, url: URL): Promise<Response> {
     return new Response(null, { status: 204 });
   }
   const box = await ready();
-  const route = ROUTES.find(([pattern]) => pattern.test(url.pathname));
-  const params = (route ? url.pathname.match(route[0])?.groups : undefined) ?? {};
-  const request = await withSession(box, event.request);
   const waits: Promise<unknown>[] = [];
-  const ctx = context(box, request, { ...params }, (promise) => waits.push(promise.catch(() => undefined)));
-  ctx.next = async () => {
-    if (!route) return failure(404, "NOT_FOUND", "Not found");
-    const module = route[1];
-    const method = request.method.charAt(0) + request.method.slice(1).toLowerCase();
-    const handler = module[`onRequest${method}` as keyof Module] ?? module.onRequest;
-    if (!handler) return failure(405, "METHOD_NOT_ALLOWED", "Method not allowed");
-    return handler(ctx);
-  };
-  const response = await middleware(ctx);
-
-  // What the handlers' cookie would have done.
-  if (response.ok) {
-    if (url.pathname === "/api/auth/login") box.signedIn = true;
-    if (url.pathname === "/api/auth/logout") box.signedIn = false;
-  }
-  if (response.ok && (url.pathname === "/api/auth/login" || url.pathname === "/api/auth/logout")) dirty = true;
+  const response = await respond(box, event.request, (promise) => waits.push(promise.catch(() => undefined)));
   event.waitUntil(Promise.all(waits).then(() => (dirty ? persist(box) : saving)));
   return response;
 }

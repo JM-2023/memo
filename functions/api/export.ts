@@ -1,7 +1,5 @@
-import { memoBodyIssue } from "../../src/lib/memoRules";
 import { requireAuth } from "./_utils/auth";
-import { openContentRows } from "./_utils/crypto";
-import { MEMO_COLUMNS, type MemoRow, type TagMetaRow } from "./_utils/memos";
+import { MEMO_COLUMNS, shapeTagMeta, TAG_COLUMNS, type MemoRow, type TagMetaRow } from "./_utils/memos";
 import { apiError, nowIso } from "./_utils/response";
 import type { AppContext } from "./_utils/types";
 
@@ -9,14 +7,12 @@ interface ImageDataRow {
   id: string;
   memo_id: string;
   ord: number;
-  mime: string;
-  width: number;
-  height: number;
+  sealed_meta: string;
   data_base64: string;
 }
 
 interface ExportCursor {
-  v: 2;
+  v: 3;
   after: string;
   maxId: string;
   exportedAt: string;
@@ -28,8 +24,6 @@ interface ExportCursor {
    */
   epoch: string;
   seq: number;
-  /** Set once a page has written a memo, so the next one opens with a comma. */
-  wrote?: 1;
 }
 
 interface CounterRow {
@@ -40,18 +34,17 @@ interface CounterRow {
 interface ExportMemo {
   id: string;
   content: string;
+  sealedKey: string | null;
   createdAt: string;
   updatedAt: string;
   pinnedAt: string | null;
   deletedAt: string | null;
-  images: { id: string; mime: string; width: number; height: number; dataBase64: string }[];
+  images: { id: string; meta: string; data: string }[];
 }
 
 const MAX_CURSOR_CHARS = 1_024;
 const MAX_ID_CHARS = 128;
 const MAX_MEMOS_PER_PAGE = 50;
-/** Ids per page of memos the import would refuse, for the client to name. */
-const MAX_UNRESTORABLE_IDS = 3;
 const TARGET_IMAGE_BYTES_PER_PAGE = 6_000_000;
 
 function encodeCursor(cursor: ExportCursor): string {
@@ -68,7 +61,7 @@ function decodeCursor(value: string | null): ExportCursor | null {
     const binary = atob(padded);
     const parsed = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)))) as Partial<ExportCursor>;
     if (
-      parsed.v !== 2 ||
+      parsed.v !== 3 ||
       typeof parsed.after !== "string" ||
       typeof parsed.maxId !== "string" ||
       typeof parsed.exportedAt !== "string" ||
@@ -81,8 +74,7 @@ function decodeCursor(value: string | null): ExportCursor | null {
       typeof parsed.epoch !== "string" ||
       parsed.epoch.length > MAX_ID_CHARS ||
       !Number.isSafeInteger(parsed.seq) ||
-      Number(parsed.seq) < 0 ||
-      (parsed.wrote !== undefined && parsed.wrote !== 1)
+      Number(parsed.seq) < 0
     ) {
       return null;
     }
@@ -99,57 +91,34 @@ function counterOf(row: CounterRow | null | undefined): { seq: number; epoch: st
 }
 
 /** Serialize one bounded page with backpressure instead of one giant string. */
-function streamedPage(head: string, memos: ExportMemo[], leadingComma: boolean, tail: string): ReadableStream<Uint8Array> {
+function streamedPage(head: string, memos: ExportMemo[], tail: string): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
-  let phase: "head" | "memos" | "tail" | "done" = "head";
-  let memoIndex = 0;
+  let memoIndex = -1;
   return new ReadableStream<Uint8Array>({
     pull(controller) {
-      if (phase === "head") {
-        phase = "memos";
-        if (head) {
-          controller.enqueue(encoder.encode(head));
-          return;
-        }
+      if (memoIndex < 0) controller.enqueue(encoder.encode(head));
+      else if (memoIndex < memos.length) controller.enqueue(encoder.encode(`${memoIndex > 0 ? "," : ""}${JSON.stringify(memos[memoIndex])}`));
+      else {
+        controller.enqueue(encoder.encode(tail));
+        controller.close();
       }
-      if (phase === "memos") {
-        if (memoIndex < memos.length) {
-          const comma = memoIndex > 0 || leadingComma ? "," : "";
-          controller.enqueue(encoder.encode(`${comma}${JSON.stringify(memos[memoIndex++])}`));
-          return;
-        }
-        phase = "tail";
-      }
-      if (phase === "tail") {
-        phase = "done";
-        if (tail) {
-          controller.enqueue(encoder.encode(tail));
-          return;
-        }
-      }
-      controller.close();
+      memoIndex += 1;
     }
   });
 }
 
 /**
- * A backup page. The browser follows the cursor across HTTP requests, then
- * assembles the ordinary backup-v1 object. This resets D1's per-invocation
- * query budget on every page; an unbounded loop inside one Worker would still
- * hit the 50-query ceiling even if its response body were streamed.
- *
- * With `?parts=1` each body is a verbatim slice of the final file (the first
- * page opens the object, the last closes it) and the cursor and counts ride
- * in headers, so the browser can keep every page as an opaque Blob part
- * instead of parsing and re-serializing the whole notebook in its JS heap.
- * Without it, a page is a self-contained JSON object (older tabs).
+ * One page of the notebook with its attachments, all of it sealed. The
+ * browser follows the cursor across HTTP requests, opens each page and writes
+ * the readable backup file itself (src/lib/backup.ts). This resets D1's
+ * per-invocation query budget on every page; an unbounded loop inside one
+ * Worker would still hit the 50-query ceiling even if its body were streamed.
  */
 export async function onRequestGet(context: AppContext): Promise<Response> {
   const denied = await requireAuth(context);
   if (denied) return denied;
 
   const url = new URL(context.request.url);
-  const parts = url.searchParams.get("parts") === "1";
   const afterParam = url.searchParams.get("after");
   const continuation = afterParam === null ? null : decodeCursor(afterParam);
   if (afterParam !== null && !continuation) {
@@ -173,7 +142,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
       .first<{ max_id: string; total: number } & CounterRow>();
     const counter = counterOf(boundary);
     if (!counter) throw new Error("sync_counter row missing — run migrations");
-    state = { v: 2, after: "", maxId: boundary?.max_id ?? "", exportedAt: nowIso(), epoch: counter.epoch, seq: counter.seq };
+    state = { v: 3, after: "", maxId: boundary?.max_id ?? "", exportedAt: nowIso(), epoch: counter.epoch, seq: counter.seq };
     total = Number(boundary?.total ?? 0);
   }
 
@@ -212,7 +181,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
       db.prepare(`SELECT ${MEMO_COLUMNS} FROM memos WHERE id IN (${placeholders}) ORDER BY id COLLATE BINARY`).bind(...ids),
       db
         .prepare(
-          `SELECT id, memo_id, ord, mime, width, height, data_base64
+          `SELECT id, memo_id, ord, sealed_meta, data_base64
            FROM memo_images WHERE memo_id IN (${placeholders})
            ORDER BY memo_id COLLATE BINARY, ord`
         )
@@ -220,7 +189,7 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
     );
   }
   if (!continuation) {
-    statements.push(db.prepare("SELECT path, pinned_at, seq FROM tag_meta WHERE pinned_at IS NOT NULL ORDER BY path COLLATE BINARY"));
+    statements.push(db.prepare(`SELECT ${TAG_COLUMNS} FROM tag_meta WHERE pinned_at IS NOT NULL ORDER BY path COLLATE BINARY`));
   }
 
   const results = await db.batch(statements);
@@ -236,7 +205,6 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
   const imageRows = selected.length > 0 ? ((results[resultIndex++]?.results ?? []) as unknown as ImageDataRow[]) : [];
   const tagRows = !continuation ? ((results[resultIndex++]?.results ?? []) as unknown as TagMetaRow[]) : [];
 
-  await openContentRows(context.env, memoRows);
   const imagesByMemo = new Map<string, ImageDataRow[]>();
   for (const row of imageRows) {
     const list = imagesByMemo.get(row.memo_id) ?? [];
@@ -246,49 +214,24 @@ export async function onRequestGet(context: AppContext): Promise<Response> {
   const memos: ExportMemo[] = memoRows.map((memo) => ({
     id: memo.id,
     content: memo.content,
+    sealedKey: memo.sealed_key,
     createdAt: memo.created_at,
     updatedAt: memo.updated_at,
     pinnedAt: memo.pinned_at,
     deletedAt: memo.deleted_at,
     images: (imagesByMemo.get(memo.id) ?? []).map((image) => ({
       id: image.id,
-      mime: image.mime,
-      width: image.width,
-      height: image.height,
-      dataBase64: image.data_base64
+      meta: image.sealed_meta,
+      data: image.data_base64
     }))
   }));
-  const tags = JSON.stringify(tagRows.map((tag) => ({ path: tag.path, pinnedAt: tag.pinned_at })));
-  const wrote = state.wrote === 1 || memos.length > 0;
-  const nextAfter = hasMore ? encodeCursor({ ...state, after: lastId, ...(wrote ? { wrote: 1 as const } : {}) }) : null;
-  const objectHead = `{"format":"memo-backup","version":1,"exportedAt":${JSON.stringify(state.exportedAt)}`;
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store"
+  const page = {
+    exportedAt: state.exportedAt,
+    tags: tagRows.map(shapeTagMeta),
+    total,
+    nextAfter: hasMore ? encodeCursor({ ...state, after: lastId }) : null
   };
-
-  if (!parts) {
-    return new Response(
-      streamedPage(`${objectHead},"memos":[`, memos, false, `],"tags":${tags},"hasMore":${hasMore},"nextAfter":${JSON.stringify(nextAfter)}}`),
-      { headers }
-    );
-  }
-  headers["X-Export-Count"] = String(memos.length);
-  if (total !== null) headers["X-Export-Total"] = String(total);
-  // Memos stored before today's body rule (over 40,000 characters, or left
-  // with no text and no image) export as they are, but the import refuses
-  // them; say which, so the reader can fix them before relying on the file.
-  const unrestorable = memos.filter((memo) => memoBodyIssue(memo.content, memo.images.length) !== null);
-  if (unrestorable.length > 0) {
-    headers["X-Export-Unrestorable"] = String(unrestorable.length);
-    headers["X-Export-Unrestorable-Ids"] = unrestorable
-      .slice(0, MAX_UNRESTORABLE_IDS)
-      .map((memo) => memo.id)
-      .join(",");
-  }
-  if (nextAfter) headers["X-Export-Next"] = nextAfter;
-  return new Response(
-    streamedPage(continuation ? "" : `${objectHead},"tags":${tags},"memos":[`, memos, state.wrote === 1, hasMore ? "" : "]}"),
-    { headers }
-  );
+  return new Response(streamedPage(`${JSON.stringify(page).slice(0, -1)},"memos":[`, memos, "]}"), {
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
+  });
 }

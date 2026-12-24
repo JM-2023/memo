@@ -1,11 +1,8 @@
-import { claimInitialPassword, configuredAuthState, createSessionCookie, hashPassword, serverMisconfigured } from "../_utils/auth";
-import { PASSCODE_INVALID_MESSAGE, apiError, json, readJson, requireSameOrigin } from "../_utils/response";
+import { isNotebookSetup } from "../../../src/lib/sealed";
+import { claimNotebook, configuredAuthState, createSessionCookie, hashProof, serverMisconfigured } from "../_utils/auth";
+import { getOrCreateCacheKey } from "../_utils/crypto";
+import { apiError, json, readJson, requireSameOrigin } from "../_utils/response";
 import type { AppContext } from "../_utils/types";
-import { passcodeIssue } from "../../../src/lib/passcodeRules";
-
-interface SetupBody {
-  password?: string;
-}
 
 /** Public hosts must be provisioned with APP_PASSWORD_HASH during deployment. */
 export function allowsInAppSetup(request: Request): boolean {
@@ -19,6 +16,10 @@ export function allowsInAppSetup(request: Request): boolean {
   );
 }
 
+/**
+ * First-run setup. The device has already made the notebook key and sealed
+ * it with the new passcode and recovery code; only those copies arrive.
+ */
 export async function onRequestPost(context: AppContext): Promise<Response> {
   const originError = requireSameOrigin(context.request);
   if (originError) return originError;
@@ -45,27 +46,24 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
     );
   }
 
-  const body = await readJson<SetupBody>(context.request, 20_000).catch(() => null);
-  if (!body) {
+  const setup = await readJson<unknown>(context.request, 20_000).catch(() => null);
+  if (!isNotebookSetup(setup)) {
     return apiError(400, "INVALID_REQUEST_BODY", "Invalid request body");
-  }
-  const password = String(body.password ?? "");
-  if (passcodeIssue(password)) {
-    return apiError(400, "PASSCODE_INVALID", PASSCODE_INVALID_MESSAGE);
   }
 
   try {
     // Prepare every fallible artifact before claiming the one canonical row.
     // A missing session secret can therefore never leave setup half-finished.
-    const [passwordHash, cookie] = await Promise.all([
-      hashPassword(password),
+    const [authHash, recoveryHash, cookie] = await Promise.all([
+      hashProof(setup.proof),
+      hashProof(setup.recoveryProof),
       createSessionCookie(context.env, 0)
     ]);
-    const claimed = await claimInitialPassword(context.env, passwordHash);
+    const claimed = await claimNotebook(context.env, { ...setup, authHash, recoveryHash });
     if (!claimed) {
       return apiError(409, "PASSCODE_ALREADY_CONFIGURED", "Passcode already configured");
     }
-    return json({ ok: true }, { headers: { "Set-Cookie": cookie } });
+    return json({ ok: true, cacheKey: await getOrCreateCacheKey(context.env) }, { headers: { "Set-Cookie": cookie } });
   } catch {
     return apiError(500, "INTERNAL_ERROR", "The passcode could not be configured.");
   }

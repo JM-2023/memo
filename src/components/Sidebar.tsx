@@ -44,6 +44,8 @@ interface SidebarProps {
   onOpenStorage: () => void;
   onSetTheme: (choice: ThemeChoice) => void;
   onChangePasscode: () => void;
+  onRecoveryCode: () => void;
+  onOpenAccess: () => void;
   onExportData: () => void;
   onImportData: () => void;
   onLogout: () => void;
@@ -398,6 +400,34 @@ function SidebarView(props: SidebarProps) {
                 <LiveIcon name="lock" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Change passcode", "修改密码")}
+                </SwapText>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-hue="amber"
+                onClick={() => {
+                  close();
+                  props.onRecoveryCode();
+                }}
+              >
+                <LiveIcon name="key" on="pointed" />
+                <SwapText id={language} className="locale-swap">
+                  {tr("Recovery code", "恢复码")}
+                </SwapText>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                data-hue="coral"
+                onClick={() => {
+                  close();
+                  props.onOpenAccess();
+                }}
+              >
+                <LiveIcon name="bot" on="pointed" />
+                <SwapText id={language} className="locale-swap">
+                  {tr("AI access", "AI 访问")}
                 </SwapText>
               </button>
               <span className="action-menu__sep" />

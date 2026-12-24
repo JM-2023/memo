@@ -12,6 +12,7 @@ import { EMBEDDING_DIM } from "../src/lib/modelRuntime";
 import { memoVectorsOf } from "../src/lib/semanticNeighbors";
 import { forgetSimilarPairs } from "../src/lib/similarPairs";
 import type { Memo, MemoImage } from "../src/lib/types";
+import { imageServer, openTestVault } from "./notebook";
 
 const DAY = 86_400_000;
 
@@ -75,7 +76,7 @@ function renderStorage(props: Partial<Parameters<typeof StorageModal>[0]> = {}) 
   return { ...view, ...handlers };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   clearImageCache();
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -93,7 +94,7 @@ beforeEach(() => {
   Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: vi.fn(() => []) });
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => `blob:test/${Math.random()}`) });
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/webp" } })));
+  vi.stubGlobal("fetch", vi.fn(imageServer(await openTestVault())));
 });
 
 afterEach(() => {

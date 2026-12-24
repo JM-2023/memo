@@ -36,7 +36,7 @@ export function AttachmentTiles({
       (tile): tile is Exclude<AttachmentTile, { kind: "preparing" }> => tile.kind !== "preparing" && !removingKeys.has(tile.image.id)
     );
     const items: LightboxItem[] = shown.map((tile) =>
-      tile.kind === "stored" ? { src: `/api/images/${tile.image.id}`, imageId: tile.image.id } : { src: tile.image.previewUrl }
+      tile.kind === "stored" ? { src: "", imageId: tile.image.id } : { src: tile.image.previewUrl }
     );
     const index = Math.max(0, shown.findIndex((tile) => tile.image.id === id));
     openLightboxFrom(event.currentTarget.closest<HTMLElement>(".attachment"), () => onOpenImage(items, index));

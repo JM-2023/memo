@@ -1,0 +1,389 @@
+// The app, the server and the MCP server together: the owner's client code
+// and the assistant's tools, both talking to the real handlers (demo/api.ts)
+// over sql.js.
+
+import { readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import initSqlJs, { type Database } from "sql.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answer } from "../demo/api";
+import { ShimDatabase } from "../demo/d1";
+import type { AppEnv } from "../functions/api/_utils/types";
+import { AgentNotebook, serverUrl } from "../mcp/notebook";
+import { createServer } from "../mcp/server";
+import { accessKeyString, createAccessKey, forgetAccessKeys, listAccessKeys, pauseAccessKey, revokeAccessKey, syncAccessShares, updateAccessKey, type AccessKey } from "../src/lib/accessKeys";
+import { DEFAULT_POLICY, parseAccessKey, type AccessPolicy } from "../src/lib/accessPolicy";
+import { bootstrap, createMemo, setupPassword, updateMemo } from "../src/lib/api";
+import { newRecoveryCode } from "../src/lib/e2ee";
+import { connectNotebook } from "../src/lib/notebook";
+import type { Memo, NewImagePayload } from "../src/lib/types";
+import { lockVault } from "../src/lib/vault";
+
+const ORIGIN = "http://localhost";
+const migrations = resolve(import.meta.dirname, "../migrations");
+
+let sqlite: Database;
+let env: AppEnv;
+/** Every request body and answer that crossed the wire, for looking for leaks. */
+let wire: string[];
+/** May answer a request itself, instead of the server or after it. */
+let intercept: ((path: string, method: string, forward: () => Promise<Response>) => Promise<Response> | null) | null;
+
+beforeEach(async () => {
+  const SQL = await initSqlJs();
+  sqlite = new SQL.Database();
+  for (const file of readdirSync(migrations).sort()) sqlite.exec(readFileSync(resolve(migrations, file), "utf8"));
+  env = { DB: new ShimDatabase(sqlite, () => undefined) as unknown as D1Database, SESSION_SECRET: "test-secret-test-secret-test-secret" };
+  wire = [];
+  intercept = null;
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const request = new Request(new URL(String(input), ORIGIN), init as RequestInit);
+    const forward = async () => {
+      wire.push(String(init?.body ?? ""));
+      const response = await answer(env, request, !request.headers.has("Authorization"), () => undefined);
+      wire.push(await response.clone().text());
+      return response;
+    };
+    return (await intercept?.(new URL(request.url).pathname, request.method, forward)) ?? forward();
+  });
+  await setupPassword("correct-horse-9", newRecoveryCode());
+  connectNotebook({
+    memo: (id) => memos.find((memo) => memo.id === id),
+    memos: () => memos,
+    tags: () => [],
+    complete: () => true,
+    refresh: async () => undefined
+  });
+});
+
+afterEach(() => {
+  connectNotebook(null);
+  forgetAccessKeys();
+  lockVault();
+  sqlite.close();
+  vi.unstubAllGlobals();
+});
+
+// ---- The owner ----
+
+let memos: Memo[] = [];
+
+/** What the open app does after any change: load it, and bring the shares in step. */
+async function appSettles(): Promise<Memo[]> {
+  memos = (await bootstrap()).memos;
+  await syncAccessShares(memos);
+  return memos;
+}
+
+async function write(id: string, content: string, images: NewImagePayload[] = []): Promise<void> {
+  await createMemo(id, content, images);
+}
+
+async function rewrite(id: string, content: string): Promise<void> {
+  await updateMemo(id, { expectedSeq: memos.find((memo) => memo.id === id)!.seq, content });
+}
+
+const photo: NewImagePayload = { id: "photo", dataBase64: btoa("not really a photo"), mime: "image/png", width: 3, height: 2, previewUrl: "" };
+
+// ---- The assistant ----
+
+interface Assistant {
+  tools: () => Promise<string[]>;
+  call: (name: string, args?: Record<string, unknown>) => Promise<{ text: string; isError: boolean; content: CallToolResult["content"] }>;
+  listChanged: () => number;
+}
+
+async function connect(key: AccessKey): Promise<Assistant> {
+  const { server, prepare } = createServer(new AgentNotebook(parseAccessKey(accessKeyString(key, ORIGIN)!)!));
+  await prepare().catch(() => undefined);
+  const client = new Client({ name: "test", version: "1" });
+  let changes = 0;
+  client.setNotificationHandler((await import("@modelcontextprotocol/sdk/types.js")).ToolListChangedNotificationSchema, () => {
+    changes += 1;
+  });
+  const [near, far] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(near), client.connect(far)]);
+  return {
+    tools: async () => (await client.listTools()).tools.map((tool) => tool.name).sort(),
+    listChanged: () => changes,
+    call: async (name, args = {}) => {
+      const result = (await client.callTool({ name, arguments: args })) as CallToolResult;
+      const text = result.content.map((part) => (part.type === "text" ? part.text : "")).join("");
+      return { text, isError: result.isError === true, content: result.content };
+    }
+  };
+}
+
+async function grant(change: Partial<AccessPolicy>, name = "Claude"): Promise<{ key: AccessKey; ai: Assistant }> {
+  const key = await createAccessKey(name, { ...DEFAULT_POLICY, create: false, ...change });
+  await appSettles();
+  return { key, ai: await connect(key) };
+}
+
+const idsIn = (text: string) => [...text.matchAll(/^\[([\w-]+)\]/gm)].map((match) => match[1]).sort();
+const seen = async (ai: Assistant) => idsIn((await ai.call("search_memos", { limit: 50 })).text);
+
+describe("a write-only key", () => {
+  it("offers no way to read, and its memos open for the owner alone", async () => {
+    await write("diary", "dear diary #private");
+    const { ai, key } = await grant({ read: "none", create: true, stampTag: "ai/inbox" });
+    expect(await ai.tools()).toEqual(["create_memo", "memo_access_info"]);
+    expect((await ai.call("memo_access_info")).text).toMatch(/Can’t read anything[\s\S]*adds memos tagged #ai\/inbox/);
+
+    wire = [];
+    const added = await ai.call("create_memo", { content: "An idea worth keeping", tags: ["#ideas"] });
+    expect(added).toMatchObject({ isError: false });
+    expect(added.text).toContain("can't read it back");
+    expect(wire.join("\n")).not.toMatch(/worth keeping|ideas|ai\/inbox/);
+
+    const memo = (await appSettles()).find((item) => item.id !== "diary")!;
+    expect(memo).toMatchObject({ content: "An idea worth keeping\n#ideas\n#ai/inbox", origin: key.id });
+    // The owner may change what it wrote, images included, like any other memo.
+    await updateMemo(memo.id, { expectedSeq: memo.seq, content: "An idea I kept", addImages: [photo] });
+    expect((await appSettles()).find((item) => item.id === memo.id)).toMatchObject({ content: "An idea I kept", images: [{ mime: "image/png", width: 3 }] });
+    expect((await ai.call("search_memos")).isError).toBe(true);
+  });
+
+  it("holds to its daily limit and says so", async () => {
+    const { ai } = await grant({ create: true, dailyWrites: 1 });
+    expect((await ai.call("create_memo", { content: "one" })).isError).toBe(false);
+    const second = await ai.call("create_memo", { content: "two" });
+    expect(second).toMatchObject({ isError: true });
+    expect(second.text).toContain("limit of writes for today (1,");
+    expect((await ai.call("memo_access_info")).text).toContain("0 writes left today");
+  });
+});
+
+describe("a key for some tags", () => {
+  it("sees those memos and hears nothing of the rest", async () => {
+    await write("w1", "plan the launch #work");
+    await write("w2", "salary talk #work/pay");
+    await write("home", "buy milk #home");
+    const { ai } = await grant({ read: "tags", tags: ["work"], exclude: ["work/pay"] });
+    expect(await ai.tools()).toEqual(["get_memos", "list_tags", "memo_access_info", "search_memos"]);
+    expect(await seen(ai)).toEqual(["w1"]);
+    expect((await ai.call("list_tags")).text).toBe("1 memo, 1 tag:\n#work 1");
+    expect((await ai.call("get_memos", { ids: ["w2"] })).text).toContain("no such memo that you can read");
+    const info = (await ai.call("memo_access_info")).text;
+    expect(info).toContain("keeps some tags out of your reach");
+    expect(info).not.toContain("pay");
+  });
+
+  it("follows the owner's edits: a memo opens when tagged, and closes with the very edit that untags it", async () => {
+    await write("a", "draft");
+    const { ai } = await grant({ read: "tags", tags: ["work"] });
+    expect(await seen(ai)).toEqual([]);
+    await rewrite("a", "draft #work");
+    await appSettles();
+    expect(await seen(ai)).toEqual(["a"]);
+
+    await rewrite("a", "draft, private after all");
+    // No device has looked at the shares yet.
+    expect(await seen(ai)).toEqual([]);
+    expect((await ai.call("get_memos", { ids: ["a"] })).text).toContain("no such memo");
+  });
+
+  it("closes a memo with the edit that gives it an excluded tag, which only the server can enforce", async () => {
+    await write("a", "about work");
+    const { ai } = await grant({ read: "all", exclude: ["private"] });
+    expect(await seen(ai)).toEqual(["a"]);
+    await rewrite("a", "about me #private");
+    expect(await seen(ai)).toEqual([]);
+    await appSettles();
+    expect(await seen(ai)).toEqual([]);
+    await rewrite("a", "about work again");
+    await appSettles();
+    expect(await seen(ai)).toEqual(["a"]);
+  });
+
+  it("changes hands when the rules do, without a new key", async () => {
+    await write("w", "x #work");
+    await write("h", "y #home");
+    const { ai, key } = await grant({ read: "tags", tags: ["work"] });
+    expect(await seen(ai)).toEqual(["w"]);
+    const changed = await updateAccessKey(key, "Claude", { ...key.policy, tags: ["home"], create: true });
+    await appSettles();
+    expect(await seen(ai)).toEqual(["h"]);
+    expect(await ai.tools()).toContain("create_memo");
+    expect(ai.listChanged()).toBeGreaterThan(0);
+
+    await updateAccessKey(changed, "Claude", { ...DEFAULT_POLICY });
+    expect((await ai.call("search_memos")).text).toContain("no longer allows this");
+    expect(await ai.tools()).toEqual(["create_memo", "memo_access_info"]);
+  });
+
+  it("reads back what it wrote as long as that is within its rules", async () => {
+    const { ai } = await grant({ read: "tags", tags: ["ai"], create: true, stampTag: "ai", edit: "own", trash: "own" });
+    const id = /\[([\w-]+)\]/.exec((await ai.call("create_memo", { content: "- [ ] first draft" })).text)![1];
+    await write("mine", "the owner's #ai");
+    await appSettles();
+    expect(await seen(ai)).toEqual([id, "mine"].sort());
+
+    const edited = await ai.call("edit_memo", { id, replacements: [{ old_text: "- [ ] first draft", new_text: "- [x] final" }], append: "Done." });
+    expect(edited.text).toContain("- [x] final\n#ai\nDone.");
+    expect((await appSettles()).find((memo) => memo.id === id)?.content).toBe("- [x] final\n#ai\nDone.");
+    expect((await ai.call("edit_memo", { id, replacements: [{ old_text: "#ai", new_text: "" }] })).text).toContain("Keep the tag");
+    expect((await ai.call("edit_memo", { id: "mine", append: "x" })).text).toContain("only edit memos it wrote itself");
+    expect((await ai.call("trash_memo", { id: "mine" })).isError).toBe(true);
+    expect((await ai.call("trash_memo", { id })).isError).toBe(false);
+    expect((await appSettles()).find((memo) => memo.id === id)?.deletedAt).not.toBeNull();
+    expect(await seen(ai)).toEqual(["mine"]);
+
+    const outside = await grant({ read: "tags", tags: ["work"], create: true }, "Other");
+    expect((await outside.ai.call("create_memo", { content: "untagged" })).text).toContain("outside what you may read");
+    await appSettles();
+    expect(await seen(outside.ai)).toEqual([]);
+  });
+});
+
+describe("a key for everything", () => {
+  it("searches, pages, and reads whole memos", async () => {
+    await write("long", `start ${"filler ".repeat(200)}needle in here ${"filler ".repeat(200)}`);
+    await write("b", "second memo about cats #pets/cats");
+    await write("c", "第三条 关于猫 #pets");
+    const { ai } = await grant({ read: "all" });
+    expect(await seen(ai)).toEqual(["b", "c", "long"]);
+    expect(idsIn((await ai.call("search_memos", { tag: "#pets" })).text)).toEqual(["b", "c"]);
+    expect(idsIn((await ai.call("search_memos", { query: "猫" })).text)).toEqual(["c"]);
+    expect((await ai.call("search_memos", { query: "dogs" })).text).toBe("No memo you can read matches.");
+    expect((await ai.call("search_memos", { to: "2001-01-01" })).text).toBe("No memo you can read matches.");
+    const hit = (await ai.call("search_memos", { query: "NEEDLE" })).text;
+    expect(hit).toContain("needle in here");
+    expect(hit).toContain("get_memos has the whole text");
+    expect((await ai.call("get_memos", { ids: ["long"] })).text.length).toBeGreaterThan(2_800);
+    const page = (await ai.call("search_memos", { limit: 2 })).text;
+    expect(page).toContain("3 memos found, showing 1–2 (next: offset 2).");
+    expect(idsIn((await ai.call("search_memos", { limit: 2, offset: 2 })).text)).toHaveLength(1);
+    expect((await ai.call("search_memos", { offset: 9 })).text).toContain("past the end");
+  });
+
+  it("opens memos other keys wrote, and images only when they are allowed", async () => {
+    await write("pic", "look", [photo]);
+    const writer = await grant({ create: true }, "Writer");
+    await writer.ai.call("create_memo", { content: "from the writer" });
+    const { ai, key } = await grant({ read: "all" });
+    expect((await ai.call("search_memos", { query: "from the writer" })).text).toContain("1 memo found");
+    expect((await ai.call("get_memos", { ids: ["pic"] })).text).not.toContain("photo");
+    expect(await ai.tools()).not.toContain("get_memo_image");
+
+    await updateAccessKey(key, "Claude", { ...key.policy, images: true });
+    expect((await ai.call("get_memos", { ids: ["pic"] })).text).toContain("image photo (3×2)");
+    expect((await ai.call("get_memo_image", { image_id: "photo" })).content).toEqual([{ type: "image", mimeType: "image/png", data: photo.dataBase64 }]);
+    expect((await ai.call("get_memo_image", { image_id: "other" })).isError).toBe(true);
+  });
+
+  it("never sends the server anything readable, nor gets its own keys from it readable", async () => {
+    await write("m", "the secret plan");
+    const { ai } = await grant({ read: "all", edit: "readable" });
+    await ai.call("search_memos", { query: "secret" });
+    await ai.call("edit_memo", { id: "m", append: "and its sequel" });
+    expect(wire.join("\n")).not.toMatch(/secret plan|sequel|Claude/);
+    expect(wire.length).toBeGreaterThan(10);
+  });
+
+  it("asks only for what changed", async () => {
+    await write("a", "a");
+    await write("b", "b");
+    const { ai } = await grant({ read: "all" });
+    await seen(ai);
+    const paths: string[] = [];
+    intercept = (path) => {
+      paths.push(path);
+      return null;
+    };
+    await seen(ai);
+    expect(paths).toEqual(["/api/agent/session", "/api/agent/memos"]);
+    intercept = null;
+    await rewrite("a", "a, changed");
+    wire = [];
+    expect((await ai.call("get_memos", { ids: ["a"] })).text).toContain("a, changed");
+    expect(wire).toContain('{"ids":["a"]}');
+  });
+});
+
+describe("edits and lost answers", () => {
+  it("makes an edit once when the answer is lost, and again on newer text after a conflict", async () => {
+    await write("m", "list:");
+    const { ai } = await grant({ read: "all", edit: "readable" });
+    await seen(ai);
+    let lost = 0;
+    intercept = (path, method, forward) => {
+      if (method !== "PUT" || lost++ > 0) return null;
+      return forward().then(() => {
+        throw new TypeError("connection reset");
+      });
+    };
+    expect((await ai.call("edit_memo", { id: "m", append: "one" })).isError).toBe(false);
+    intercept = null;
+    expect((await appSettles())[0].content).toBe("list:\none");
+
+    // The owner's edit lands between the assistant's read and its write.
+    let raced = false;
+    intercept = (path, method) => {
+      if (method !== "PUT" || raced || !path.startsWith("/api/agent/")) return null;
+      raced = true;
+      return (async () => {
+        await rewrite("m", "list, renamed:\none");
+        return new Response('{"code":"VERSION_CONFLICT","error":""}', { status: 409 });
+      })();
+    };
+    expect((await ai.call("edit_memo", { id: "m", append: "two" })).isError).toBe(false);
+    expect((await appSettles())[0].content).toBe("list, renamed:\none\ntwo");
+  });
+
+  it("refuses text that isn't there, or is there twice, and changes nothing", async () => {
+    await write("m", "same same");
+    const { ai } = await grant({ read: "all", edit: "readable" });
+    expect((await ai.call("edit_memo", { id: "m", replacements: [{ old_text: "other", new_text: "" }] })).text).toContain("doesn't contain");
+    expect((await ai.call("edit_memo", { id: "m", replacements: [{ old_text: "same", new_text: "" }] })).text).toContain("more than once");
+    expect((await ai.call("edit_memo", { id: "m", replacements: [{ old_text: "same same", new_text: "" }] })).text).toContain("can't be empty");
+    expect((await ai.call("edit_memo", { id: "m" })).isError).toBe(true);
+    expect((await appSettles())[0].content).toBe("same same");
+  });
+});
+
+describe("the owner's say", () => {
+  it("pauses, resumes and revokes at once", async () => {
+    await write("m", "x");
+    const { ai, key } = await grant({ read: "all" });
+    const paused = await pauseAccessKey(key, true);
+    expect((await ai.call("search_memos")).text).toBe("The owner has paused this access key.");
+    await pauseAccessKey(paused, false);
+    expect(await seen(ai)).toEqual(["m"]);
+    await revokeAccessKey(key.id);
+    expect((await ai.call("search_memos")).text).toContain("was revoked");
+    expect(await listAccessKeys()).toEqual([]);
+  });
+
+  it("shows each key's rules and secret on any of the owner's devices, and nowhere else", async () => {
+    const { key } = await grant({ read: "tags", tags: ["work"], create: true }, "Laptop");
+    const [listed] = await listAccessKeys();
+    expect(listed).toMatchObject({ id: key.id, name: "Laptop", secret: key.secret, policy: key.policy, shared: 0 });
+    const stored = JSON.stringify(sqlite.exec("SELECT * FROM access_keys"));
+    expect(stored).not.toMatch(/Laptop|work/);
+    expect(stored).not.toContain(key.secret);
+  });
+
+  it("offers the tools once a paused or unreachable notebook answers", async () => {
+    await write("m", "x");
+    const key = await pauseAccessKey((await grant({ read: "all" })).key, true);
+    const ai = await connect(key);
+    expect(await ai.tools()).toEqual(["memo_access_info"]);
+    expect((await ai.call("memo_access_info")).text).toContain("paused");
+    await pauseAccessKey(key, false);
+    await ai.call("memo_access_info");
+    expect(await ai.tools()).toContain("search_memos");
+  });
+});
+
+describe("where the key is sent", () => {
+  it("is https, or this very machine", () => {
+    expect(serverUrl("https://memo.example/x")).toBe("https://memo.example");
+    expect(serverUrl("http://localhost:8788")).toBe("http://localhost:8788");
+    expect(() => serverUrl("http://memo.example")).toThrow("https://");
+    expect(() => serverUrl("http://localhost.example")).toThrow("https://");
+  });
+});

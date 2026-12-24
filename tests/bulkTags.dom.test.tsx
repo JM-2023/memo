@@ -387,35 +387,6 @@ describe("tag changes that would break a memo", () => {
       })
     ).not.toBeNull();
   });
-
-  it("says how far a job the previous release began had got before it was refused", async () => {
-    mocks.renameTag.mockRejectedValueOnce(
-      new ApiError("TAG_REWRITE_BLOCKED", 409, "Some memos would be left empty or too long. Edit them first.", {
-        empty: 0,
-        tooLong: 1,
-        max: 40_000,
-        ids: "m-work",
-        done: 3
-      })
-    );
-    const user = userEvent.setup();
-    render(
-      <Providers>
-        <App />
-      </Providers>
-    );
-
-    const { dialog, input } = await openRename(user, "work");
-    await user.type(input, "job");
-    await user.click(within(dialog).getByRole("button", { name: "Rename" }));
-
-    const stamp = formatTime(WORK.createdAt, "en-US");
-    expect(
-      await screen.findByText(`Renamed #work to #job in 3 memos, then stopped: 1 memo would pass 40,000 characters (${stamp}). Shorten it first.`, {
-        selector: ".toast *"
-      })
-    ).not.toBeNull();
-  });
 });
 
 describe("select-mode keys and ranges", () => {
@@ -536,13 +507,13 @@ describe("select-mode batch actions", () => {
     await user.click(trash);
 
     expect(mocks.batchMemos).toHaveBeenCalledTimes(1);
-    const [op, items] = mocks.batchMemos.mock.calls[0] as [string, { id: string; expectedSeq: number }[]];
+    const [op, items] = mocks.batchMemos.mock.calls[0] as [string, Memo[]];
     expect(op).toBe("trash");
     expect(items).toHaveLength(2);
-    expect(items).toEqual(
+    expect(items.map(({ id, seq }) => ({ id, seq }))).toEqual(
       expect.arrayContaining([
-        { id: LIFE.id, expectedSeq: LIFE.seq },
-        { id: WORK.id, expectedSeq: WORK.seq }
+        { id: LIFE.id, seq: LIFE.seq },
+        { id: WORK.id, seq: WORK.seq }
       ])
     );
     // The first chunk's commit arrives through sync before the batch returns.

@@ -7,6 +7,8 @@
  * network requests.
  */
 
+export { downloadBlob } from "./download";
+
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
 
 /** Longest embedded-bitmap side. Card tiles render at ≤600 device px in the
@@ -131,19 +133,6 @@ export async function nodeToPngBlob(node: HTMLElement, { css, scale = 2.5 }: Nod
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("PNG encoding failed");
   return blob;
-}
-
-export function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  // Deferred revoke — WebKit may still be reading the blob at click time.
-  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export function supportsImageClipboard(): boolean {

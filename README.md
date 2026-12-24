@@ -31,10 +31,12 @@ and small enough to live comfortably inside Cloudflare's Free plan.
   - [Statistics](#statistics)
   - [Storage](#storage)
   - [Share a memo as a card](#share-a-memo-as-a-card)
+  - [Let an AI in, a little](#let-an-ai-in-a-little)
   - [Dark, small, and bilingual](#dark-small-and-bilingual)
 - [How it works](#how-it-works)
 - [Getting started](#getting-started)
 - [Deploying to Cloudflare](#deploying-to-cloudflare)
+- [Upgrading to end-to-end encryption](#upgrading-to-end-to-end-encryption)
 - [Public demo](#public-demo)
 - [Configuration](#configuration)
 - [Security](#security)
@@ -49,9 +51,12 @@ and small enough to live comfortably inside Cloudflare's Free plan.
 MEMO is a single-owner notebook: one passcode, one notebook, one account. It is the
 kind of app you deploy once and then forget is infrastructure.
 
-- **Yours alone.** Your notes live in your own D1 database. With one secret set, they
-  are sealed with AES-256-GCM before they ever reach it, so a database dump holds
-  ciphertext and nothing else.
+- **Yours alone.** Your notes live in your own D1 database, end-to-end encrypted: text,
+  images and tag names are sealed on your device with keys made from your passcode, and
+  neither the passcode nor a key ever leaves it. The server stores what it cannot read.
+- **Open to an AI, on your terms.** An MCP server lets an assistant work with the notebook
+  under an access key you shape: write-only, some tags only, nothing with a private tag,
+  a daily limit, an expiry date.
 - **Instant after the first visit.** Every device keeps an encrypted snapshot of the
   notebook in IndexedDB. A page load is one incremental sync, not a full download —
   the same whether the notebook holds 90 memos or 9,000.
@@ -220,6 +225,53 @@ or save the PNG.
 
 ![The share dialog rendering a quote memo as a cream card with a dateline](docs/screenshots/share-card.png)
 
+### Let an AI in, a little
+
+**AI access** in the notebook menu makes access keys for assistants that speak
+[MCP](https://modelcontextprotocol.io/), such as Claude Code and Claude Desktop. Each key
+has its own rules, and the form counts the memos they open while you choose:
+
+| | Choices |
+| --- | --- |
+| Reads | Nothing (write-only, the default) · only memos it wrote · memos with chosen tags, subtags included · all memos |
+| Never sees | Tags that stay private whatever else a memo is tagged · memos older than a date · images, unless allowed |
+| Writes | New memos, with a tag of your choice stamped on each · edits and Trash: not at all, only what it wrote, or anything it can read |
+| Limits | Changes per day · an expiry date |
+
+Keys can be changed, paused or revoked at any time, and take effect with the assistant's
+next request. An assistant can never delete a memo for good.
+
+The MCP server is one file that runs on the computer the assistant runs on. It fetches
+sealed memos and decrypts them there, so the web server learns nothing from an AI being
+connected. For Claude Code (Node.js 20 or later), the dialog fills in both lines:
+
+```bash
+curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs
+```
+
+```bash
+claude mcp add memo --scope user --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
+```
+
+For Claude Desktop, open `https://<your-memo>/mcp/memo.mcpb` and paste the key when asked.
+Any other MCP client runs `node memo-mcp.mjs` with `MEMO_ACCESS_KEY` set.
+
+The tools offered follow the key: `memo_access_info`, `search_memos`, `get_memos`,
+`list_tags`, `get_memo_image`, `create_memo`, `edit_memo` and `trash_memo`. A write-only
+key shows only the first and `create_memo`.
+
+Some things to know before handing one out:
+
+- What an assistant reads goes to its provider, like anything else in the conversation.
+- Rules are enforced with keys, not manners: an assistant limited to `#work` is only ever
+  given the keys of those memos, sealed for it by one of your devices. A memo you tag
+  `#work` becomes readable once an open MEMO has shared it, a moment later. A memo whose
+  tag you remove is closed by that very edit.
+- Revoking a key ends its access, but cannot take back what was already read. A key that
+  read all memos without exception has also held the notebook's content keys, so treat a
+  leaked one as you would a leaked backup.
+- Access keys outlive a passcode change. Revoke those you no longer want.
+
 ### Dark, small, and bilingual
 
 Light, dark, or follow the system. English or Simplified Chinese, remembered per
@@ -248,7 +300,7 @@ asks to be run again rather than mixing old and new versions.
 ```mermaid
 flowchart LR
     subgraph device["Your device"]
-        ui["React 18 app"]
+        ui["React 18 app<br>encrypts and decrypts"]
         idb[("IndexedDB<br>sealed snapshot<br>+ vector index")]
         wasm["Embedding model<br>(WebAssembly, optional)"]
         ui <--> idb
@@ -256,10 +308,14 @@ flowchart LR
     end
     subgraph cf["Your Cloudflare account"]
         fn["Pages Functions<br>/api/*"]
-        d1[("D1<br>memos · images · tags")]
+        d1[("D1<br>sealed memos · images · tags")]
         fn <--> d1
     end
-    ui -- "signed cookie session<br>GET /api/sync?since=N" --> fn
+    subgraph ai["Where your AI runs"]
+        mcp["MCP server<br>decrypts what its key allows"]
+    end
+    ui -- "ciphertext<br>GET /api/sync?since=N" --> fn
+    mcp -- "ciphertext<br>/api/agent/*" --> fn
 ```
 
 **One sequence for everything.** Every synchronized memo or tag mutation claims a
@@ -268,23 +324,36 @@ globally increasing `seq`. Clients merge responses by entity version and pull
 60 seconds. Tabs in the same browser share a single network pull through Web Locks
 and hand each other the delta over `BroadcastChannel`.
 
-**The snapshot is ciphertext.** The IndexedDB snapshot is sealed with a random key
-that lives server-side and is only handed out on authenticated responses. A device
-without a valid session stores nothing it can read. Sessions slide: a sync or
-bootstrap re-signs a cookie with under 20 days of its 30 left, up to 180 days after
-the passcode was entered. When a session merely expires the device keeps its sealed
-snapshot and index and warm-starts after the next sign-in; an explicit logout, or a
-session revoked by a passcode change elsewhere, deletes the snapshot, the vector
-index, saved filters and review settings (theme, language, sort and the public model
-weights stay).
+**The passcode never leaves the device.** Argon2id (64 MiB, 3 passes) turns it into two
+unrelated keys. One is sent as proof that the passcode was right, and the server keeps
+only a hash of it. The other stays, and opens the *notebook key*: a random 256-bit key made
+on the device that set the notebook up, of which the server holds a sealed copy. The
+recovery code opens a second sealed copy. Changing the passcode re-seals that one key, so
+no memo has to be written again.
 
-**Content encryption is optional but one-way.** With `MEMO_ENC_KEY` set, memo text is
-sealed with AES-256-GCM before it reaches D1 (`enc1:` prefix, ~28 bytes plus base64
-overhead per memo) and opened only at the API boundary. Rows written before the key
-existed are sealed gradually in the background. Images are deliberately left unsealed
-to avoid ~33% extra storage. **Never change the key once data exists** — sealed rows
-only open with the key that sealed them, and content APIs fail closed rather than
-treat ciphertext as editable text.
+**Everything readable is sealed.** Every memo has its own AES-256-GCM key derived from the
+notebook key, and its id is bound into the ciphertext, so the server cannot swap one memo
+for another unnoticed. Images, their previews, dimensions and types are sealed the same
+way. Tags are stored under a keyed hash next to their sealed name. Search, statistics, tag
+renames, import and export all happen on the device. The code is in
+[`src/lib/e2ee.ts`](src/lib/e2ee.ts).
+
+**A signed-in device stays unlocked.** The notebook key and the snapshot of the notebook
+rest in IndexedDB, sealed with a random key that lives server-side and is only handed out
+on authenticated responses. A device without a valid session stores nothing it can read.
+Sessions slide: a sync or bootstrap re-signs a cookie with under 20 days of its 30 left,
+up to 180 days after the passcode was entered. When a session merely expires the device
+keeps its sealed snapshot and index and warm-starts after the next sign-in; an explicit
+logout, or a session revoked by a passcode change elsewhere, deletes the notebook key, the
+snapshot, the vector index, saved filters and review settings (theme, language, sort and
+the public model weights stay).
+
+**An access key is a small notebook key.** It carries a token for the server and a secret
+the server never sees. The secret opens a bundle with the key's rules and either the
+notebook's content keys (*all memos*) or a keypair to which your devices seal the keys of
+single memos. The server enforces what it can judge without reading: which memos were
+shared, who wrote what, the daily limit, the expiry. A memo written by a key that cannot
+read is sealed to the notebook's public key, so not even its author can open it again.
 
 **Workspace state stays local.** Sort order, saved filters, review settings and the
 frozen review batch are per-device furniture in `localStorage`; they are outside the
@@ -307,13 +376,14 @@ npm run pages:dev
 
 Set a long, random `SESSION_SECRET` in `.dev.vars` before starting the local Pages
 server; the app is then at <http://localhost:8788>. On the first visit it asks you to
-create a passcode of 4–64 letters, digits or symbols (case-sensitive, ASCII, no
-spaces), which is stored (hashed) in the local D1 database
-and survives dev-server restarts. To exercise encryption locally, also set
-`MEMO_ENC_KEY` to 64 hex characters, e.g. from `openssl rand -hex 32`.
+create a passcode of 10–64 letters, digits or symbols (case-sensitive, ASCII, no
+spaces, not only digits) and then shows a recovery code. **Save the code.** Nobody can
+reset a passcode for you: without both, the memos cannot be opened again.
 
 The unauthenticated in-app setup endpoint is restricted to loopback hosts — public
-deployments must be provisioned with `APP_PASSWORD_HASH` instead.
+deployments must be provisioned with `APP_PASSWORD_HASH` instead. That passcode only
+claims the notebook: the first sign-in with it asks for a new one, which the server never
+sees.
 
 ## Deploying to Cloudflare
 
@@ -343,7 +413,7 @@ npx wrangler pages project create <your-private-project-name> --production-branc
 openssl rand -hex 32                                  # paste at the prompt
 npx wrangler pages secret put SESSION_SECRET
 
-npm run hash-password -- "<your-passcode>"    # paste the whole output at the prompt
+npm run hash-password -- "<a-one-time-passcode>"      # paste the whole output at the prompt
 npx wrangler pages secret put APP_PASSWORD_HASH
 
 npm run deploy
@@ -382,12 +452,41 @@ discard snapshots from the replaced history:
 UPDATE sync_counter SET sync_epoch = lower(hex(randomblob(16))) WHERE id = 1;
 ```
 
-The same migration gives every memo an explicit `content_format`, conservatively
-classifying legacy rows whose stored value begins with `enc1:` as encrypted. If an old
-plaintext memo literally began with those five characters, set only that row's
-`content_format` back to `plain` before enabling encryption. Never touch genuine
-encrypted rows.
+A restored backup is opened by the passcode and recovery code it was made under. Access
+keys return as they were then, revoked ones included, so look through **AI access** after a
+restore.
 </details>
+
+## Upgrading to end-to-end encryption
+
+Notebooks from before version 3 were readable by the server (`MEMO_ENC_KEY` was a key the
+server held). To move one:
+
+1. Apply the migration, then deploy. The old release keeps working in between.
+
+   ```bash
+   npm run db:migrate:remote
+   ```
+
+   ```bash
+   npm run deploy
+   ```
+
+2. Sign in with your current passcode. MEMO offers a backup, asks for a new passcode, shows
+   a recovery code, and then encrypts every memo and image on that device. Keep the page
+   open; if it is interrupted, any device picks up where it stopped with the new passcode or
+   the recovery code.
+3. Leave `MEMO_ENC_KEY` in place until that is done. It is needed to read the old memos, and
+   unused afterwards.
+
+If an old plain-text memo literally begins with `enc1:`, set that row's `content_format` to
+`plain` first, or the upgrade will stop at it.
+
+This is one-way: earlier releases cannot read the notebook afterwards. Two copies of the old
+data outlive the upgrade for a while. D1's
+[Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) can restore the
+database as it was for 7 days on the Free plan and 30 days on a paid one, and the backup
+file is plain text for as long as you keep it.
 
 ## Public demo
 
@@ -399,7 +498,8 @@ D1 shim ([`demo/d1.ts`](demo/d1.ts)). Each visitor gets a private notebook seede
 [`docs/demo/notebook.json`](docs/demo/README.md). Its dates are moved forward so the
 newest memo falls on the visitor's current day. The notebook is kept in that browser's
 IndexedDB. Writing, editing, tags, Trash, Storage, import and export all behave as
-they do on a real deployment. The notebook menu adds **Reset demo**, which lays the
+they do on a real deployment, encryption included. An access key made there connects to
+nothing, since no assistant can reach a notebook inside a browser. The notebook menu adds **Reset demo**, which lays the
 sample notebook out again. The sign-in screen fills in the demo passcode, `demo`.
 
 The demo's only Pages Function is [`demo/pages/functions/_middleware.ts`](demo/pages/functions/_middleware.ts).
@@ -428,35 +528,60 @@ the custom domain.
 | Name | Where | Required | What it does |
 | --- | --- | --- | --- |
 | `SESSION_SECRET` | Pages secret / `.dev.vars` | Yes | Signs the session cookie. Long and random. |
-| `APP_PASSWORD_HASH` | Pages secret | Public deployments | Initial passcode hash from `npm run hash-password`. Once a passcode is set or changed in the app, the D1 value wins. |
-| `MEMO_ENC_KEY` | Pages secret / `.dev.vars` | No | 64 hex characters. Enables AES-256-GCM encryption of memo content at rest. Cannot be rotated after data exists. |
+| `APP_PASSWORD_HASH` | Pages secret | Public deployments | Hash of the one-time passcode that claims the notebook, from `npm run hash-password`. Ignored once a passcode is set in the app. |
+| `MEMO_ENC_KEY` | Pages secret / `.dev.vars` | Upgrades only | The key a notebook from before version 3 was sealed with. Read once, by the [upgrade](#upgrading-to-end-to-end-encryption). |
 | `CANONICAL_HOST`, `PRODUCTION_PAGES_HOST` | `wrangler.toml` | Deployment | The deployment's real hostnames, used for origin checks. |
 | `D1_DATABASE_LIMIT_MB` | `wrangler.toml` `[vars]` | No | The database ceiling the Storage view measures against, in MB. Defaults to `500`, the Free plan's; set it on a paid plan. |
 | `DB` | `wrangler.toml` binding | Yes | The D1 database binding. |
 
 ## Security
 
-- Passcodes are hashed with PBKDF2-HMAC-SHA-256 — random 16-byte salt, 100,000
-  iterations. The plaintext passcode is never stored.
+MEMO is end-to-end encrypted. A copy of the database, its backups, the D1 console or the
+Cloudflare account yields no memo text, image or tag name.
+
+What the server still sees:
+
+- how many memos and images there are, their ids and sizes, when each was written, changed,
+  pinned or trashed, and which access key wrote it;
+- which memos are shared with which access key, when a key was last used, and its limits,
+  though not its name or its tags.
+
+What encryption does not cover:
+
+- **A server that turns hostile.** The app is served by the same account that stores the
+  data. Whoever controls it can ship JavaScript that steals the passcode the next time you
+  type it. This holds for every encrypted web app. Even without that, they could
+  delete or withhold memos, bring back an old version, or slip in a memo as if an access
+  key had written it.
+- **A weak passcode.** Someone with the database can guess passcodes offline. Argon2id makes
+  each guess slow; length does the rest.
+- **An unlocked device.** Whoever can use your signed-in browser can read the notebook.
+- **Exports.** Backup files are plain text by design, so that they outlive a lost passcode.
+- **External image links.** They are fetched from wherever they point, which tells that
+  site they were opened.
+
+How the rest is guarded:
+
+- The server stores a hash of the proof derived from the passcode, and the notebook key
+  only sealed; never the passcode, the proof itself or an open key.
 - Session cookies are HMAC-SHA-256 signed and set `HttpOnly`, `Secure`,
   `SameSite=Lax`, with a 30-day maximum age.
 - Changing the passcode increments the session generation: every other device is
   signed out immediately, and the current device gets a fresh session.
-- The passcode hash and session generation live in one `auth_state` row. Setup is a
+- The proof hash and session generation live in one `auth_state` row. Setup is a
   single-winner insert and changes are conditional updates, so concurrent
   setup/login/change requests cannot mint a cookie against mismatched state.
 - State-changing requests carrying an `Origin` header are rejected when it does not
   match the app. Responses ship a restrictive CSP plus clickjacking, MIME-sniffing and
   `noindex` protections.
 - Data and image APIs return `401` until the session is authenticated.
-- Encryption at rest protects the database layer — dumps, backups, the D1 console — not
-  someone who controls the Cloudflare account itself.
+- The API refuses memo text that is not sealed, so an outdated client cannot store a
+  readable one.
 - `.dev.vars` and `wrangler.toml` are ignored by Git. Never commit them, session
   secrets, passcode hashes, or private exported notebook data.
-- A single passcode is a lightweight gate for a personal notebook; a longer one with
-  letters and symbols resists guessing far better than a short number. For a publicly
-  discoverable or higher-risk deployment, put Cloudflare Access or an equivalent
-  authentication layer in front of it.
+- For a publicly discoverable or higher-risk deployment, put Cloudflare Access or an
+  equivalent layer in front of it. Leave `/api/agent/*` and `/mcp/*` out of it if an
+  assistant connects: it brings an access key, not a browser session.
 
 ## Storage and Free-plan limits
 
@@ -486,7 +611,8 @@ Trash are easy to find and clear.
 | `npm run pages:dev` | Production build served by `wrangler pages dev` with Functions and local D1, at <http://localhost:8788>. |
 | `npm test` | Unit/DOM suite, then the Workers runtime suite. |
 | `npm run test:unit` / `npm run test:workers` | Either suite on its own. |
-| `npm run build` | Type-check, build to `dist/`, verify the Pages output. |
+| `npm run build` | Type-check, build to `dist/` with the MCP server in `dist/mcp/`, verify the Pages output. |
+| `npm run build:mcp` | Build only the MCP server and its Claude Desktop extension. |
 | `npm run build:demo` | Build the [public demo](#public-demo) to `dist-demo/`. |
 | `npm run db:migrate:local` / `npm run db:migrate:remote` | Apply D1 migrations locally or to the bound remote database. |
 | `npm run hash-password -- "<passcode>"` | Produce an `APP_PASSWORD_HASH` value. |
@@ -503,12 +629,14 @@ The Workers suite starts a temporary local `workerd` process and applies every
 migration to an isolated D1 binding, so migrations are exercised on every run.
 
 ```
-functions/api/   Pages Functions: auth, memos, images, tags, sync, storage, export/import
-migrations/      D1 schema history (0001 … 0007)
+functions/api/   Pages Functions: auth, memos, images, tags, sync, storage, export/import,
+                 e2ee (the upgrade), access (AI keys), agent (what the MCP server calls)
+mcp/             The MCP server: fetches, decrypts and offers tools within a key's rules
+migrations/      D1 schema history (0001 … 0008)
 src/components/  Feed, composer, sidebar, dialogs, share card, semantic panel
 src/hooks/       Outbox, semantic search, sheets, drawers, modal a11y, reduced motion
-src/lib/         Sync, cache, outbox, search, tags, Markdown, stats, motion, model loader/runtime
-scripts/         Passcode hashing and the Pages build-output verifier
+src/lib/         Encryption, access rules, sync, cache, outbox, search, tags, Markdown, stats, motion, model loader/runtime
+scripts/         Passcode hashing, the MCP server's build and the Pages build-output verifier
 tests/           Unit and DOM tests   ·   tests-workers/  runtime + migration tests
 docs/            Model hosting design, feed motion engine plan, demo notebook, screenshots
 ```

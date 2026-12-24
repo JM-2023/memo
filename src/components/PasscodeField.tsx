@@ -10,7 +10,7 @@ interface PasscodeFieldProps {
   value: string;
   onChange: (value: string) => void;
   /** What a password manager should offer: the saved passcode, or to save a new one. */
-  autoComplete: "current-password" | "new-password";
+  autoComplete: "current-password" | "new-password" | "off";
   /** The accessible name, where no <label> names the field. */
   ariaLabel?: string;
   placeholder?: string;
@@ -20,6 +20,8 @@ interface PasscodeFieldProps {
   readOnly?: boolean;
   /** The sign-in screen's field: taller, with room for its submit inside. */
   large?: boolean;
+  /** Readable from the start: a recovery code is copied from paper, not remembered. */
+  startShown?: boolean;
   /** Sits inside the field after the show/hide toggle (the sign-in arrow). */
   trailing?: ReactNode;
   /** Caps Lock as this field's last key event saw it; false once it loses focus. */
@@ -28,8 +30,7 @@ interface PasscodeFieldProps {
 }
 
 /**
- * One passcode field, as sign-in, first-run setup and Change passcode all
- * use it: a real password input (so password managers fill and save it),
+ * One passcode field, as every form that asks for one uses it: a real password input (so password managers fill and save it),
  * with a show/hide toggle. The toggle keeps focus in the field when pressed,
  * so the caret stays and a phone keyboard stays up.
  */
@@ -47,6 +48,7 @@ export const PasscodeField = forwardRef<HTMLInputElement, PasscodeFieldProps>(fu
     describedBy,
     readOnly,
     large,
+    startShown = false,
     trailing,
     onCapsLock,
     onBlur
@@ -55,7 +57,7 @@ export const PasscodeField = forwardRef<HTMLInputElement, PasscodeFieldProps>(fu
 ) {
   const { tr } = useI18n();
   const tip = useTip();
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(startShown);
 
   function readCaps(event: KeyboardEvent<HTMLInputElement>) {
     if (onCapsLock && typeof event.getModifierState === "function") onCapsLock(event.getModifierState("CapsLock"));

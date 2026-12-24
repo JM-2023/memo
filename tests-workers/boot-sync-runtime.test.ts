@@ -1,14 +1,11 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { claimInitialPassword, createSessionCookie } from "../functions/api/_utils/auth";
 import { getOrCreateCacheKey } from "../functions/api/_utils/crypto";
 import type { MemoJson, TagMetaJson } from "../functions/api/_utils/memos";
-import type { AppContext, AppEnv } from "../functions/api/_utils/types";
+import type { AppContext } from "../functions/api/_utils/types";
 import { BOOTSTRAP_PAGE_CHARS, onRequestGet as bootstrapHandler } from "../functions/api/bootstrap";
 import { onRequestGet as syncHandler } from "../functions/api/sync";
-
-const appEnv: AppEnv = env;
-const ORIGIN = "https://memo.example";
+import { appEnv, call, clearDatabase, signedInNotebook } from "./notebook";
 
 interface BootstrapBody {
   memos: MemoJson[];
@@ -31,25 +28,10 @@ interface SyncBody {
   cacheKey?: string;
 }
 
-function context(request: Request): AppContext {
-  return {
-    request,
-    env: appEnv,
-    functionPath: new URL(request.url).pathname,
-    params: {},
-    data: {},
-    waitUntil() {},
-    passThroughOnException() {},
-    async next() {
-      return new Response(null, { status: 404 });
-    }
-  } as AppContext;
-}
-
 let cookie = "";
 
 async function get<T>(handler: (context: AppContext) => Promise<Response>, path: string): Promise<{ status: number; body: T }> {
-  const response = await handler(context(new Request(`${ORIGIN}${path}`, { headers: { Cookie: cookie } })));
+  const response = await call(handler, path, { cookie });
   return { status: response.status, body: (await response.json()) as T };
 }
 
@@ -71,7 +53,7 @@ async function insertMemo(id: string, createdAt: string, options: { content?: st
   await env.DB
     .prepare(
       `INSERT INTO memos (id, content, content_format, created_at, updated_at, pinned_at, deleted_at, seq)
-       VALUES (?, ?, 'plain', ?, ?, ?, NULL, ?)`
+       VALUES (?, ?, 'e2e1', ?, ?, ?, NULL, ?)`
     )
     .bind(id, options.content ?? `memo ${id}`, createdAt, createdAt, options.pinnedAt ?? null, seq)
     .run();
@@ -112,17 +94,8 @@ async function allPages(limit?: number): Promise<BootstrapBody[]> {
 }
 
 beforeEach(async () => {
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM memo_images"),
-    env.DB.prepare("DELETE FROM memos"),
-    env.DB.prepare("DELETE FROM tombstones"),
-    env.DB.prepare("DELETE FROM tag_meta"),
-    env.DB.prepare("DELETE FROM auth_state"),
-    env.DB.prepare("DELETE FROM app_settings WHERE key IN ('local_password_hash', 'session_generation')")
-  ]);
-  const auth = await claimInitialPassword(appEnv, "boot-sync-hash");
-  if (!auth) throw new Error("Test authentication state was not created");
-  cookie = (await createSessionCookie(appEnv, auth.sessionGeneration)).split(";", 1)[0];
+  await clearDatabase();
+  cookie = (await signedInNotebook()).cookie;
 });
 
 describe("cold bootstrap paging", () => {
@@ -170,8 +143,8 @@ describe("cold bootstrap paging", () => {
     async function addImage(id: string, memoId: string, ord: number): Promise<void> {
       await env.DB
         .prepare(
-          `INSERT INTO memo_images (id, memo_id, ord, mime, width, height, bytes, data_base64, created_at)
-           VALUES (?, ?, ?, 'image/png', 1, 1, 1, 'AA==', ?)`
+          `INSERT INTO memo_images (id, memo_id, ord, mime, format, sealed_meta, data_base64, created_at)
+           VALUES (?, ?, ?, 'application/octet-stream', 'e2e1', 'e2e1:meta', 'AA==', ?)`
         )
         .bind(id, memoId, ord, day(0))
         .run();
@@ -252,7 +225,7 @@ describe("incremental sync in one batch", () => {
     await insertMemo("s-1", day(0));
     await insertMemo("s-2", day(1));
     const tagSeq = await claimSeq();
-    await env.DB.prepare("INSERT INTO tag_meta (path, pinned_at, updated_at, seq) VALUES ('work', ?, ?, ?)").bind(day(5), day(5), tagSeq).run();
+    await env.DB.prepare("INSERT INTO tag_meta (path, sealed_path, pinned_at, updated_at, seq) VALUES ('t1.work', 'e2e1:work', ?, ?, ?)").bind(day(5), day(5), tagSeq).run();
     const purgedSeq = await insertMemo("s-3", day(2)).then(() => purgeMemo("s-3"));
 
     const first = await get<SyncBody>(syncHandler, `/api/sync?since=${base}&limit=2&cacheKey=1`);
@@ -262,7 +235,7 @@ describe("incremental sync in one batch", () => {
 
     const second = await get<SyncBody>(syncHandler, `/api/sync?since=${first.body.cursor}&limit=2`);
     expect(second.body.memos).toEqual([]);
-    expect(second.body.tags.map((tag) => tag.path)).toEqual(["work"]);
+    expect(second.body.tags).toEqual([{ id: "t1.work", sealedPath: "e2e1:work", pinnedAt: day(5), seq: tagSeq }]);
     expect(second.body.purged).toEqual([{ id: "s-3", seq: purgedSeq }]);
     expect(second.body).toMatchObject({ hasMore: false, cursor: purgedSeq });
     expect(second.body.cacheKey).toBeUndefined();

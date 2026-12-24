@@ -3,6 +3,7 @@
 // sql.js WebAssembly it opens the notebook with. Deploy it from demo/pages/
 // (see README, "Public demo"), whose only Function is the demo middleware.
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { build as esbuild } from "esbuild";
@@ -42,6 +43,9 @@ await esbuild({
   define: { SQL_WASM_URL: JSON.stringify(wasmPath) },
   logLevel: "warning"
 });
+
+// The AI access panel's downloads, as on a real deployment.
+execFileSync(process.execPath, [resolve(root, "scripts/build-mcp.mjs"), "dist-demo"], { stdio: "inherit" });
 
 for (const file of ["index.html", "demo-sw.js", "_headers", "_routes.json", wasmPath.slice(1)]) {
   if (!existsSync(resolve(outDir, file))) throw new Error(`Demo build is missing ${file}`);

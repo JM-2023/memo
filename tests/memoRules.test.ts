@@ -62,9 +62,8 @@ describe("tag rewrite blockers", () => {
   });
 
   it("reads a server refusal defensively", () => {
-    expect(refusalOf({ empty: 2, tooLong: 0, ids: "a,b" })).toEqual({ empty: 2, tooLong: 0, ids: ["a", "b"], done: 0 });
-    expect(refusalOf({ empty: "2", ids: "", done: -1 })).toEqual({ empty: 0, tooLong: 0, ids: [], done: 0 });
-    expect(refusalOf({ tooLong: 1, done: 5 })).toEqual({ empty: 0, tooLong: 1, ids: [], done: 5 });
-    expect(refusalOf(undefined)).toEqual({ empty: 0, tooLong: 0, ids: [], done: 0 });
+    expect(refusalOf({ empty: 2, tooLong: 0, ids: "a,b" })).toEqual({ empty: 2, tooLong: 0, ids: ["a", "b"] });
+    expect(refusalOf({ empty: "2", ids: "" })).toEqual({ empty: 0, tooLong: 0, ids: [] });
+    expect(refusalOf(undefined)).toEqual({ empty: 0, tooLong: 0, ids: [] });
   });
 });

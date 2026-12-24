@@ -13,6 +13,7 @@ import { LanguageProvider } from "../src/lib/i18n";
 import { clearImageCache, primeImage } from "../src/lib/imageCache";
 import { mediaGridProps, previewCovers, singleImageRatio } from "../src/lib/imageLayout";
 import type { Memo, MemoImage } from "../src/lib/types";
+import { imageServer, openTestVault } from "./notebook";
 
 function image(id: string, width = 1600, height = 1200): MemoImage {
   return { id, mime: "image/webp", width, height, bytes: 128 };
@@ -73,7 +74,10 @@ function renderCard(memo: Memo, onOpenImage = vi.fn()) {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
-beforeEach(() => {
+let keys: Awaited<ReturnType<typeof openTestVault>>;
+
+beforeEach(async () => {
+  keys = await openTestVault();
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: vi.fn((query: string) => ({
@@ -92,7 +96,7 @@ beforeEach(() => {
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => window.setTimeout(() => callback(performance.now()), 0));
   vi.stubGlobal("cancelAnimationFrame", (id: number) => window.clearTimeout(id));
-  fetchMock = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/webp" } }));
+  fetchMock = vi.fn(imageServer(keys));
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -165,8 +169,8 @@ describe("stored image tiles", () => {
     await user.click(screen.getAllByRole("button", { name: /^View image/ })[0]);
     expect(onOpenImage).toHaveBeenCalledWith(
       [
-        { src: "/api/images/flaky", imageId: "flaky" },
-        { src: "/api/images/fine", imageId: "fine" }
+        { src: "", imageId: "flaky" },
+        { src: "", imageId: "fine" }
       ],
       0
     );
@@ -269,7 +273,7 @@ describe("stored image tiles", () => {
       let finishOriginal!: (response: Response) => void;
       fetchMock.mockImplementation(async (url: string) =>
         url.endsWith("?size=thumb")
-          ? new Response(new Uint8Array([1]), { headers: { "Content-Type": "image/webp" } })
+          ? imageServer(keys, [1])(url)
           : new Promise<Response>((resolve) => (finishOriginal = resolve))
       );
       renderCard(memoWith([image("lone")]));
@@ -279,7 +283,7 @@ describe("stored image tiles", () => {
       expect(tile.className).not.toContain("is-loading");
       await waitFor(() => expect(fetchMock.mock.calls.map((call) => call[0])).toEqual(["/api/images/lone?size=thumb", "/api/images/lone"]));
 
-      finishOriginal(new Response(new Uint8Array([2]), { headers: { "Content-Type": "image/webp" } }));
+      finishOriginal(await imageServer(keys, [2])("/api/images/lone"));
       await waitFor(() => expect(tile.querySelector("img")?.getAttribute("src")).not.toBe(preview));
     });
 

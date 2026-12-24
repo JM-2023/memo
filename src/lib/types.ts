@@ -19,6 +19,12 @@ export interface Memo {
   /** Global change sequence — drives incremental sync. */
   seq: number;
   images: MemoImage[];
+  /** Only on a memo an AI access key wrote: its own key, sealed to the notebook (lib/e2ee.ts). */
+  sealedKey?: string;
+  /** The access key that wrote it. */
+  origin?: string;
+  /** This device's key does not open it: `content` is a placeholder, and edits are refused. */
+  unreadable?: true;
 }
 
 export interface NewImagePayload {
@@ -44,6 +50,7 @@ export interface TagMeta {
 
 /** One lightbox entry: a stored attachment or an external image link. */
 export interface LightboxItem {
+  /** An external image's address, or a draft's blob: URL; empty for a stored attachment. */
   src: string;
   external?: boolean;
   /** A stored attachment's id: the lightbox draws it through the image cache. */

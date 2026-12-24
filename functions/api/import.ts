@@ -1,13 +1,10 @@
+import { isSealedMeta, isSealedText, isTagId, SEALED_FORMAT } from "../../src/lib/sealed";
 import { requireAuth } from "./_utils/auth";
-import { contentKeyOf, sealContent, type ContentFormat } from "./_utils/crypto";
-import { claimSeq, claimedSeq, CURRENT_SEQ_SQL } from "./_utils/memos";
-import { validTagPath } from "./_utils/tagops";
+import { claimSeq, claimedSeq, CURRENT_SEQ_SQL, insertImage, notEncrypted, parseSealedImages, VALID_ENTITY_ID, type SealedImage } from "./_utils/memos";
 import { apiError, json, nowIso, readJson, requireSameOrigin } from "./_utils/response";
 import type { AppContext } from "./_utils/types";
-import { memoBodyIssue } from "../../src/lib/memoRules";
-import { base64Bytes, MAX_CONTENT_CHARS, memoBodyError, validateImages } from "./memos/index";
 
-interface BackupMemo {
+interface ImportMemo {
   id?: unknown;
   content?: unknown;
   createdAt?: unknown;
@@ -17,38 +14,24 @@ interface BackupMemo {
   images?: unknown;
 }
 
-interface BackupBody {
-  format?: unknown;
-  version?: unknown;
+interface ImportBody {
   memos?: unknown;
   tags?: unknown;
-}
-
-interface CleanImage {
-  id: string;
-  mime: string;
-  width: number;
-  height: number;
-  dataBase64: string;
 }
 
 interface CleanMemo {
   id: string;
   content: string;
-  stored: string;
-  format: ContentFormat;
-  mutationToken: string;
   createdAt: string;
   updatedAt: string;
   pinnedAt: string | null;
   deletedAt: string | null;
-  images: CleanImage[];
+  images: SealedImage[];
 }
 
-const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-// One legal memo may carry nine ~1.2MB base64 images; 14MB accepts that
+// One legal memo may carry nine ~1.2MB base64 images; 16MB accepts that
 // worst-case single item while staying far below the old 95MB request buffer.
-const MAX_REQUEST_BYTES = 14_000_000;
+const MAX_REQUEST_BYTES = 16_000_000;
 // Auth consumes another D1 read. Keeping business statements <=36 leaves
 // ample room below the Free-plan 50-query per-invocation ceiling.
 const MAX_WRITE_STATEMENTS = 36;
@@ -68,43 +51,9 @@ function isoOrNull(value: unknown): string | null {
   return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
 }
 
-function imageDimension(value: unknown): number {
-  const numeric = Number(value ?? 0);
-  return Number.isFinite(numeric) ? Math.max(0, Math.floor(numeric)) : 0;
-}
-
-function imageInsert(db: D1Database, memo: CleanMemo): D1PreparedStatement {
-  const selects: string[] = [];
-  const bindings: unknown[] = [];
-  memo.images.forEach((image, index) => {
-    selects.push(
-      `${index === 0 ? "SELECT" : "UNION ALL SELECT"} ?, ?, ?, ?, ?, ?, ?, ?, ?
-       WHERE EXISTS (SELECT 1 FROM memos WHERE id = ? AND mutation_token = ?)`
-    );
-    bindings.push(
-      image.id,
-      memo.id,
-      index,
-      image.mime,
-      image.width,
-      image.height,
-      base64Bytes(image.dataBase64),
-      image.dataBase64,
-      memo.createdAt,
-      memo.id,
-      memo.mutationToken
-    );
-  });
-  return db
-    .prepare(
-      `INSERT INTO memo_images (id, memo_id, ord, mime, width, height, bytes, data_base64, created_at)
-       ${selects.join("\n")}`
-    )
-    .bind(...bindings);
-}
-
 /**
- * Merge one bounded backup chunk. Existing ids win and retries are idempotent.
+ * Merge one bounded chunk of a backup, which the client has already read,
+ * checked and sealed (src/lib/backup.ts). Existing ids win and retries are idempotent.
  * Every conditional sequence claim and its data writes share one D1 batch;
  * `mutation_token` prevents a concurrent loser from attaching its images to
  * the winner's memo.
@@ -115,9 +64,9 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
   const denied = await requireAuth(context);
   if (denied) return denied;
 
-  const body = await readJson<BackupBody>(context.request, MAX_REQUEST_BYTES).catch(() => null);
-  if (!body || body.format !== "memo-backup" || body.version !== 1 || !Array.isArray(body.memos)) {
-    return apiError(400, "INVALID_REQUEST_BODY", "This is not a memo backup file.");
+  const body = await readJson<ImportBody>(context.request, MAX_REQUEST_BYTES).catch(() => null);
+  if (!body || !Array.isArray(body.memos)) {
+    return apiError(400, "INVALID_REQUEST_BODY", "This is not an import chunk.");
   }
   if (body.memos.length > MAX_INPUT_MEMOS || (Array.isArray(body.tags) && body.tags.length > MAX_INPUT_TAGS)) {
     return apiError(413, "INVALID_REQUEST_BODY", "This import chunk has too many items. Split it into smaller chunks and retry.");
@@ -126,52 +75,29 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
   const now = nowIso();
   const seenMemoIds = new Set<string>();
   const seenImageIds = new Set<string>();
-  const rawMemos: Omit<CleanMemo, "stored" | "format" | "mutationToken">[] = [];
+  const cleanMemos: CleanMemo[] = [];
   let skipped = 0;
-  for (const raw of body.memos as BackupMemo[]) {
+  for (const raw of body.memos as ImportMemo[]) {
     const id = typeof raw?.id === "string" ? raw.id : "";
-    if (!ID_PATTERN.test(id)) {
+    if (!VALID_ENTITY_ID.test(id)) {
       return apiError(400, "BACKUP_MEMO_INVALID", "Every backup memo must have a valid stable id.");
     }
     if (seenMemoIds.has(id)) {
       return apiError(400, "BACKUP_MEMO_INVALID", "Memo ids must be unique within an import chunk.");
     }
     seenMemoIds.add(id);
-    if (typeof raw.content !== "string") {
-      return apiError(400, "BACKUP_MEMO_INVALID", "Every backup memo must contain text content.");
-    }
-    const content = raw.content;
-    if (content.length > MAX_CONTENT_CHARS) return memoBodyError("MEMO_CONTENT_TOO_LONG");
-    if (!Array.isArray(raw.images)) {
-      return apiError(400, "BACKUP_IMAGE_INVALID", "Every backup memo must contain an image list.");
-    }
-    const validated = validateImages(raw.images, { requireStableFields: true });
-    if (validated.error) {
-      const code = validated.error.code === "INVALID_REQUEST_BODY" ? "BACKUP_IMAGE_INVALID" : validated.error.code;
-      return apiError(400, code, validated.error.error, validated.error.params);
-    }
-    const images: CleanImage[] = [];
-    for (const image of validated.images) {
+    if (!isSealedText(raw.content)) return notEncrypted();
+    const images = parseSealedImages(raw.images);
+    if (images instanceof Response) return images;
+    for (const image of images) {
       if (seenImageIds.has(image.id)) {
         return apiError(400, "BACKUP_IMAGE_INVALID", "Image ids must be unique across the backup.");
       }
       seenImageIds.add(image.id);
-      images.push({
-        ...image,
-        width: imageDimension(image.width),
-        height: imageDimension(image.height)
-      });
     }
-    // The same body rule as create and edit (src/lib/memoRules.ts): what the
-    // app can store, a backup of it can bring back.
-    const issue = memoBodyIssue(content, images.length);
-    if (issue === "MEMO_EMPTY") {
-      return apiError(400, "BACKUP_MEMO_INVALID", "A backup memo must contain text or at least one image.");
-    }
-    if (issue) return memoBodyError(issue);
-    rawMemos.push({
+    cleanMemos.push({
       id,
-      content,
+      content: raw.content,
       createdAt: isoOr(raw.createdAt, now),
       updatedAt: isoOr(raw.updatedAt, now),
       pinnedAt: isoOrNull(raw.pinnedAt),
@@ -180,40 +106,39 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
     });
   }
 
-  const tags: { path: string; pinnedAt: string }[] = [];
-  const seenTagPaths = new Set<string>();
+  const tags: { id: string; sealedPath: string; pinnedAt: string }[] = [];
+  const seenTags = new Set<string>();
   if (Array.isArray(body.tags)) {
-    for (const tag of body.tags as { path?: unknown; pinnedAt?: unknown }[]) {
-      const path = typeof tag?.path === "string" ? tag.path.trim() : "";
+    for (const tag of body.tags as { id?: unknown; sealedPath?: unknown; pinnedAt?: unknown }[]) {
       const pinnedAt = isoOrNull(tag?.pinnedAt);
-      if (!validTagPath(path) || !pinnedAt || seenTagPaths.has(path)) continue;
-      seenTagPaths.add(path);
-      tags.push({ path, pinnedAt });
+      if (!isTagId(tag?.id) || !isSealedMeta(tag.sealedPath) || !pinnedAt || seenTags.has(tag.id)) continue;
+      seenTags.add(tag.id);
+      tags.push({ id: tag.id, sealedPath: tag.sealedPath, pinnedAt });
     }
   }
 
-  // Lower bound (one text group); the exact cost is checked after sealing.
-  const imageMemoCount = rawMemos.filter((memo) => memo.images.length > 0).length;
-  const fixedCost = imageMemoCount + tags.length * 2;
-  if ((rawMemos.length > 0 ? 3 : 0) + fixedCost > MAX_WRITE_STATEMENTS) {
+  // Lower bound (one text group); the exact cost is checked once the groups are known.
+  const imageCount = cleanMemos.reduce((sum, memo) => sum + memo.images.length, 0);
+  const fixedCost = imageCount + tags.length * 2;
+  if ((cleanMemos.length > 0 ? 3 : 0) + fixedCost > MAX_WRITE_STATEMENTS) {
     return apiError(413, "INVALID_REQUEST_BODY", "This import chunk is too large. Split it into smaller chunks and retry.");
   }
 
   const db = context.env.DB;
-  let pendingMemos = rawMemos;
-  if (rawMemos.length > 0) {
+  let memos = cleanMemos;
+  if (cleanMemos.length > 0) {
     // json_each keeps both preflights at one bound value, well inside D1's
     // 100-parameter ceiling however many memos and images the chunk holds.
     const existingResult = await db
       .prepare("SELECT id FROM memos WHERE id IN (SELECT value FROM json_each(?))")
-      .bind(JSON.stringify(rawMemos.map((memo) => memo.id)))
+      .bind(JSON.stringify(cleanMemos.map((memo) => memo.id)))
       .all<{ id: string }>();
     const existingIds = new Set((existingResult.results ?? []).map((row) => row.id));
     skipped += existingIds.size;
-    pendingMemos = rawMemos.filter((memo) => !existingIds.has(memo.id));
+    memos = cleanMemos.filter((memo) => !existingIds.has(memo.id));
   }
 
-  const pendingImageIds = pendingMemos.flatMap((memo) => memo.images.map((image) => image.id));
+  const pendingImageIds = memos.flatMap((memo) => memo.images.map((image) => image.id));
   if (pendingImageIds.length > 0) {
     const collision = await db
       .prepare("SELECT id FROM memo_images WHERE id IN (SELECT value FROM json_each(?)) LIMIT 1")
@@ -224,33 +149,16 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
     }
   }
 
-  const key = await contentKeyOf(context.env);
   // One token per request: image and tombstone writes still only touch rows
   // this request inserted, because a concurrent winner carries its own token.
   const mutationToken = crypto.randomUUID();
-  const format: ContentFormat = key ? "enc1" : "plain";
-  const memos = new Array<CleanMemo>(pendingMemos.length);
-  let sealCursor = 0;
-  const sealers = Array.from({ length: Math.min(4, pendingMemos.length) }, async () => {
-    while (sealCursor < pendingMemos.length) {
-      const index = sealCursor++;
-      const memo = pendingMemos[index];
-      memos[index] = {
-        ...memo,
-        stored: key ? await sealContent(key, memo.content) : memo.content,
-        format,
-        mutationToken
-      };
-    }
-  });
-  await Promise.all(sealers);
 
   // Rows travel as JSON arrays; a group closes before its JSON would pass
   // the bound-value ceiling. A normal chunk is a single group.
   const groups: string[][] = [];
   let groupChars = 0;
   for (const memo of memos) {
-    const row = JSON.stringify([memo.id, memo.stored, memo.createdAt, memo.updatedAt, memo.pinnedAt, memo.deletedAt]);
+    const row = JSON.stringify([memo.id, memo.content, memo.createdAt, memo.updatedAt, memo.pinnedAt, memo.deletedAt]);
     const current = groups[groups.length - 1];
     if (!current || groupChars + row.length + 1 > MAX_GROUP_JSON_CHARS) {
       groups.push([row]);
@@ -287,7 +195,7 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
       db
         .prepare(
           `INSERT INTO memos (id, content, content_format, mutation_token, created_at, updated_at, pinned_at, deleted_at, seq)
-           SELECT id, content, ?2, ?3, created_at, updated_at, pinned_at, deleted_at,
+           SELECT id, content, '${SEALED_FORMAT}', ?2, created_at, updated_at, pinned_at, deleted_at,
                   ${CURRENT_SEQ_SQL} - COUNT(*) OVER () + ROW_NUMBER() OVER (ORDER BY ord)
            FROM (
              SELECT CAST(j.key AS INTEGER) AS ord,
@@ -302,7 +210,7 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
            WHERE NOT EXISTS (SELECT 1 FROM memos m WHERE m.id = src.id)
            RETURNING id`
         )
-        .bind(rowsJson, format, mutationToken)
+        .bind(rowsJson, mutationToken)
     );
   }
   if (memos.length > 0) {
@@ -316,25 +224,26 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
         .bind(JSON.stringify(memos.map((memo) => memo.id)), mutationToken)
     );
   }
-  const imageIndexes: { memoId: string; index: number; imageCount: number }[] = [];
+  const imageIndexes: { memoId: string; index: number }[] = [];
   for (const memo of memos) {
-    if (memo.images.length === 0) continue;
-    imageIndexes.push({ memoId: memo.id, index: statements.length, imageCount: memo.images.length });
-    statements.push(imageInsert(db, memo));
+    memo.images.forEach((image, ord) => {
+      imageIndexes.push({ memoId: memo.id, index: statements.length });
+      statements.push(insertImage(db, memo.id, image, ord, memo.createdAt, mutationToken));
+    });
   }
 
   const tagClaimIndexes: number[] = [];
   for (const tag of tags) {
     tagClaimIndexes.push(statements.length);
     statements.push(
-      claimSeq(db, "NOT EXISTS (SELECT 1 FROM tag_meta WHERE path = ?)", [tag.path]),
+      claimSeq(db, "NOT EXISTS (SELECT 1 FROM tag_meta WHERE path = ?)", [tag.id]),
       db
         .prepare(
-          `INSERT INTO tag_meta (path, pinned_at, updated_at, seq)
-           SELECT ?, ?, ?, ${CURRENT_SEQ_SQL}
+          `INSERT INTO tag_meta (path, sealed_path, pinned_at, updated_at, seq)
+           SELECT ?, ?, ?, ?, ${CURRENT_SEQ_SQL}
            WHERE NOT EXISTS (SELECT 1 FROM tag_meta WHERE path = ?)`
         )
-        .bind(tag.path, tag.pinnedAt, now, tag.path)
+        .bind(tag.id, tag.sealedPath, tag.pinnedAt, now, tag.id)
     );
   }
 
@@ -360,13 +269,11 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
   const imported = insertedIds.size;
   skipped += memos.length - imported;
   let importedImages = 0;
-  for (const { memoId, index, imageCount } of imageIndexes) {
-    if (!insertedIds.has(memoId)) continue;
-    const changes = Number(results[index]?.meta?.changes ?? 0);
-    importedImages += Math.max(0, Math.min(imageCount, changes));
+  for (const { memoId, index } of imageIndexes) {
+    if (insertedIds.has(memoId) && Number(results[index]?.meta?.changes ?? 0) > 0) importedImages += 1;
   }
   // Reading the claim results is intentional even though imported tag count
-  // is not part of backup-v1's response: it makes missing-counter failures
+  // is not part of the response: it makes missing-counter failures
   // surface through the batch instead of being mistaken for success.
   for (const index of tagClaimIndexes) claimedSeq(results[index]);
 

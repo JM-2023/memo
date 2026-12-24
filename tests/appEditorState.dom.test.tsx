@@ -914,9 +914,8 @@ describe("Memo menu tagging", () => {
     await user.click(within(dialog).getByRole("button", { name: "Add tag" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add tag to this memo" })).toBeNull());
-    // The server appends the tag to its own copy; no memo text is uploaded.
     expect(mocks.batchMemos).toHaveBeenCalledTimes(1);
-    expect(mocks.batchMemos).toHaveBeenCalledWith("tag", [{ id: "memo-target", expectedSeq: target.seq }], expect.objectContaining({ tag: "work" }));
+    expect(mocks.batchMemos).toHaveBeenCalledWith("tag", [expect.objectContaining({ id: "memo-target", seq: target.seq })], expect.objectContaining({ tag: "work" }));
     expect(mocks.updateMemo).not.toHaveBeenCalled();
     expect(within(card).getByRole("button", { name: "#work" })).not.toBeNull();
     expect(await screen.findByText("Added #work", { selector: ".toast-text" })).not.toBeNull();

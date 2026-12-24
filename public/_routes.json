@@ -1,5 +1,5 @@
 {
   "version": 1,
   "include": ["/*"],
-  "exclude": ["/assets/*", "/favicon.svg", "/robots.txt", "/theme-init.js"]
+  "exclude": ["/assets/*", "/mcp/*", "/favicon.svg", "/robots.txt", "/theme-init.js"]
 }

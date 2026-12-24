@@ -1,4 +1,6 @@
-import { cacheKeyLookup, getOrCreateCacheKey, pendingContentCheck, settleContentCheck } from "./crypto";
+import { isProof, type PasscodeRecord } from "../../../src/lib/sealed";
+import { cacheKeyLookup, getOrCreateCacheKey, retireCacheKey } from "./crypto";
+import { e2eeLookup, insertE2ee, type E2eeRow, type HashedSetup } from "./e2ee";
 import { apiError, nowIso } from "./response";
 import type { AppContext, AppEnv } from "./types";
 
@@ -22,10 +24,6 @@ const RENEWING_PATHS = new Set(["/api/sync", "/api/bootstrap"]);
 // rolling deploys and rollbacks. They also seed an upgraded database once.
 const PASSWORD_HASH_KEY = "local_password_hash";
 const SESSION_GENERATION_KEY = "session_generation";
-// The deployed Workers runtime rejects PBKDF2 above 100k iterations, so 100k
-// is the strongest hash production can mint or verify.
-const HASH_ITERATIONS = 100_000;
-
 interface AuthStateRow {
   password_hash: string;
   session_generation: number;
@@ -178,45 +176,85 @@ export async function configuredAuthState(env: AppEnv): Promise<AuthStateSnapsho
   return (await insertAuthState(db, seed)) ?? (await readAuthState(db));
 }
 
-/** The one successful INSERT is the sole winner of concurrent first setup. */
-export async function claimInitialPassword(env: AppEnv, passwordHash: string): Promise<AuthStateSnapshot | null> {
-  const normalized = normalizePasswordHash(passwordHash);
-  if (!normalized) throw new Error("The password hash is invalid");
-  const db = env.DB.withSession("first-primary");
-  return insertAuthState(db, { passwordHash: normalized, sessionGeneration: 0 });
-}
-
 /**
- * Rotate hash and generation in one conditional statement. If another request
- * changed either value after verification, no row is returned and this caller
- * cannot overwrite the newer passcode.
+ * First-run setup: the passcode's hash and the notebook's sealed keys in one
+ * transaction. The one successful INSERT is the sole winner of a race; the
+ * loser's keys are refused with its hash.
  */
-export async function changePasswordAtomically(
-  env: AppEnv,
-  expected: AuthStateSnapshot,
-  passwordHash: string
-): Promise<AuthStateSnapshot | null> {
-  const normalized = normalizePasswordHash(passwordHash);
-  if (!normalized) throw new Error("The password hash is invalid");
-  const row = await env.DB
-    .prepare(
-      `UPDATE auth_state
-       SET password_hash = ?, session_generation = session_generation + 1, updated_at = ?
-       WHERE id = 1 AND password_hash = ? AND session_generation = ?
-       RETURNING password_hash, session_generation`
-    )
-    .bind(normalized, nowIso(), expected.passwordHash, expected.sessionGeneration)
-    .first<AuthStateRow>();
+export async function claimNotebook(env: AppEnv, setup: HashedSetup): Promise<AuthStateSnapshot | null> {
+  const db = env.DB.withSession("first-primary");
+  const now = nowIso();
+  const [claimed] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO auth_state (id, password_hash, session_generation, updated_at)
+         VALUES (1, ?, 0, ?)
+         ON CONFLICT(id) DO NOTHING
+         RETURNING password_hash, session_generation`
+      )
+      .bind(setup.authHash, now),
+    insertE2ee(db, "active", setup, now, "EXISTS (SELECT 1 FROM auth_state WHERE id = 1 AND password_hash = ?)", [setup.authHash])
+  ]);
+  const row = claimed.results?.[0] as unknown as AuthStateRow | undefined;
   return row ? authStateFromRow(row) : null;
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const derived = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: arrayBuffer(salt), iterations: HASH_ITERATIONS }, key, 256);
-  return `pbkdf2_sha256$${HASH_ITERATIONS}$${base64UrlEncode(salt)}$${base64UrlEncode(derived)}`;
+/**
+ * Rotate the proof's hash, the wrapped notebook key and the session
+ * generation as one unit. If another request changed the passcode after this
+ * one was verified, nothing is written and null is returned.
+ */
+export async function changePasscodeAtomically(
+  env: AppEnv,
+  expected: AuthStateSnapshot,
+  record: PasscodeRecord
+): Promise<AuthStateSnapshot | null> {
+  const authHash = await hashProof(record.proof);
+  const now = nowIso();
+  const db = env.DB;
+  const [changed] = await db.batch([
+    db
+      .prepare(
+        `UPDATE auth_state
+         SET password_hash = ?, session_generation = session_generation + 1, updated_at = ?
+         WHERE id = 1 AND password_hash = ? AND session_generation = ?
+         RETURNING password_hash, session_generation`
+      )
+      .bind(authHash, now, expected.passwordHash, expected.sessionGeneration),
+    // The new hash is as random as the new salt, so its presence proves the
+    // statement above applied.
+    db
+      .prepare(
+        `UPDATE e2ee_state SET kdf_json = ?, wrapped_key = ?, auth_hash = ?, updated_at = ?
+         WHERE id = 1 AND EXISTS (SELECT 1 FROM auth_state WHERE id = 1 AND password_hash = ?)`
+      )
+      .bind(JSON.stringify(record.kdf), record.wrappedKey, authHash, now, authHash),
+    // Every signed-out device keeps a copy of the notebook key locked with
+    // the old one; without it those copies stay shut.
+    retireCacheKey(db, "EXISTS (SELECT 1 FROM auth_state WHERE id = 1 AND password_hash = ?)", [authHash])
+  ]);
+  const row = changed.results?.[0] as unknown as AuthStateRow | undefined;
+  return row ? authStateFromRow(row) : null;
 }
 
+/**
+ * What the server keeps of a proof. The proof is 32 bytes a client derived
+ * (from the passcode through Argon2id, or from a random code or key), so one
+ * hash is enough: guessing it means paying for the derivation on every try.
+ */
+export async function hashProof(proof: string): Promise<string> {
+  return `sha256$${base64UrlEncode(await crypto.subtle.digest("SHA-256", encoder.encode(proof)))}`;
+}
+
+export async function verifyProof(proof: unknown, stored: string | null | undefined): Promise<boolean> {
+  if (!isProof(proof) || !stored?.startsWith("sha256$")) return false;
+  return timingSafeEqual(await hashProof(proof), stored);
+}
+
+/**
+ * The deployment passcode, or the passcode of a notebook that is not
+ * end-to-end encrypted yet. New hashes only come from scripts/hash-password.mjs.
+ */
 export async function verifyPassword(password: string, hashSetting: string | undefined | null): Promise<boolean> {
   const normalizedHash = normalizePasswordHash(hashSetting);
   if (!normalizedHash) {
@@ -273,8 +311,10 @@ export interface VerifiedSession {
   state: AuthStateSnapshot;
   expiresAt: number;
   signedInAt: number;
-  /** The client cache-key row read in the same D1 batch. */
+  /** The device-key row read in the same D1 batch. */
   cacheKeyRow: { value_json: string } | null;
+  /** The notebook's encryption record, null before the upgrade. */
+  e2ee: E2eeRow | null;
 }
 
 /** Keyed by the request's shared `context.data`, so it lives exactly one request. */
@@ -351,18 +391,10 @@ async function checkSession(env: AppEnv, secret: string, request: Request): Prom
     return { ok: false, revoked: false };
   }
 
-  // One D1 round trip: the generation check, the client cache key this
-  // request may hand out, and (on a cold isolate) the content-key sample.
+  // One D1 round trip: the generation check, the device key this request may
+  // hand out, and whether the notebook is encrypted.
   const db = env.DB.withSession("first-primary");
-  const contentCheck = pendingContentCheck(env, db);
-  const [stateResult, cacheKeyResult, sampleResult] = await db.batch([
-    authStateLookup(db),
-    cacheKeyLookup(db),
-    ...(contentCheck ? [contentCheck] : [])
-  ]);
-  if (sampleResult) {
-    await settleContentCheck(env, (sampleResult.results?.[0] as { content: string } | undefined) ?? null);
-  }
+  const [stateResult, cacheKeyResult, e2eeResult] = await db.batch([authStateLookup(db), cacheKeyLookup(db), e2eeLookup(db)]);
   const stateRow = stateResult.results?.[0] as unknown as AuthStateRow | undefined;
   // A missing row lazily seeds a fresh deployment from APP_PASSWORD_HASH.
   const state = stateRow ? authStateFromRow(stateRow) : await configuredAuthState(env);
@@ -382,13 +414,30 @@ async function checkSession(env: AppEnv, secret: string, request: Request): Prom
       state,
       expiresAt: parsed.exp,
       signedInAt,
-      cacheKeyRow: (cacheKeyResult.results?.[0] as { value_json: string } | undefined) ?? null
+      cacheKeyRow: (cacheKeyResult.results?.[0] as { value_json: string } | undefined) ?? null,
+      e2ee: (e2eeResult.results?.[0] as unknown as E2eeRow | undefined) ?? null
     }
   };
 }
 
-/** Gate for every data endpoint: a Response means "denied", null means "go ahead". */
+/**
+ * Gate for every data endpoint: a Response means "denied", null means "go
+ * ahead". A session alone is not enough: until the notebook is end-to-end
+ * encrypted, only the upgrade itself (requireSession) may touch it.
+ */
 export async function requireAuth(context: AppContext): Promise<Response | null> {
+  const denied = await requireSession(context);
+  if (denied) return denied;
+  return verifiedSession(context)?.e2ee?.status === "active" ? null : setupRequiredResponse();
+}
+
+/** The 409 every data endpoint answers with until the upgrade is finished. */
+export function setupRequiredResponse(): Response {
+  return apiError(409, "E2EE_SETUP_REQUIRED", "The notebook is not end-to-end encrypted yet. Reload the app to finish the upgrade.");
+}
+
+/** A valid session, whatever stage encryption is at. */
+export async function requireSession(context: AppContext): Promise<Response | null> {
   const { env } = context;
   if (!env.SESSION_SECRET) {
     return serverMisconfigured();
@@ -419,7 +468,10 @@ export function verifiedSession(context: AppContext): VerifiedSession | null {
   return verifiedSessions.get(context.data) ?? null;
 }
 
-/** The client snapshot key for an authenticated request, reusing requireAuth's read. */
+/**
+ * The key that locks this device's copy of the notebook key, reusing
+ * requireAuth's read. Only an authenticated response carries it.
+ */
 export function sessionCacheKey(context: AppContext): Promise<string> {
   return getOrCreateCacheKey(context.env, verifiedSession(context)?.cacheKeyRow);
 }

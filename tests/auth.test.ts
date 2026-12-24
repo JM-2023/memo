@@ -1,6 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { createSessionCookie, hashPassword, verifyPassword } from "../functions/api/_utils/auth";
+import { createSessionCookie, hashProof, verifyPassword, verifyProof } from "../functions/api/_utils/auth";
 import { allowsInAppSetup } from "../functions/api/auth/setup";
+import { keysFromRecoveryCode, newRecoveryCode } from "../src/lib/e2ee";
 import type { AppEnv } from "../functions/api/_utils/types";
 
 function authEnv(): AppEnv {
@@ -19,11 +21,24 @@ function sessionPayload(setCookie: string): { sub: string; exp: number; gen: num
 }
 
 describe("authentication primitives", () => {
-  it("round-trips the supported PBKDF2 passcode hash", async () => {
-    const hash = await hashPassword("0802");
+  it("checks a deployment's PBKDF2 passcode hash, as scripts/hash-password.mjs prints it", async () => {
+    const hash = execFileSync(process.execPath, ["scripts/hash-password.mjs", "0802"], { encoding: "utf8" }).trim();
 
     await expect(verifyPassword("0802", hash)).resolves.toBe(true);
     await expect(verifyPassword("0803", hash)).resolves.toBe(false);
+  });
+
+  it("stores a login credential as a hash that only the credential matches", async () => {
+    const { proof } = await keysFromRecoveryCode(newRecoveryCode());
+    const other = await keysFromRecoveryCode(newRecoveryCode());
+    const stored = await hashProof(proof);
+
+    expect(stored).not.toContain(proof);
+    await expect(verifyProof(proof, stored)).resolves.toBe(true);
+    await expect(verifyProof(other.proof, stored)).resolves.toBe(false);
+    await expect(verifyProof(stored, stored)).resolves.toBe(false);
+    await expect(verifyProof(undefined, stored)).resolves.toBe(false);
+    await expect(verifyProof(proof, null)).resolves.toBe(false);
   });
 
   it("rejects malformed and unsupported password hashes", async () => {

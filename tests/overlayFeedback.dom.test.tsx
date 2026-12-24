@@ -120,7 +120,7 @@ beforeEach(() => {
   mocks.syncOptions = null;
   mocks.getAuthStatus.mockResolvedValue({ needsSetup: false, setupAllowed: true });
   mocks.syncSince.mockResolvedValue({ memos: [], purged: [], tags: [], cursor: 10, syncEpoch: "epoch-a", serverTime: "2026-01-01T00:02:00.000Z" });
-  mocks.login.mockResolvedValue({ ok: true });
+  mocks.login.mockResolvedValue({ mode: "active" });
   stubMatchMedia();
   Object.defineProperty(window, "scrollTo", { configurable: true, value: vi.fn() });
   Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: vi.fn(() => []) });
@@ -204,6 +204,7 @@ describe("irreversible deletes need a deliberate second click", () => {
 describe("the session-expired toast", () => {
   it("is dismissed once the passcode unlocks, and the stack is not remounted", async () => {
     mocks.bootstrap.mockResolvedValue(page([memo(1)]));
+    mocks.login.mockResolvedValue({ mode: "active" });
     const user = userEvent.setup();
     render(
       <Providers>
@@ -217,14 +218,18 @@ describe("the session-expired toast", () => {
     // Never isolated by a dialog: a toast over one stays usable.
     expect(stack?.hasAttribute("data-modal-exempt")).toBe(true);
 
+    const stacks = new Set<Element>();
+    const observer = new MutationObserver(() => document.querySelectorAll(".toast-stack").forEach((element) => stacks.add(element)));
+    observer.observe(document.body, { childList: true, subtree: true });
     await screen.findByRole("button", { name: "Unlock" });
     await user.keyboard("2468{Enter}");
     expect(mocks.login).toHaveBeenCalledWith("2468");
     await waitFor(() => expect(document.querySelector(".app-shell")).not.toBeNull());
     // One stack across the gate → notebook swap (no remount, no replayed
     // entrance), and the toast has left it.
-    expect(document.querySelector(".toast-stack")).toBe(stack);
     await waitFor(() => expect(screen.queryByText("Your session has expired. Enter your passcode again.", { selector: ".toast *" })).toBeNull());
+    observer.disconnect();
+    expect([...stacks]).toEqual([stack]);
   });
 });
 

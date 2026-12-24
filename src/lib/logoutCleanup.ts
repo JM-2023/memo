@@ -5,6 +5,7 @@ import { resetModelRuntime } from "./modelRuntime";
 import { deleteSemanticIndexDb } from "./semanticIndex";
 import { forgetSimilarPairs } from "./similarPairs";
 import { forgetStatsPlace } from "./statsDrilldown";
+import { forgetVault } from "./vault";
 
 const APP_STORAGE_PREFIXES = ["memo:", "memo-"] as const;
 
@@ -73,6 +74,7 @@ async function clearCacheStorage(): Promise<void> {
  * or in a sibling tab) or a revoked session. Plain session expiry does not
  * come here: it only forgets the snapshot key, like a cold start.
  *
+ * The notebook's keys go first, from memory (at once) and from this device.
  * Snapshot invalidation forgets the in-memory AES key synchronously, then
  * serializes deletion behind any in-flight snapshot write. Web Storage is
  * best-effort because browsers may deny access in private/restricted contexts.
@@ -89,6 +91,7 @@ async function clearCacheStorage(): Promise<void> {
  * are deleted too, and so is the in-memory list of unfolded memos.
  */
 export async function clearLocalDeviceData(): Promise<void> {
+  const vaultForgotten = forgetVault();
   const snapshotInvalidation = invalidateSnapshot();
   forgetAllFolds();
   forgetStatsPlace();
@@ -109,6 +112,7 @@ export async function clearLocalDeviceData(): Promise<void> {
   // unavailable IndexedDB must not turn a completed server logout into an
   // unhandled client-side rejection.
   await Promise.allSettled([
+    vaultForgotten,
     snapshotInvalidation,
     clearCacheStorage(),
     deleteImageCacheDb(),

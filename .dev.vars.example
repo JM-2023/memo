@@ -1,15 +1,13 @@
 # Copy to .dev.vars for local development (wrangler pages dev).
 # SESSION_SECRET is required — any long random string.
 SESSION_SECRET=replace-with-a-long-random-secret
-# Optional: pre-seed the login passcode.
-# Generate it with: npm run hash-password -- "<your-long-numeric-passcode>"
+# Optional: claim the notebook as a public deployment does, with a one-time passcode.
+# Generate it with: npm run hash-password -- "<a-one-time-passcode>"
 # Without it, the first visit shows a create-passcode screen.
 # APP_PASSWORD_HASH=pbkdf2_sha256$100000$...
 
-# Optional: encrypt memo content at rest (AES-256-GCM). 64 hex chars = 32 bytes.
-# Generate with: openssl rand -hex 32
-# Set in production with: wrangler pages secret put MEMO_ENC_KEY
-# IMPORTANT: never change this once set - sealed rows only open with the same key.
+# Only for upgrading a notebook from before end-to-end encryption: the key its
+# memos were sealed with (64 hex chars). Unused once the upgrade is done.
 # MEMO_ENC_KEY=
 
 # Deployment-specific hostnames belong in the ignored wrangler.toml for

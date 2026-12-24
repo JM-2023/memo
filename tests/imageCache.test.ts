@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { adoptCacheKey, forgetCacheKey } from "../src/lib/cache";
 import {
   acquireImage,
+  admitImage,
   clearImageCache,
   deleteImageCacheDb,
   imageUrl,
@@ -16,6 +17,7 @@ import { derivePreview } from "../src/lib/imageEncode";
 import { holdPreviews } from "../src/lib/outbox";
 import { clearLocalDeviceData } from "../src/lib/logoutCleanup";
 import type { Memo } from "../src/lib/types";
+import { imageAnswer, imageServer, openTestVault } from "./notebook";
 
 // Node has no canvas; the derivation itself is covered by its callers' contract.
 vi.mock("../src/lib/imageEncode", async (importOriginal) => ({
@@ -38,12 +40,6 @@ function memoWith(...imageIds: string[]): Memo {
   };
 }
 
-function imageResponse(bytes: number[] = [1, 2, 3], type = "image/webp", variant?: "preview" | "original"): Response {
-  const headers: Record<string, string> = { "Content-Type": type };
-  if (variant) headers["X-Image-Variant"] = variant;
-  return new Response(new Uint8Array(bytes), { status: 200, headers });
-}
-
 async function bytesAt(url: string): Promise<number[]> {
   const blob = resolveObjectURL(url);
   return [...new Uint8Array(await blob!.arrayBuffer())];
@@ -55,11 +51,13 @@ async function flush(): Promise<void> {
 }
 
 let fetchMock: ReturnType<typeof vi.fn>;
+let keys: Awaited<ReturnType<typeof openTestVault>>;
 
 beforeEach(async () => {
   await deleteImageCacheDb();
   forgetCacheKey();
-  fetchMock = vi.fn(async () => imageResponse());
+  keys = await openTestVault();
+  fetchMock = vi.fn(imageServer(keys));
   vi.stubGlobal("fetch", fetchMock);
   vi.mocked(derivePreview).mockReset();
   vi.mocked(derivePreview).mockResolvedValue(null);
@@ -106,6 +104,17 @@ describe("in-memory image cache", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("draws nothing it cannot open: another image's bytes, another notebook's, or a type that is no image", async () => {
+    const strangers = await openTestVault();
+    keys = await openTestVault();
+    fetchMock
+      .mockResolvedValueOnce(await imageAnswer(keys, "swapped", [1]))
+      .mockResolvedValueOnce(await imageAnswer(strangers, "x", [1]))
+      .mockResolvedValueOnce(await imageAnswer(keys, "x", [1], "text/html"));
+    for (let index = 0; index < 3; index += 1) await expect(acquireImage("x", "thumb")).rejects.toThrow();
+    expect(peekImage("x", "thumb")).toBeNull();
+  });
+
   it("revokes every blob URL on clear and refuses late arrivals", async () => {
     const revoke = vi.spyOn(URL, "revokeObjectURL");
     const url = await acquireImage("b", "full");
@@ -115,30 +124,29 @@ describe("in-memory image cache", () => {
     await flush();
     clearImageCache();
     expect(revoke).toHaveBeenCalledWith(url);
-    finish(imageResponse());
+    finish(await imageAnswer(keys, "c", [1, 2, 3], "image/webp", "original"));
     await expect(late).rejects.toThrow();
     expect(peekImage("c", "full")).toBeNull();
   });
 });
 
 describe("eviction", () => {
-  it("hands a new image to its requester even when drawn images fill the budget", async () => {
-    // Cards draw six 9 MiB originals: 54 MiB, past the 48 MiB idle budget,
-    // so from the sixth on every new entry lands over budget.
-    fetchMock.mockImplementation(async (input: RequestInfo | URL) =>
-      String(input).includes("held-")
-        ? new Response(new Uint8Array(9 * 1024 * 1024), { status: 200, headers: { "Content-Type": "image/webp" } })
-        : imageResponse([9, 9, 9])
+  /** Cards drawing six 9 MiB originals: 54 MiB, past the 48 MiB idle budget. */
+  const drawBig = (name: string) =>
+    Array.from({ length: 6 }, (_, index) =>
+      admitImage(`${name}-${index}`, "full", new Blob([new Uint8Array(9 * 1024 * 1024)], { type: "image/webp" }))
     );
-    const held: string[] = [];
-    for (let index = 0; index < 6; index += 1) held.push(await acquireImage(`held-${index}`, "full"));
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+
+  it("hands a new image to its requester even when drawn images fill the budget", async () => {
+    // From here on every new entry lands over budget.
+    const held = drawBig("held");
+    fetchMock.mockImplementation(imageServer(keys, [9, 9, 9]));
 
     // A successful download must reach the card that asked for it, not be
     // evicted as the only unreferenced entry before the card can hold it.
     const url = await acquireImage("next", "thumb");
     expect(await bytesAt(url)).toEqual([9, 9, 9]);
-    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     // The drawn images are all still alive too.
     for (const heldUrl of held) expect(resolveObjectURL(heldUrl)).toBeDefined();
 
@@ -147,9 +155,7 @@ describe("eviction", () => {
   });
 
   it("holds an unsent memo's pictures even when drawn images fill the budget", async () => {
-    fetchMock.mockImplementation(async () => new Response(new Uint8Array(9 * 1024 * 1024), { status: 200, headers: { "Content-Type": "image/webp" } }));
-    const held: string[] = [];
-    for (let index = 0; index < 6; index += 1) held.push(await acquireImage(`drawn-${index}`, "full"));
+    const held = drawBig("drawn");
 
     // Not in memory (sent again under fresh ids): stored from the payload
     // and held in the same step, so neither copy is the entry evicted.
@@ -160,7 +166,7 @@ describe("eviction", () => {
     const full = peekImage("queued", "full");
     expect(thumb && (await bytesAt(thumb))).toEqual([3]);
     expect(full && (await bytesAt(full))).toEqual([1, 2]);
-    expect(fetchMock).toHaveBeenCalledTimes(6);
+    expect(fetchMock).not.toHaveBeenCalled();
 
     release();
     held.forEach((url, index) => releaseImage(`drawn-${index}`, "full", url));
@@ -193,7 +199,7 @@ describe("eviction", () => {
 describe("previews for attachments stored without one", () => {
   it("derives a preview from the original once, seals it, and keeps the original for the session", async () => {
     adoptCacheKey(KEY);
-    fetchMock.mockResolvedValueOnce(imageResponse([1, 2, 3, 4], "image/jpeg", "original"));
+    fetchMock.mockResolvedValueOnce(await imageAnswer(keys, "legacy", [1, 2, 3, 4], "image/jpeg", "original"));
     vi.mocked(derivePreview).mockResolvedValueOnce(new Blob([new Uint8Array([7, 7])], { type: "image/webp" }));
 
     const preview = await acquireImage("legacy", "thumb");
@@ -214,17 +220,17 @@ describe("previews for attachments stored without one", () => {
   });
 
   it("keeps the served bytes when they are a real preview or cannot be reduced", async () => {
-    fetchMock.mockResolvedValueOnce(imageResponse([1, 2], "image/webp", "preview"));
+    fetchMock.mockResolvedValueOnce(await imageAnswer(keys, "modern", [1, 2]));
     expect(await bytesAt(await acquireImage("modern", "thumb"))).toEqual([1, 2]);
     expect(derivePreview).not.toHaveBeenCalled();
 
-    fetchMock.mockResolvedValueOnce(imageResponse([3, 4], "image/png", "original"));
+    fetchMock.mockResolvedValueOnce(await imageAnswer(keys, "small-legacy", [3, 4], "image/png", "original"));
     expect(await bytesAt(await acquireImage("small-legacy", "thumb"))).toEqual([3, 4]);
     expect(derivePreview).toHaveBeenCalledTimes(1);
   });
 
   it("never derives from a requested original", async () => {
-    fetchMock.mockResolvedValueOnce(imageResponse([1, 2, 3], "image/jpeg", "original"));
+    fetchMock.mockResolvedValueOnce(await imageAnswer(keys, "full-only", [1, 2, 3], "image/jpeg", "original"));
     await acquireImage("full-only", "full");
     expect(derivePreview).not.toHaveBeenCalled();
   });
@@ -296,8 +302,13 @@ describe("sealed preview cache", () => {
     await flush();
     await clearLocalDeviceData();
     expect(peekImage("logout", "thumb")).toBeNull();
-    adoptCacheKey(KEY);
+    // Locked, the bytes are not even asked for.
     fetchMock.mockClear();
+    await expect(acquireImage("logout", "thumb")).rejects.toThrow("401");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    adoptCacheKey(KEY);
+    fetchMock.mockImplementation(imageServer(await openTestVault()));
     const after = await acquireImage("logout", "thumb");
     expect(after).not.toBe(held);
     expect(fetchMock).toHaveBeenCalledTimes(1);

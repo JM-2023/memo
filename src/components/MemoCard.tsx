@@ -866,7 +866,7 @@ export function MemoCard(props: MemoCardProps) {
   const lightboxItems = useMemo<LightboxItem[]>(
     () => [
       // The id lets the viewer draw the copy the tile already holds.
-      ...memo.images.map((image) => ({ src: `/api/images/${image.id}`, imageId: image.id })),
+      ...memo.images.map((image) => ({ src: "", imageId: image.id })),
       ...externalUrls.filter((url) => !brokenUrls.has(url)).map((url) => ({ src: url, external: true }))
     ],
     [memo.images, externalUrls, brokenUrls]

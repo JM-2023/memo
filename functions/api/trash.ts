@@ -1,5 +1,4 @@
 import { requireAuth } from "./_utils/auth";
-import { contentKeyOf } from "./_utils/crypto";
 import { json, requireSameOrigin } from "./_utils/response";
 import type { AppContext } from "./_utils/types";
 
@@ -13,11 +12,6 @@ export async function onRequestDelete(context: AppContext): Promise<Response> {
   if (originError) return originError;
   const denied = await requireAuth(context);
   if (denied) return denied;
-
-  // Empty Trash never needs plaintext, but it is irreversible. Validate the
-  // deployment key first so a stale page cannot destroy encrypted rows while
-  // the server is running with a missing or rotated MEMO_ENC_KEY.
-  await contentKeyOf(context.env);
 
   const db = context.env.DB;
   // Attachments go before the tombstone insert: on a full database (the

@@ -1,17 +1,26 @@
-import { appendTagToContent } from "../../../src/lib/tags";
+import { isSealedText, SEALED_FORMAT } from "../../../src/lib/sealed";
 import { requireAuth } from "../_utils/auth";
-import { contentKeyOf, openContentRows, sealContent } from "../_utils/crypto";
-import { CURRENT_SEQ_SQL, groupImages, MEMO_COLUMNS, shapeMemo, type ImageMetaRow, type MemoJson, type MemoRow } from "../_utils/memos";
+import {
+  CURRENT_SEQ_SQL,
+  groupImages,
+  IMAGE_META_COLUMNS,
+  MEMO_COLUMNS,
+  notEncrypted,
+  shapeMemo,
+  VALID_ENTITY_ID,
+  type ImageMetaRow,
+  type MemoJson,
+  type MemoRow
+} from "../_utils/memos";
 import { apiError, json, nowIso, readJson, requireSameOrigin, type ApiErrorCode } from "../_utils/response";
-import { validTagPath } from "../_utils/tagops";
 import type { AppContext } from "../_utils/types";
-import { MAX_CONTENT_CHARS, VALID_ENTITY_ID } from "./index";
 
 /** Set-based ops cost a fixed handful of statements whatever the count. */
 export const MAX_BATCH_ITEMS = 200;
-/** Tagging rewrites content row by row: one statement per memo, kept well
+/** A rewrite carries each memo's text: one statement per memo, kept well
  *  inside the Free plan's 50 queries per invocation. */
-export const MAX_TAG_BATCH_ITEMS = 30;
+export const MAX_REWRITE_ITEMS = 30;
+const MAX_REWRITE_BYTES = 8_000_000;
 
 interface BatchItem {
   id: string;
@@ -20,8 +29,9 @@ interface BatchItem {
 
 interface BatchBody {
   op?: unknown;
+  /** rewrite: memos in Trash too. */
+  trashedToo?: unknown;
   items?: unknown;
-  tag?: unknown;
 }
 
 interface HeaderRow {
@@ -33,18 +43,18 @@ interface HeaderRow {
 export interface MemoBatchResult {
   /** trash / restore: the fields that changed, applied over the caller's copy at `expectedSeq`. */
   patches: { id: string; deletedAt: string | null; seq: number }[];
-  /** tag: memos whose content (or the caller's stale copy) changed. */
-  memos: MemoJson[];
+  /** rewrite: the new version of each memo whose text was replaced. */
+  written: { id: string; seq: number; updatedAt: string }[];
+  /** rewrite: the current memo wherever the caller's copy was out of date, to redo the rewrite from. */
+  stale: MemoJson[];
   /** purge: new tombstones, plus earlier ones for ids already gone. */
   purged: { id: string; seq: number }[];
-  /** tag: ids already carrying the tag at the caller's version. */
-  unchanged: string[];
   /** Per-item refusals; the rest of the batch still applied. */
   failed: { id: string; code: ApiErrorCode }[];
 }
 
 function emptyResult(): MemoBatchResult {
-  return { patches: [], memos: [], purged: [], unchanged: [], failed: [] };
+  return { patches: [], written: [], stale: [], purged: [], failed: [] };
 }
 
 function parseItems(value: unknown, limit: number): BatchItem[] | null {
@@ -122,8 +132,6 @@ async function moveMany(context: AppContext, items: BatchItem[], op: "trash" | "
 
 /** Permanently delete trashed items: tombstones, attachments and rows in one transaction. */
 async function purgeMany(context: AppContext, items: BatchItem[]): Promise<MemoBatchResult> {
-  // Irreversible: refuse while the deployment key cannot read existing rows.
-  await contentKeyOf(context.env);
   const db = context.env.DB;
   const itemsJson = JSON.stringify(items.map((item) => ({ id: item.id, seq: item.expectedSeq })));
   const target = targetSql("m.deleted_at IS NOT NULL");
@@ -167,94 +175,67 @@ async function purgeMany(context: AppContext, items: BatchItem[]): Promise<MemoB
 }
 
 /**
- * Append one tag to each memo on the server, against its current content, so
- * the client never uploads memo text for a bulk tag. A memo that changed
- * between this read and the write is reported as a conflict, never clobbered.
+ * Replace the text of several memos: a bulk tag, or one page of a tag rename.
+ * The client reads, rewrites and seals; the version check makes sure each
+ * rewrite started from the text it replaces, and a memo that changed
+ * meanwhile comes back for another round instead of being clobbered. Each
+ * item is sealed with the key its memo had at `expectedSeq`, and a memo's
+ * key never changes, so the version check covers the key as well. A bulk tag
+ * leaves memos in Trash alone; renaming a tag reaches into it (`trashedToo`),
+ * or restoring a memo would bring the old name back.
  */
-async function tagMany(context: AppContext, items: BatchItem[], tag: string): Promise<MemoBatchResult> {
+async function rewriteMany(context: AppContext, items: BatchItem[], contents: Map<string, string>, trashedToo: boolean): Promise<MemoBatchResult> {
   const db = context.env.DB;
-  const read = await db
-    .prepare(`SELECT ${MEMO_COLUMNS} FROM memos WHERE id IN (SELECT value FROM json_each(?))`)
-    .bind(JSON.stringify(items.map((item) => item.id)))
-    .all<MemoRow>();
-  const rows = read.results ?? [];
-  const key = await openContentRows(context.env, rows);
-  const byId = new Map(rows.map((row) => [row.id, row]));
-  const result = emptyResult();
-  const stale: MemoRow[] = [];
-  const pending: { row: MemoRow; next: string }[] = [];
-  for (const item of items) {
-    const row = byId.get(item.id);
-    if (!row) {
-      result.failed.push({ id: item.id, code: "MEMO_NOT_FOUND" });
-      continue;
-    }
-    if (row.deleted_at !== null) {
-      result.failed.push({ id: item.id, code: "MEMO_TRASHED" });
-      continue;
-    }
-    const next = appendTagToContent(row.content, tag);
-    if (next === row.content) {
-      // Already tagged; hand back the server copy if the caller's is older.
-      if (row.seq === item.expectedSeq) result.unchanged.push(row.id);
-      else stale.push(row);
-    } else if (next.length > MAX_CONTENT_CHARS) {
-      result.failed.push({ id: item.id, code: "MEMO_CONTENT_TOO_LONG" });
-    } else {
-      pending.push({ row, next });
-    }
-  }
-
-  const written: MemoRow[] = [];
-  if (pending.length > 0) {
-    const now = nowIso();
-    const format = key ? "enc1" : "plain";
-    const stored = await Promise.all(pending.map(({ next }) => (key ? sealContent(key, next) : next)));
-    const expectedJson = JSON.stringify(pending.map(({ row }) => ({ id: row.id, seq: row.seq })));
-    const statements: D1PreparedStatement[] = [
+  const stateSql = trashedToo ? "1" : "deleted_at IS NULL";
+  const now = nowIso();
+  const expectedJson = JSON.stringify(items.map((item) => ({ id: item.id, seq: item.expectedSeq })));
+  const statements: D1PreparedStatement[] = [
+    db
+      .prepare(
+        `UPDATE sync_counter SET n = n + ?
+         WHERE id = 1 AND EXISTS (SELECT 1 FROM (${targetSql(stateSql)}))
+         RETURNING n`
+      )
+      .bind(items.length, expectedJson),
+    ...items.map((item, index) =>
       db
         .prepare(
-          `UPDATE sync_counter SET n = n + ?
-           WHERE id = 1 AND EXISTS (SELECT 1 FROM (${targetSql("m.deleted_at IS NULL")}))
-           RETURNING n`
+          `UPDATE memos
+           SET content = ?, content_format = '${SEALED_FORMAT}', updated_at = ?, seq = ${CURRENT_SEQ_SQL} - ? + ?, mutation_token = ?
+           WHERE id = ? AND seq = ? AND ${stateSql}
+           RETURNING id, seq`
         )
-        .bind(pending.length, expectedJson)
-    ];
-    pending.forEach(({ row }, index) => {
-      statements.push(
-        db
-          .prepare(
-            `UPDATE memos
-             SET content = ?, content_format = ?, updated_at = ?, seq = ${CURRENT_SEQ_SQL} - ? + ?, mutation_token = ?
-             WHERE id = ? AND seq = ? AND deleted_at IS NULL
-             RETURNING id, seq`
-          )
-          .bind(stored[index], format, now, pending.length, index + 1, crypto.randomUUID(), row.id, row.seq)
-      );
-    });
-    const results = await db.batch(statements);
-    pending.forEach(({ row, next }, index) => {
-      const returned = results[index + 1]?.results?.[0] as { id?: unknown; seq?: unknown } | undefined;
-      if (returned?.id === row.id && typeof returned.seq === "number") {
-        written.push({ ...row, content: next, content_format: format, updated_at: now, seq: returned.seq });
-      } else {
-        result.failed.push({ id: row.id, code: "VERSION_CONFLICT" });
-      }
-    });
-  }
+        .bind(contents.get(item.id), now, items.length, index + 1, crypto.randomUUID(), item.id, item.expectedSeq)
+    )
+  ];
+  const results = await db.batch(statements);
+  const result = emptyResult();
+  const missed: string[] = [];
+  items.forEach((item, index) => {
+    const row = results[index + 1]?.results?.[0] as { id?: unknown; seq?: unknown } | undefined;
+    if (row?.id === item.id && typeof row.seq === "number") result.written.push({ id: item.id, seq: row.seq, updatedAt: now });
+    else missed.push(item.id);
+  });
+  if (missed.length === 0) return result;
 
-  const shaped = [...written, ...stale];
-  if (shaped.length > 0) {
-    const images = await db
+  const missedJson = JSON.stringify(missed);
+  const [memoResult, imageResult] = await db.batch([
+    db.prepare(`SELECT ${MEMO_COLUMNS} FROM memos WHERE id IN (SELECT value FROM json_each(?))`).bind(missedJson),
+    db
       .prepare(
-        `SELECT id, memo_id, ord, mime, width, height, bytes FROM memo_images
+        `SELECT ${IMAGE_META_COLUMNS} FROM memo_images
          WHERE memo_id IN (SELECT value FROM json_each(?))
          ORDER BY memo_id COLLATE BINARY, ord`
       )
-      .bind(JSON.stringify(shaped.map((row) => row.id)))
-      .all<ImageMetaRow>();
-    const imagesByMemo = groupImages(images.results ?? []);
-    result.memos = shaped.map((row) => shapeMemo(row, imagesByMemo.get(row.id) ?? []));
+      .bind(missedJson)
+  ]);
+  const imagesByMemo = groupImages((imageResult.results ?? []) as unknown as ImageMetaRow[]);
+  const current = new Map(((memoResult.results ?? []) as unknown as MemoRow[]).map((row) => [row.id, row]));
+  for (const id of missed) {
+    const row = current.get(id);
+    if (!row) result.failed.push({ id, code: "MEMO_NOT_FOUND" });
+    else if (row.deleted_at !== null && !trashedToo) result.failed.push({ id, code: "MEMO_TRASHED" });
+    else result.stale.push(shapeMemo(row, imagesByMemo.get(id) ?? []));
   }
   return result;
 }
@@ -262,9 +243,9 @@ async function tagMany(context: AppContext, items: BatchItem[], tag: string): Pr
 /**
  * POST /api/memos/batch — one request for a select-mode action over many
  * memos: `{ op: "trash" | "restore" | "purge", items: [{ id, expectedSeq }] }`
- * (up to 200) or `{ op: "tag", tag, items }` (up to 30). Items are judged one
- * by one: version conflicts and missing rows come back in `failed` while the
- * rest of the batch commits.
+ * (up to 200) or `{ op: "rewrite", items: [{ id, expectedSeq, content }] }`
+ * (up to 30). Items are judged one by one: version conflicts and missing rows
+ * come back in the answer while the rest of the batch commits.
  */
 export async function onRequestPost(context: AppContext): Promise<Response> {
   const originError = requireSameOrigin(context.request);
@@ -272,18 +253,21 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
   const denied = await requireAuth(context);
   if (denied) return denied;
 
-  const body = await readJson<BatchBody>(context.request, 200_000).catch(() => null);
+  const body = await readJson<BatchBody>(context.request, MAX_REWRITE_BYTES).catch(() => null);
   const op = body?.op;
-  if (op !== "trash" && op !== "restore" && op !== "purge" && op !== "tag") {
+  if (op !== "trash" && op !== "restore" && op !== "purge" && op !== "rewrite") {
     return apiError(400, "INVALID_REQUEST_BODY", "Unknown batch operation.");
   }
-  const items = parseItems(body?.items, op === "tag" ? MAX_TAG_BATCH_ITEMS : MAX_BATCH_ITEMS);
+  const items = parseItems(body?.items, op === "rewrite" ? MAX_REWRITE_ITEMS : MAX_BATCH_ITEMS);
   if (!items) return apiError(400, "INVALID_REQUEST_BODY", "Invalid batch items.");
 
-  if (op === "tag") {
-    const tag = typeof body?.tag === "string" ? body.tag : "";
-    if (!validTagPath(tag)) return apiError(400, "TAG_INVALID", "The tag name is invalid.");
-    return json(await tagMany(context, items, tag));
+  if (op === "rewrite") {
+    const contents = new Map<string, string>();
+    for (const { id, content } of body?.items as { id: string; content?: unknown }[]) {
+      if (!isSealedText(content)) return notEncrypted();
+      contents.set(id, content);
+    }
+    return json(await rewriteMany(context, items, contents, body?.trashedToo === true));
   }
   if (op === "purge") return json(await purgeMany(context, items));
   return json(await moveMany(context, items, op));

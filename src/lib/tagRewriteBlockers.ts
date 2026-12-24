@@ -1,9 +1,7 @@
 // A global tag rename or removal rewrites every memo carrying the tag. One
 // that would leave a memo empty (a text-only memo that is nothing but the
-// tag) or push it past the length limit is refused — the server checks the
-// whole notebook before its first write; this is the same check run over the
-// memos this device holds, so the reader hears which memos are in the way
-// before anything is sent.
+// tag) or push it past the length limit is refused before anything is sent,
+// and the reader hears which memos are in the way.
 
 import { rewriteIssue } from "./memoRules";
 import { renameTagInContent } from "./tags";
@@ -30,13 +28,9 @@ export function tagRewriteBlockers(memos: Iterable<Memo>, from: string, to: stri
   return blockers;
 }
 
-/**
- * A server refusal (TAG_REWRITE_BLOCKED, or TAG_INVALID part-way): its counts,
- * the ids it names (which may be a prefix of all of them), and `done`, the
- * memos already rewritten — non-zero only for a job an older release began.
- */
-export function refusalOf(params: Record<string, unknown> | undefined): { empty: number; tooLong: number; ids: string[]; done: number } {
+/** A refusal's (TAG_REWRITE_BLOCKED) counts, and the ids it names, which may be a prefix of all of them. */
+export function refusalOf(params: Record<string, unknown> | undefined): { empty: number; tooLong: number; ids: string[] } {
   const countOf = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : 0);
   const ids = typeof params?.ids === "string" && params.ids ? params.ids.split(",").filter(Boolean) : [];
-  return { empty: countOf(params?.empty), tooLong: countOf(params?.tooLong), ids, done: countOf(params?.done) };
+  return { empty: countOf(params?.empty), tooLong: countOf(params?.tooLong), ids };
 }

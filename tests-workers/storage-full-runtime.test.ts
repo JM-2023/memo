@@ -1,15 +1,12 @@
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { onRequest as middleware } from "../functions/_middleware";
-import { claimInitialPassword, createSessionCookie } from "../functions/api/_utils/auth";
 import type { MemoJson } from "../functions/api/_utils/memos";
 import type { AppContext, AppEnv } from "../functions/api/_utils/types";
 import { onRequestDelete as deleteMemo } from "../functions/api/memos/[id]";
 import { onRequestPost as createMemo } from "../functions/api/memos/index";
 import { onRequestDelete as emptyTrash } from "../functions/api/trash";
-
-const appEnv: AppEnv = env;
-const ORIGIN = "https://memo.example";
+import { appEnv, clearDatabase, fakeSealed, ORIGIN, signedInNotebook } from "./notebook";
 
 // Local D1 refuses PRAGMA max_page_count, so a real full database cannot be
 // produced here. Fail every batch with the error shape D1 reports instead
@@ -43,9 +40,8 @@ function context(request: Request, contextEnv: AppEnv, next: (ctx: AppContext) =
 }
 
 async function authenticatedCookie(): Promise<string> {
-  const auth = await claimInitialPassword(appEnv, "storage-full-hash");
-  if (!auth) throw new Error("Test authentication state was not created");
-  return (await createSessionCookie(appEnv, auth.sessionGeneration)).split(";", 1)[0];
+  await clearDatabase();
+  return (await signedInNotebook()).cookie;
 }
 
 describe("D1 storage limit", () => {
@@ -54,7 +50,7 @@ describe("D1 storage limit", () => {
     const request = new Request(`${ORIGIN}/api/memos`, {
       method: "POST",
       headers: { Cookie: cookie, Origin: ORIGIN, "Content-Type": "application/json" },
-      body: JSON.stringify({ id: "storage-full-1", content: "one more memo", images: [] })
+      body: JSON.stringify({ id: "storage-full-1", content: fakeSealed(), images: [] })
     });
 
     const response = await middleware(context(request, { ...appEnv, DB: fullDb }, createMemo));
@@ -81,14 +77,8 @@ describe("freeing space on a full database", () => {
   const PREFIX = "storage-free-";
 
   async function reset() {
-    await env.DB.batch([
-      env.DB.prepare("DROP TRIGGER IF EXISTS storage_full_until_images_freed"),
-      env.DB.prepare("DELETE FROM memo_images WHERE memo_id LIKE ?").bind(`${PREFIX}%`),
-      env.DB.prepare("DELETE FROM memos WHERE id LIKE ?").bind(`${PREFIX}%`),
-      env.DB.prepare("DELETE FROM tombstones WHERE id LIKE ?").bind(`${PREFIX}%`),
-      env.DB.prepare("DELETE FROM auth_state"),
-      env.DB.prepare("DELETE FROM app_settings WHERE key IN ('local_password_hash', 'session_generation')")
-    ]);
+    await env.DB.prepare("DROP TRIGGER IF EXISTS storage_full_until_images_freed").run();
+    await clearDatabase();
   }
   beforeEach(reset);
   afterEach(reset);
@@ -105,8 +95,8 @@ describe("freeing space on a full database", () => {
   }
 
   async function trashedMemoWithImage(cookie: string, id: string): Promise<MemoJson> {
-    const image = { id: `${id}-image`, mime: "image/png", width: 1, height: 1, dataBase64: "AQ==" };
-    const created = await createMemo(call("/api/memos", cookie, "POST", {}, { id, content: "photo", images: [image] }));
+    const image = { id: `${id}-image`, data: `AQ${"A".repeat(42)}`, meta: fakeSealed() };
+    const created = await createMemo(call("/api/memos", cookie, "POST", {}, { id, content: fakeSealed(), images: [image] }));
     expect(created.status).toBe(200);
     const { memo } = (await created.json()) as { memo: MemoJson };
     const trashed = await deleteMemo(call(`/api/memos/${id}?expectedSeq=${memo.seq}`, cookie, "DELETE", { id }));

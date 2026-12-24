@@ -1,61 +1,21 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { claimInitialPassword, createSessionCookie } from "../functions/api/_utils/auth";
 import type { MemoJson } from "../functions/api/_utils/memos";
-import type { AppContext, AppEnv } from "../functions/api/_utils/types";
 import { onRequestDelete as deleteMemo, onRequestPut as putMemo } from "../functions/api/memos/[id]";
 import { onRequestPost as createMemo } from "../functions/api/memos/index";
+import { call, clearDatabase, fakeSealed, signedInNotebook } from "./notebook";
 
-const appEnv: AppEnv = env;
 const MEMO_ID = "timestamp-contract-memo";
-const ORIGIN = "https://memo.example";
+const PATH = `/api/memos/${MEMO_ID}`;
+const params = { id: MEMO_ID };
 
-function context(request: Request, params: Record<string, string> = {}): AppContext {
-  return {
-    request,
-    env: appEnv,
-    functionPath: new URL(request.url).pathname,
-    params,
-    data: {},
-    waitUntil() {},
-    passThroughOnException() {},
-    async next() {
-      return new Response(null, { status: 404 });
-    }
-  } as AppContext;
-}
-
-function request(path: string, cookie: string, method: "POST" | "PUT" | "DELETE", body?: unknown): Request {
-  return new Request(`${ORIGIN}${path}`, {
-    method,
-    headers: {
-      Cookie: cookie.split(";", 1)[0],
-      Origin: ORIGIN,
-      ...(body === undefined ? {} : { "Content-Type": "application/json" })
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
-}
-
-beforeEach(async () => {
-  await env.DB.batch([
-    env.DB.prepare("DELETE FROM memo_images WHERE memo_id = ?").bind(MEMO_ID),
-    env.DB.prepare("DELETE FROM memos WHERE id = ?").bind(MEMO_ID),
-    env.DB.prepare("DELETE FROM tombstones WHERE id = ?").bind(MEMO_ID),
-    env.DB.prepare("DELETE FROM auth_state"),
-    env.DB.prepare("DELETE FROM app_settings WHERE key IN ('local_password_hash', 'session_generation')")
-  ]);
-});
+beforeEach(clearDatabase);
 
 describe("memo timestamp contract", () => {
   it("keeps created_at immutable and changes updated_at only for content or attachment edits", async () => {
-    const auth = await claimInitialPassword(appEnv, "timestamp-test-hash");
-    if (!auth) throw new Error("Test authentication state was not created");
-    const cookie = await createSessionCookie(appEnv, auth.sessionGeneration);
+    const { cookie } = await signedInNotebook();
 
-    const createdResponse = await createMemo(
-      context(request("/api/memos", cookie, "POST", { id: MEMO_ID, content: "first draft" }))
-    );
+    const createdResponse = await call(createMemo, "/api/memos", { cookie, body: { id: MEMO_ID, content: fakeSealed() } });
     expect(createdResponse.status).toBe(200);
     const created = (await createdResponse.json()) as { memo: MemoJson };
     expect(created.memo.updatedAt).toBe(created.memo.createdAt);
@@ -66,48 +26,22 @@ describe("memo timestamp contract", () => {
       .bind(originalSentAt, originalSentAt, MEMO_ID)
       .run();
 
-    const editResponse = await putMemo(
-      context(
-        request(`/api/memos/${MEMO_ID}`, cookie, "PUT", {
-          expectedSeq: created.memo.seq,
-          content: "second draft"
-        }),
-        { id: MEMO_ID }
-      )
-    );
+    const editResponse = await call(putMemo, PATH, { method: "PUT", cookie, params, body: { expectedSeq: created.memo.seq, content: fakeSealed(60) } });
     expect(editResponse.status).toBe(200);
     const edited = (await editResponse.json()) as { memo: MemoJson };
     expect(edited.memo.createdAt).toBe(originalSentAt);
     expect(edited.memo.updatedAt).not.toBe(originalSentAt);
     const lastEditedAt = edited.memo.updatedAt;
 
-    const pinResponse = await putMemo(
-      context(
-        request(`/api/memos/${MEMO_ID}`, cookie, "PUT", {
-          expectedSeq: edited.memo.seq,
-          pinned: true
-        }),
-        { id: MEMO_ID }
-      )
-    );
+    const pinResponse = await call(putMemo, PATH, { method: "PUT", cookie, params, body: { expectedSeq: edited.memo.seq, pinned: true } });
     expect(pinResponse.status).toBe(200);
     const pinned = (await pinResponse.json()) as { memoPatch: { seq: number } };
 
-    const trashResponse = await deleteMemo(
-      context(request(`/api/memos/${MEMO_ID}?expectedSeq=${pinned.memoPatch.seq}`, cookie, "DELETE"), { id: MEMO_ID })
-    );
+    const trashResponse = await call(deleteMemo, `${PATH}?expectedSeq=${pinned.memoPatch.seq}`, { method: "DELETE", cookie, params });
     expect(trashResponse.status).toBe(200);
     const trashed = (await trashResponse.json()) as { memo: MemoJson };
 
-    const restoreResponse = await putMemo(
-      context(
-        request(`/api/memos/${MEMO_ID}`, cookie, "PUT", {
-          expectedSeq: trashed.memo.seq,
-          restore: true
-        }),
-        { id: MEMO_ID }
-      )
-    );
+    const restoreResponse = await call(putMemo, PATH, { method: "PUT", cookie, params, body: { expectedSeq: trashed.memo.seq, restore: true } });
     expect(restoreResponse.status).toBe(200);
 
     const stored = await env.DB

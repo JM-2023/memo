@@ -1,57 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { contentKeyOf, DecryptionError, openContent, sealContent } from "../functions/api/_utils/crypto";
+import { DecryptionError, openLegacyContent } from "../functions/api/_utils/crypto";
 import type { AppEnv } from "../functions/api/_utils/types";
 
-function envWith(key: string | undefined, encryptedSample: string | null): AppEnv {
-  const statement = {
-    first: async () => (encryptedSample === null ? null : { content: encryptedSample })
-  };
-  return {
-    MEMO_ENC_KEY: key,
-    DB: {
-      prepare: () => statement
-    } as unknown as D1Database
-  };
+const envWith = (key: string | undefined) => ({ MEMO_ENC_KEY: key }) as AppEnv;
+
+/** A row as releases before end-to-end encryption wrote it. */
+async function legacyRow(hexKey: string, text: string): Promise<string> {
+  const raw = Uint8Array.from(hexKey.match(/../g)!, (pair) => parseInt(pair, 16));
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(text)));
+  return `enc1:${btoa(String.fromCharCode(...iv, ...sealed))}`;
 }
 
-describe("content encryption fail-closed checks", () => {
-  it("rejects plaintext mode when encrypted rows already exist", async () => {
-    const key = await contentKeyOf(envWith("11".repeat(32), null));
-    expect(key).not.toBeNull();
-    const ciphertext = await sealContent(key!, "secret");
-
-    await expect(contentKeyOf(envWith(undefined, ciphertext))).rejects.toBeInstanceOf(DecryptionError);
+describe("reading rows from before end-to-end encryption", () => {
+  it("opens a row with the deployment's key, empty content (image-only memos) included", async () => {
+    const key = "22".repeat(32);
+    await expect(openLegacyContent(envWith(key), await legacyRow(key, "secret 笔记"), "enc1")).resolves.toBe("secret 笔记");
+    // 12-byte IV + 16-byte GCM tag = 28 bytes with no plaintext.
+    await expect(openLegacyContent(envWith(key), await legacyRow(key, ""), "enc1")).resolves.toBe("");
   });
 
-  it("rejects a well-formed but incorrect deployment key", async () => {
-    const sourceKey = await contentKeyOf(envWith("33".repeat(32), null));
-    const ciphertext = await sealContent(sourceKey!, "secret");
-
-    await expect(contentKeyOf(envWith("44".repeat(32), ciphertext))).rejects.toBeInstanceOf(DecryptionError);
-  });
-
-  it("rejects malformed key configuration before a write", async () => {
-    await expect(contentKeyOf(envWith("not-hex", null))).rejects.toBeInstanceOf(DecryptionError);
+  it("refuses a missing, malformed or different key instead of returning ciphertext as text", async () => {
+    const row = await legacyRow("33".repeat(32), "secret");
+    for (const key of [undefined, "not-hex", "44".repeat(32)]) {
+      await expect(openLegacyContent(envWith(key), row, "enc1")).rejects.toBeInstanceOf(DecryptionError);
+    }
   });
 
   it("keeps a literal enc1 prefix when metadata says the row is plaintext", async () => {
-    await expect(openContent(null, "enc1:hello world", "plain")).resolves.toBe("enc1:hello world");
+    await expect(openLegacyContent(envWith(undefined), "enc1:hello world", "plain")).resolves.toBe("enc1:hello world");
   });
 
-  it("round-trips empty content (image-only memos)", async () => {
-    // 12-byte IV + 16-byte GCM tag = 28 bytes with no plaintext. A stricter
-    // minimum turned every image-only memo into a poison row that 503'd
-    // bootstrap, sync and export on read.
-    const key = await contentKeyOf(envWith("22".repeat(32), null));
-    const ciphertext = await sealContent(key!, "");
-    expect(ciphertext.startsWith("enc1:")).toBe(true);
-    await expect(openContent(key, ciphertext, "enc1")).resolves.toBe("");
-  });
-
-  it("still rejects payloads shorter than an empty-plaintext ciphertext", async () => {
-    const key = await contentKeyOf(envWith("55".repeat(32), null));
-    // 27 bytes = one short of IV + tag: below the smallest legal ciphertext.
+  it("rejects payloads shorter than an empty-plaintext ciphertext, and formats it does not know", async () => {
     const truncated = `enc1:${btoa(String.fromCharCode(...new Uint8Array(27)))}`;
-    await expect(openContent(key, truncated, "enc1")).rejects.toBeInstanceOf(DecryptionError);
+    await expect(openLegacyContent(envWith("55".repeat(32)), truncated, "enc1")).rejects.toBeInstanceOf(DecryptionError);
+    await expect(openLegacyContent(envWith("55".repeat(32)), "e2e1:AAAA", "e2e1")).rejects.toBeInstanceOf(DecryptionError);
   });
 });

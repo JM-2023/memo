@@ -45,11 +45,6 @@ const KNOWN_ERRORS: Record<string, ErrorTranslation> = {
   "Authentication required": { en: "Your session has expired. Enter your passcode again.", zh: "登录已过期，请重新输入密码" },
   "Invalid login": { en: "Incorrect passcode. Please try again.", zh: "密码错误，请重试" },
   "Wrong current passcode": { en: "The current passcode is incorrect. Please try again.", zh: "当前密码不正确，请重试" },
-  "Passcode must be 4-18 digits": { en: "Use 4 to 64 letters, digits or symbols, with no spaces.", zh: "密码需为 4–64 位字母、数字或符号，不含空格" },
-  "Passcode must be 4-64 letters, digits or symbols, with no spaces": {
-    en: "Use 4 to 64 letters, digits or symbols, with no spaces.",
-    zh: "密码需为 4–64 位字母、数字或符号，不含空格"
-  },
   "Passcode already configured": { en: "A passcode has already been configured.", zh: "访问密码已经设置" },
   "Invalid origin": { en: "This request came from an invalid origin.", zh: "请求来源无效" },
   "Invalid request body": { en: "The request data is invalid.", zh: "请求数据无效" },
@@ -183,8 +178,32 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
           return localized("Incorrect passcode. Please try again.", "密码错误，请重试");
         case "WRONG_CURRENT_PASSCODE":
           return localized("The current passcode is incorrect. Please try again.", "当前密码不正确，请重试");
-        case "PASSCODE_INVALID":
-          return localized("Use 4 to 64 letters, digits or symbols, with no spaces.", "密码需为 4–64 位字母、数字或符号，不含空格");
+        case "RECOVERY_CODE_WRONG":
+          return localized("This recovery code doesn’t open the notebook. Check it and try again.", "这个恢复码打不开笔记本，请核对后重试");
+        case "CLIENT_OUTDATED":
+          return localized("This page is out of date. Reload it and sign in again.", "页面版本过旧，请刷新后重新登录");
+        case "E2EE_SETUP_REQUIRED":
+        case "E2EE_NOT_FINISHED":
+          return localized("Your notebook isn’t fully encrypted yet. Reload the page to finish.", "笔记本尚未完成加密，请刷新页面继续");
+        case "E2EE_IN_PROGRESS":
+          return localized(
+            "Encryption has already begun, with the passcode chosen then. Reload the page to continue.",
+            "加密已经开始，使用的是当时设置的密码。请刷新页面继续"
+          );
+        case "E2EE_ALREADY_ACTIVE":
+          return localized("Your notebook is already encrypted. Reload the page.", "笔记本已经完成加密，请刷新页面");
+        case "NOT_ENCRYPTED":
+          return localized("The server refused data that wasn’t encrypted. Reload the page and try again.", "服务器拒绝了未加密的数据，请刷新页面后重试");
+        case "KEY_MISMATCH":
+          return localized("This memo changed elsewhere. Reload the page and try again.", "这条笔记已在别处更新，请刷新页面后重试");
+        case "MEMO_UNREADABLE":
+          return localized("This memo could not be decrypted, so it can’t be edited.", "这条笔记无法解密，不能编辑");
+        case "NOTEBOOK_LOADING":
+          return localized("Your older memos are still loading. Try again in a moment.", "较早的笔记仍在载入，请稍后再试");
+        case "ACCESS_KEY_NOT_FOUND":
+          return localized("This access key no longer exists.", "这个访问密钥已不存在");
+        case "ACCESS_LIMIT_EXCEEDED":
+          return localized("There are too many access keys. Revoke one you no longer use.", "访问密钥数量已达上限，请先撤销不再使用的密钥");
         case "PASSCODE_ALREADY_CONFIGURED":
           return localized("A passcode has already been configured.", "访问密码已经设置");
         case "INVALID_REQUEST_BODY":
@@ -250,8 +269,6 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
           return localized("The new tag name is the same as the current name.", "新旧名称相同");
         case "TAG_NOT_FOUND":
           return localized("Tag not found.", "标签不存在");
-        case "TAG_OPERATION_BUSY":
-          return localized("Another tag rename or removal is still running. Try again shortly.", "另一个标签重命名或删除仍在进行，请稍后重试");
         case "TAG_REWRITE_BLOCKED":
           return localized(
             "Some memos would be left empty or too long. Edit them first — nothing was changed.",

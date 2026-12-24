@@ -1,10 +1,15 @@
+import { isSealedText, SEALED_FORMAT } from "../../../src/lib/sealed";
 import { requireAuth } from "../_utils/auth";
-import { contentKeyOf, openContent, sealContent } from "../_utils/crypto";
 import {
   claimSeq,
   claimedSeq,
   CURRENT_SEQ_SQL,
+  IMAGE_META_COLUMNS,
+  insertImage,
+  MAX_IMAGES_PER_MEMO,
   MEMO_COLUMNS,
+  notEncrypted,
+  parseSealedImages,
   shapeMemo,
   type ImageMetaRow,
   type MemoJson,
@@ -12,14 +17,16 @@ import {
 } from "../_utils/memos";
 import { apiError, json, nowIso, readJson, requireSameOrigin } from "../_utils/response";
 import type { AppContext } from "../_utils/types";
-import { memoBodyIssue } from "../../../src/lib/memoRules";
-import { base64Bytes, MAX_IMAGES_PER_MEMO, memoBodyError, validateImages, type ImagePayload } from "./index";
 
 interface UpdateBody {
   expectedSeq?: unknown;
-  content?: string;
+  /** New text, sealed. Whether it changed anything, and whether it leaves the
+   *  memo empty or too long, is the client's to decide: only it can read it. */
+  content?: unknown;
+  /** The memo's `sealedKey` the client sealed this update with; required with content or images. */
+  sealedKey?: unknown;
   /** New attachments appended after the surviving existing ones. */
-  addImages?: ImagePayload[];
+  addImages?: unknown;
   /** Existing attachment ids to remove. */
   removeImageIds?: string[];
   /** Present = set pin state; absent = leave alone. Pinning is not an edit. */
@@ -42,16 +49,13 @@ function parseExpectedSeq(value: unknown): number | null {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
-/** Loads the row with content already opened — mutations fail closed on key errors. */
-async function loadMemo(context: AppContext, id: string): Promise<MemoRow | null> {
-  const row = await context.env.DB.prepare(`SELECT ${MEMO_COLUMNS} FROM memos WHERE id = ?`).bind(id).first<MemoRow>();
-  if (row) row.content = await openContent(await contentKeyOf(context.env), row.content, row.content_format);
-  return row;
+function loadMemo(context: AppContext, id: string): Promise<MemoRow | null> {
+  return context.env.DB.prepare(`SELECT ${MEMO_COLUMNS} FROM memos WHERE id = ?`).bind(id).first<MemoRow>();
 }
 
 async function loadImageMeta(context: AppContext, id: string): Promise<ImageMetaRow[]> {
   const result = await context.env.DB
-    .prepare("SELECT id, memo_id, ord, mime, width, height, bytes FROM memo_images WHERE memo_id = ? ORDER BY ord")
+    .prepare(`SELECT ${IMAGE_META_COLUMNS} FROM memo_images WHERE memo_id = ? ORDER BY ord`)
     .bind(id)
     .all<ImageMetaRow>();
   return result.results ?? [];
@@ -72,7 +76,7 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
   const denied = await requireAuth(context);
   if (denied) return denied;
 
-  const body = await readJson<UpdateBody>(context.request, 14_000_000).catch(() => null);
+  const body = await readJson<UpdateBody>(context.request, 16_000_000).catch(() => null);
   if (!body) return apiError(400, "INVALID_REQUEST_BODY", "Invalid request body");
   const expectedSeq = parseExpectedSeq(body.expectedSeq);
   if (expectedSeq === null) return apiError(400, "INVALID_REQUEST_BODY", "expectedSeq is required.");
@@ -144,8 +148,16 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
   if (memo.deleted_at !== null) return apiError(409, "MEMO_TRASHED", "Restore the memo from the recycle bin before editing it.");
 
   const removeIds = [...new Set(Array.isArray(body.removeImageIds) ? body.removeImageIds.map(String) : [])];
-  const { error, images: addImages } = validateImages(body.addImages);
-  if (error) return apiError(400, error.code, error.error, error.params);
+  const addImages = parseSealedImages(body.addImages);
+  if (addImages instanceof Response) return addImages;
+  const nextContent = body.content;
+  if (nextContent !== undefined && !isSealedText(nextContent)) return notEncrypted();
+  if ((nextContent !== undefined || addImages.length > 0) && (body.sealedKey ?? null) !== memo.sealed_key) {
+    // Sealed with another key than the memo's: storing it would leave a memo
+    // nobody can open. The answer does not name the right key: a client that
+    // sealed with whatever key a server asked for would hand it the text.
+    return apiError(409, "KEY_MISMATCH", "The update was encrypted with the wrong key. Load the memo again.");
+  }
 
   const existing = await loadImageMeta(context, id);
   const existingById = new Map(existing.map((image) => [image.id, image]));
@@ -159,11 +171,7 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
     return apiError(400, "IMAGE_LIMIT_EXCEEDED", `A memo can contain up to ${MAX_IMAGES_PER_MEMO} images.`, { max: MAX_IMAGES_PER_MEMO });
   }
 
-  const nextContent = body.content === undefined ? memo.content : String(body.content);
-  const issue = memoBodyIssue(nextContent, surviving.length + addImages.length);
-  if (issue) return memoBodyError(issue);
-
-  const contentChanged = nextContent !== memo.content;
+  const contentChanged = nextContent !== undefined;
   const imagesChanged = actuallyRemoved.length > 0 || addImages.length > 0;
   const wantsPinned = body.pinned === undefined ? Boolean(memo.pinned_at) : body.pinned;
   const pinChanged = body.pinned !== undefined && Boolean(memo.pinned_at) !== wantsPinned;
@@ -175,13 +183,9 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
   const pinnedAt = pinChanged ? (wantsPinned ? now : null) : memo.pinned_at;
   const setClauses: string[] = [];
   const updateBindings: unknown[] = [];
-  let contentFormat = memo.content_format;
   if (contentChanged) {
-    const key = await contentKeyOf(context.env);
-    const stored = key ? await sealContent(key, nextContent) : nextContent;
-    contentFormat = key ? "enc1" : "plain";
-    setClauses.push("content = ?", "content_format = ?");
-    updateBindings.push(stored, contentFormat);
+    setClauses.push("content = ?", `content_format = '${SEALED_FORMAT}'`);
+    updateBindings.push(nextContent);
   }
   if (contentChanged || imagesChanged) {
     setClauses.push("updated_at = ?");
@@ -220,36 +224,15 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
   const imageMeta: ImageMetaRow[] = surviving.map((row, index) => ({ ...row, ord: actuallyRemoved.length > 0 ? index : row.ord }));
   addImages.forEach((image, index) => {
     const ord = surviving.length + index;
-    const bytes = base64Bytes(image.dataBase64);
-    imageMeta.push({ id: image.id, memo_id: id, ord, mime: image.mime, width: image.width, height: image.height, bytes });
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO memo_images (id, memo_id, ord, mime, width, height, bytes, data_base64, thumb_mime, thumb_base64, created_at)
-           SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-           WHERE EXISTS (SELECT 1 FROM memos WHERE id = ? AND mutation_token = ?)`
-        )
-        .bind(image.id, id, ord, image.mime, image.width, image.height, bytes, image.dataBase64, image.thumbMime, image.thumbBase64, now, id, mutationToken)
-    );
+    imageMeta.push({ id: image.id, memo_id: id, ord, sealed_meta: image.meta });
+    statements.push(insertImage(db, id, image, ord, now, mutationToken));
   });
 
   const results = await db.batch(statements);
   const seq = claimedSeq(results[0]);
   if (seq === null) return versionConflict(await currentMemoJson(context, id));
   return json({
-    memo: shapeMemo(
-      {
-        id,
-        content: nextContent,
-        content_format: contentFormat,
-        created_at: memo.created_at,
-        updated_at: updatedAt,
-        pinned_at: pinnedAt,
-        deleted_at: null,
-        seq
-      },
-      imageMeta
-    )
+    memo: shapeMemo({ ...memo, content: nextContent ?? memo.content, updated_at: updatedAt, pinned_at: pinnedAt, deleted_at: null, seq }, imageMeta)
   });
 }
 

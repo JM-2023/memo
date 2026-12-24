@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { hashPassword, verifyPassword } from "../functions/api/_utils/auth";
+import { hashProof, verifyPassword, verifyProof } from "../functions/api/_utils/auth";
 import { getOrCreateCacheKey } from "../functions/api/_utils/crypto";
 import { readJson } from "../functions/api/_utils/response";
 
@@ -15,6 +15,8 @@ describe("Workers runtime and D1 migrations", () => {
     expect(names).toContain("memo_images");
     expect(names).toContain("auth_state");
     expect(names).toContain("sync_counter");
+    expect(names).toContain("e2ee_state");
+    expect(names).toContain("access_keys");
     expect(names).toContain("d1_migrations");
 
     const sync = await env.DB.prepare("SELECT n, sync_epoch FROM sync_counter WHERE id = 1").first<{
@@ -25,10 +27,19 @@ describe("Workers runtime and D1 migrations", () => {
     expect(sync?.sync_epoch).toMatch(/^[a-f0-9]{32}$/);
   });
 
-  it("runs the production password hash in workerd Web Crypto", async () => {
-    const hash = await hashPassword("2468");
+  it("checks a deployment passcode and a sign-in proof in workerd Web Crypto", async () => {
+    // scripts/hash-password.mjs output for "2468".
+    const hash = "pbkdf2_sha256$100000$TVh2XScglI00FfAJLGo8hQ$JXYxwXBPyeBTRFnYTnPTNjgqCsgmJR770BqqETkAqQE";
     await expect(verifyPassword("2468", hash)).resolves.toBe(true);
     await expect(verifyPassword("1357", hash)).resolves.toBe(false);
+
+    const proof = "p".repeat(43);
+    const stored = await hashProof(proof);
+    await expect(verifyProof(proof, stored)).resolves.toBe(true);
+    await expect(verifyProof("q".repeat(43), stored)).resolves.toBe(false);
+    // Neither kind of secret passes for the other.
+    await expect(verifyPassword(proof, stored)).resolves.toBe(false);
+    await expect(verifyProof("2468", hash)).resolves.toBe(false);
   });
 
   it("enforces bounded JSON parsing with Workers streams", async () => {

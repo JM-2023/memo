@@ -1,6 +1,6 @@
-// Stored attachments are served with `Cache-Control: no-store`, so the HTTP
-// cache never holds plaintext image bytes past logout. This module is the
-// client's own cache in its place:
+// Stored attachments arrive sealed and are opened here, with their memo's
+// key. They are served with `Cache-Control: no-store`; this module is the
+// client's own cache in the HTTP cache's place:
 //
 // - Memory: one blob: URL per (image, variant), reference-counted by the
 //   components drawing it and kept under a byte budget while unreferenced,
@@ -18,8 +18,10 @@
 // unwanted.
 
 import { openDerivedBytes, sealDerivedBytes } from "./cache";
+import { memoKeyOf, openImage } from "./e2ee";
 import { derivePreview } from "./imageEncode";
 import type { Memo } from "./types";
+import { openedVault } from "./vault";
 
 export type ImageVariant = "thumb" | "full";
 
@@ -160,6 +162,23 @@ export function admitImage(id: string, variant: ImageVariant, blob: Blob): strin
   return admit(keyOf(id, variant), blob);
 }
 
+/** Fetch the sealed bytes and open them. `original`: a preview was asked for and there is none. */
+async function fetchSealed(id: string, variant: ImageVariant): Promise<{ blob: Blob; original: boolean }> {
+  const vault = openedVault();
+  if (!vault) throw new ImageLoadError(401);
+  const response = await fetch(imageUrl(id, variant), { credentials: "same-origin", cache: "no-store" });
+  if (!response.ok) throw new ImageLoadError(response.status);
+  const original = response.headers.get("X-Image-Variant") === "original";
+  try {
+    const key = await memoKeyOf(vault.keys, response.headers.get("X-Memo-Id") ?? "", response.headers.get("X-Memo-Key"));
+    const { mime, bytes } = await openImage(key, id, original ? "full" : "thumb", new Uint8Array(await response.arrayBuffer()));
+    if (!mime.startsWith("image/")) throw new ImageLoadError(response.status);
+    return { blob: new Blob([bytes], { type: mime }), original };
+  } catch {
+    throw new ImageLoadError(response.status);
+  }
+}
+
 /** The image's bytes, fetched once however many tiles ask at the same time. */
 async function fetchBlob(id: string, variant: ImageVariant): Promise<Blob> {
   const key = keyOf(id, variant);
@@ -169,11 +188,9 @@ async function fetchBlob(id: string, variant: ImageVariant): Promise<Blob> {
     task = (async () => {
       let blob = variant === "thumb" ? await readSealed(id) : null;
       if (!blob) {
-        const response = await fetch(imageUrl(id, variant), { credentials: "same-origin", cache: "no-store" });
-        if (!response.ok) throw new ImageLoadError(response.status);
-        blob = await response.blob();
-        if (!blob.type.startsWith("image/")) throw new ImageLoadError(response.status);
-        if (variant === "thumb" && response.headers.get("X-Image-Variant") === "original") {
+        const fetched = await fetchSealed(id, variant);
+        blob = fetched.blob;
+        if (variant === "thumb" && fetched.original) {
           // No preview on the server: make one here, so the feed decodes a
           // small bitmap and the next cold start reads it from disk.
           const original = blob;

@@ -1038,7 +1038,7 @@ describe("Editor attachment tiles", () => {
     );
     addFiles(1);
     await user.click(await screen.findByRole("button", { name: "View image 2 of 2" }));
-    expect(onOpenImage).toHaveBeenCalledWith([{ src: "/api/images/stored-1", imageId: "stored-1" }, { src: "blob:p1" }], 1);
+    expect(onOpenImage).toHaveBeenCalledWith([{ src: "", imageId: "stored-1" }, { src: "blob:p1" }], 1);
   });
 
   it("moves an image not yet sent with Alt+←/→, says where it now is, and sends that order", async () => {

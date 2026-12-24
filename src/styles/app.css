@@ -1095,6 +1095,50 @@ a:hover { text-decoration: underline; }
 }
 .setup-steps code span { white-space: nowrap; }
 .auth-form { min-width: 0; }
+/* The steps with something to read (what encrypting changes, the recovery
+   code) take a wider card; its line may run past two. */
+.auth-card.is-wide { width: min(420px, 100%); grid-template-columns: minmax(0, 1fr); gap: 20px; padding-bottom: 28px; }
+.auth-points { display: grid; gap: 8px; margin: 0; padding-left: 1.2em; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.5; }
+.auth-points li::marker { color: var(--muted); }
+.auth-note { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.5; text-wrap: pretty; }
+.auth-primary { justify-self: center; min-height: 38px; padding-inline: 20px; }
+.auth-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.auth-actions .ghost-button { display: inline-flex; align-items: center; gap: 6px; }
+/* The quiet way out of a step, under its field. */
+.auth-link {
+  justify-self: center;
+  margin-top: -12px;
+  padding: 6px 10px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  border-radius: var(--r-xs);
+  transition: color var(--t) var(--ease);
+}
+@media (hover: hover) { .auth-link:hover:not(:disabled) { color: var(--ink); } }
+
+/* The recovery code: eight groups of four, set to be written down. */
+.recovery-code { display: grid; gap: 8px; }
+.recovery-code__text,
+.confirm-card .recovery-code__text {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: center;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 14px 12px;
+  color: var(--ink);
+  font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  background: var(--surface-3);
+  border-radius: var(--r-md);
+  user-select: all;
+}
+/* Copied whole, the code keeps its dashes; on screen the gaps say as much. */
+.recovery-code__text i { position: absolute; opacity: 0; }
+.recovery-code__actions { display: flex; justify-content: center; gap: 4px; }
+.recovery-code__actions .ghost-button { display: inline-flex; align-items: center; gap: 6px; }
 
 /* A passcode field (PasscodeField): the input, its show/hide toggle and, on
    the sign-in card, the arrow share one hairline box, so focus and a
@@ -5052,7 +5096,8 @@ button.is-busy:disabled { opacity: 1; }
   .link-pop-inner input { font-size: 1rem; }
   .prompt-input,
   .pw-input,
-  .bulk-tag-field input { font-size: max(16px, var(--fs-md)); }
+  .bulk-tag-field input,
+  .access-tags .bulk-tag-field input { font-size: max(16px, var(--fs-md)); }
 }
 .bulk-tag-note {
   min-height: 1.35em;
@@ -6345,6 +6390,86 @@ button.stats-tag-row:active { scale: 0.992; }
 .review-hidden-restore { flex: none; padding: 6px 12px; }
 .ghost-button.review-hidden-restore[aria-disabled="true"] { cursor: default; color: var(--muted); background: transparent; }
 .review-foot-actions { display: flex; flex: none; gap: 8px; }
+
+/* =========================================================================
+   AI access: the review dialog's surface with a list of keys, the form that
+   sets what one may do, and the lines that connect an assistant.
+   ========================================================================= */
+.access-modal { width: min(540px, 100%); }
+.access-modal .review-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; outline: none; }
+/* A long line scrolls inside its own box instead of widening the dialog. */
+.access-modal :is(.review-body, .review-section, .access-steps) { grid-template-columns: minmax(0, 1fr); }
+.access-form { display: flex; flex-direction: column; min-height: 0; }
+.access-form .review-body { gap: 20px; }
+/* A bounded dialog on a wide screen: turning a page doesn't resize it to nothing. */
+.access-modal > .review-body { min-height: 180px; align-content: start; }
+.access-lead { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.55; text-wrap: pretty; }
+.access-empty { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 14px 0; color: var(--muted); font-size: var(--fs-sm); }
+.access-failure {
+  margin: 0;
+  padding: 9px 16px;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  border-bottom: 1px solid var(--glass-rim);
+}
+
+.access-keys { display: grid; margin: 0; padding: 0; list-style: none; }
+.access-key { display: flex; align-items: flex-start; gap: 10px; padding: 12px 0; }
+.access-key + .access-key { border-top: 1px solid var(--glass-rim); }
+.access-key-text { flex: 1; min-width: 0; }
+.access-key h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 3px; font-size: var(--fs-md); font-weight: 600; overflow-wrap: anywhere; }
+.access-key p { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.45; overflow-wrap: anywhere; }
+.access-key .access-facts { margin-top: 3px; color: var(--muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.access-key.is-off :is(h3, p) { color: var(--muted); }
+.access-badge { flex: none; padding: 2px 7px; color: var(--ink-soft); font-size: var(--fs-xs); font-weight: 500; background: var(--wash); border-radius: var(--r-sm); }
+.access-key-actions { display: flex; flex: none; align-items: center; margin-top: -4px; }
+.access-revoke { margin-left: 4px; padding: 6px 12px; font-size: var(--fs-sm); }
+.access-new { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 480px) {
+  .access-key { flex-direction: column; gap: 6px; }
+  .access-key-actions { margin: 0 0 0 -8px; }
+}
+
+.access-input { width: 100%; }
+.access-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.access-row label { min-width: 0; color: var(--ink-soft); font-size: var(--fs-sm); }
+.access-row .access-input { flex: none; width: 150px; padding-block: 7px; }
+.access-subtitle { margin: 4px 0 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 500; }
+.access-fold { display: grid; gap: 8px; padding: 2px 1px 4px; }
+/* A closed fold takes its share of the section's gap with it. */
+.access-form .review-tagbox { transition: grid-template-rows var(--t-slow) var(--ease), margin-top var(--t-slow) var(--ease), opacity var(--t-exit) var(--ease); }
+.access-form .review-tagbox:not(.is-open) { margin-top: -8px; }
+.access-tags { display: grid; gap: 8px; min-width: 0; }
+.access-tags .bulk-tag-field input { font-size: var(--fs-md); }
+.access-chip { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; text-align: left; }
+.access-chip svg { flex: none; opacity: 0.7; }
+.access-check { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--ink-soft); font-size: var(--fs-md); cursor: pointer; }
+.access-check input { flex: none; width: 16px; height: 16px; margin: 0 0 0 1px; accent-color: var(--leaf); }
+.access-note { margin: 0; color: var(--muted); font-size: var(--fs-xs); line-height: 1.5; }
+.access-note.is-error { color: var(--danger); }
+
+.access-steps { display: grid; gap: 14px; margin: 4px 0 0; padding-left: 1.4em; color: var(--ink-soft); font-size: var(--fs-sm); line-height: 1.5; }
+.access-steps li { min-width: 0; padding-left: 2px; }
+.access-steps .access-code, .access-download { margin-top: 7px; }
+.access-code { display: flex; align-items: flex-start; gap: 6px; min-width: 0; padding: 4px; background: var(--field-bg); border: 1px solid var(--line); border-radius: var(--r-md); }
+.access-code pre {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  scrollbar-width: thin;
+  user-select: all;
+}
+.access-code pre.is-wrapped { white-space: pre-wrap; overflow-wrap: anywhere; }
+.access-code code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+.access-code .ghost-button, .access-download { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 6px 10px; font-size: var(--fs-xs); }
+.access-download { width: fit-content; text-decoration: none; border: 1px solid var(--line); }
 
 /* =========================================================================
    Share-as-image dialog. The chrome is app UI — Tier B floating surface,

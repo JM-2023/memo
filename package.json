@@ -1,6 +1,6 @@
 {
   "name": "memo",
-  "version": "2.5.35",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,7 +11,8 @@
     "test": "npm run test:unit && npm run test:workers",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:workers": "vitest run --config vitest.workers.config.ts",
-    "build": "tsc --noEmit && vite build && npm run verify:pages-output",
+    "build": "tsc --noEmit && tsc -p mcp && vite build && npm run build:mcp && npm run verify:pages-output",
+    "build:mcp": "node scripts/build-mcp.mjs",
     "build:demo": "tsc --noEmit && tsc -p demo && node scripts/build-demo.mjs",
     "pages:dev": "npm run build && wrangler pages dev dist --compatibility-date=2026-06-22",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
@@ -22,6 +23,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "4.2.0",
+    "hash-wasm": "^4.13.0",
     "katex": "0.16.22",
     "lucide-react": "^0.468.0",
     "react": "^18.3.1",
@@ -30,6 +32,7 @@
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.18.4",
     "@cloudflare/workers-types": "^5.20260712.1",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.1",
     "@types/katex": "^0.16.8",
@@ -38,11 +41,13 @@
     "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-react": "^4.7.0",
     "fake-indexeddb": "^6.2.5",
+    "fflate": "^0.8.4",
     "jsdom": "^29.1.1",
     "sql.js": "^1.17.0",
     "typescript": "^5.5.4",
     "vite": "^6.4.3",
     "vitest": "^4.1.0",
-    "wrangler": "^4.110.0"
+    "wrangler": "^4.110.0",
+    "zod": "^4.6.7"
   }
 }
