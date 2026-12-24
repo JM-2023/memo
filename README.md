@@ -1,235 +1,248 @@
-<div align="center">
+<p align="center">
+  <img src="docs/readme/hero.svg" width="100%" alt="MEMO. You can read this. Your AI can, if you let it. Your server can’t. A line sweeps across the sentence and turns it into the ciphertext the database holds.">
+</p>
 
-<img src="public/favicon.svg" width="84" height="84" alt="">
+**MEMO is a private notebook you host yourself.** Everything you write is encrypted before it
+leaves your device, so the server has the ciphertext and nothing to open it with. The green
+text up there is not decoration. It is what the app stored when we saved that sentence.
 
-**MEMO**
+There is an [MCP](https://modelcontextprotocol.io/) server built in, too. Claude, or any other
+assistant that speaks MCP, can work with the notes you choose and with no others.
 
-# Your AI can read your notes.<br>Your server can't.
+<p align="center">
+  <b><a href="#one-question-four-answers">Four answers</a></b> ·
+  <b><a href="#cut-a-key-for-each-assistant">Cut a key</a></b> ·
+  <b><a href="#the-notebook-itself">See the notebook</a></b> ·
+  <b><a href="#what-your-server-knows">What the server knows</a></b> ·
+  <b><a href="#get-yours">Get yours</a></b>
+</p>
 
-A private notebook you host yourself: end-to-end encrypted, with an MCP server built in.<br>
-It runs on Cloudflare and fits inside the Free plan. There is no machine to look after.
+## One question, four answers
 
-**[Give your AI a key](#give-your-ai-a-key-not-your-notebook)** ·
-**[Look around](#a-notebook-you-will-want-to-open)** ·
-**[How private is it?](#how-private-is-it-really)** ·
-**[Get your own](#get-your-own)**
+<img src="docs/readme/answers.svg" width="100%" alt="The question: What did I decide about the reading corner? Studio helper, which reads #work, finds 2 memos and answers: oak shelf, warm white lamp, woven chair, keep the first version simple. Meal planner, which reads #life/cooking, gets: No memo you can read matches. Quick capture, which only writes, can’t read anything. Your server, which has all 96 memos, answers with ciphertext.">
 
-</div>
+<sub>The gray lines are what MEMO’s MCP server really returned for each key, asked about a sample
+notebook of 96 memos. We wrote the replies under them. The dark box is one of the two memos in
+question, as the database has it.</sub>
 
-![Four memos as the app shows them, each beside the row the database holds for it: a timestamp and a block of ciphertext](docs/screenshots/hero.png)
+Notes are usually either private or useful to an AI. Here you decide that one assistant at a
+time, and you can change your mind.
 
-<div align="center"><sub>The same four memos, in the app and in the database. These are real rows from a demo notebook.</sub></div>
+## Cut a key for each assistant
 
-<br>
+<img src="docs/readme/keys.svg" width="100%" alt="Four keys on a rack, above the 96 memos each could open. Quick capture is an uncut key and opens 0. Studio helper reads #work and opens 16. Meal planner reads #life/cooking and opens 19. Research buddy reads everything but #journal and opens 84.">
 
-Most notes apps can read what you write. MEMO can't: every memo, image and tag name is
-encrypted on your device before it is sent, and the passcode that opens them never leaves it.
+<sub>One dot, one memo. The filled ones are those the key can open.</sub>
 
-That usually rules out AI. Here it doesn't. Your assistant connects through a small program
-on your own computer, which decrypts only the memos you have shared with it.
+Every assistant gets a key of its own, cut to your rules:
 
-- **Zero-knowledge.** The server keeps ciphertext, and has no key to open it.
-- **AI on your terms.** Write-only, a few tags, or everything except your journal. You decide per assistant.
-- **Yours to run.** One Cloudflare Pages project and one D1 database, in your own account.
-- **Fast.** Each device keeps an encrypted copy, so opening the notebook only fetches what changed.
-- **Search by meaning, on your device.** An optional model runs in the browser, so no text is sent out to be searched.
+| Rule | What you can choose |
+| --- | --- |
+| **It reads** | nothing (the default), only what it wrote, the tags you pick, or everything |
+| **It never sees** | the tags you keep back, anything older than a date you set, or images |
+| **It writes** | new memos, edits, moves to Trash, each allowed or not. It can’t delete for good |
+| **It wears out** | after 7 days, say, or 20 changes a day |
 
-## Give your AI a key, not your notebook
+These are not polite requests in a prompt. A key for `#work` is only ever given the encryption
+keys of `#work` memos, so there is nothing to talk it into. Take the tag off a memo and that
+same edit closes it. Pause or revoke the key and it stops at the assistant’s next request.
 
-<img src="docs/screenshots/ai-access.png" align="right" width="39%" alt="Making an access key: it reads #work and #learning but never #work/studio, tags what it adds #from/claude, edits only what it wrote, and stops after 90 days">
+One thing no key can change: what an assistant does read goes to its provider, like the rest
+of your conversation.
 
-Each assistant gets its own access key, and each key has its own rules. A key can:
+### Hand it over
 
-- **Take notes, and see nothing.** Write-only is the default.
-- **Know your projects, not your pay.** Read `#work`, never `#work/salary`.
-- **Stay out of your diary.** Read everything except `#journal`.
-- **Tidy up after itself.** Edit only what it wrote.
-- **Be on trial.** Stop after 7 days, with 20 changes a day at most.
-
-Mix them as you like. The form counts the memos a key would open while you choose.
-
-### Rules it can't talk its way around
-
-What a key may not read, it cannot decrypt. A key for `#work` is handed the encryption keys of
-those memos and no others, so no clever prompt opens the rest.
-
-Pause or revoke a key whenever you like. Take the tag off a memo and it is closed to the
-assistant by that same edit. No key can delete a memo for good.
-
-### Then just ask
-
-> *What did I decide about the reading corner?*
->
-> *Save this as a memo, and tag it #ideas.*
-
-What an assistant reads does go to its provider, like the rest of your conversation.
-
-<br clear="right">
-
-### Connected in two lines
-
-For Claude Code, the app fills in both for you:
+In the notebook menu, **AI access** makes the key and fills in both lines for Claude Code:
 
 ```bash
 curl -fo ~/memo-mcp.mjs https://<your-memo>/mcp/memo-mcp.mjs
-```
-
-```bash
 claude mcp add memo --scope user --env MEMO_ACCESS_KEY=<key> -- node ~/memo-mcp.mjs
 ```
 
-Claude Desktop installs it as an extension, and any other
-[MCP](https://modelcontextprotocol.io/) client can run the same file.
-[More about access keys →](docs/ai-access.md)
+Claude Desktop installs it as an extension, and other MCP clients run the same file.
+[All the rules, and the tools they turn on →](docs/ai-access.md)
 
-## A notebook you will want to open
+## The notebook itself
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/feed-dark.png">
-  <img src="docs/screenshots/feed.png" alt="The notebook: a month of activity and the tag list in the sidebar, the composer on top, memos below">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/screenshots/feed.png">
+  <img src="docs/readme/tour.webp" width="100%" alt="A recording of the app: writing a memo with a suggested tag and sending it, searching for fruit, opening the daily review and the year’s statistics, then switching to dark mode">
 </picture>
 
-Write a thought, add a `#tag`, send. There are no folders to plan and no titles to invent.
+Write it, tag it, find it, bump into it again next year. Lights off at the end.
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tile-write.png" alt="The composer, suggesting #life/cooking, #life/running and #life/garden">
-      <br><b>Capture without friction</b><br>
-      Tags complete as you type. Paste or drop up to nine images into a memo.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tile-markdown.png" alt="A memo with a table and a highlighted line">
-      <br><b>Markdown that stays plain text</b><br>
-      Tables, tasks you can tick, code, and real math.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tile-tags.png" alt="The tag tree with #life/cooking open">
-      <br><b>Tags that nest</b><br>
-      Write <code>#life/cooking</code> and the branch exists. Rename it everywhere at once.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tile-search.png" alt="Searching for fruit finds two memos, with the word marked in each">
-      <br><b>Words first, meaning second</b><br>
-      Exact matches always lead. With the model on, memos about the same thing follow.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tile-review.png" alt="Daily review: ten memos, each marked with the anniversary it came back on">
-      <br><b>Old thoughts come back</b><br>
-      A few memos a day: from this date in past years, from a week or a month ago, or by chance.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tile-statistics.png" alt="A year of writing: a strip of days, and memos by month">
-      <br><b>See your year</b><br>
-      Streaks, months and the hours you write in, all worked out on your device.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tile-share.png" alt="A quote set on a cream card, ready to copy or save">
-      <br><b>Share one, beautifully</b><br>
-      Turn a memo into a card. It is drawn in the browser, so nothing is uploaded.
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/screenshots/tile-phone.png" alt="MEMO on a phone, in light and dark mode">
-      <br><b>At home on a phone</b><br>
-      Light or dark, in English or Simplified Chinese.
-    </td>
-  </tr>
-</table>
+The rest of the tour comes the way your server would give it. These nine rows are real memos,
+sealed by the app, and the key that sealed them is gone. **Click a row to read it the way you
+would.**
 
-There is more in the [guide](docs/guide.md): saved filters, batch edits with undo, duplicate
-clean-up, keyboard shortcuts, and export to one readable file whenever you want to leave.
+<details open>
+<summary><code>2026-12-24T16:03Z e2e1:1puYgWxqHno2YgNgNSD3adjKnaLXQbHBr3F9sAlyNmDKVwhO8oOP3ScH…</code></summary>
+<br>
 
-## How private is it, really?
+**There is no title to invent.** Type a thought, add a `#tag`, send. Tags complete as you type, so one idea does not end up with three spellings. Paste or drop up to nine images into a memo.
 
-```mermaid
-flowchart LR
-    subgraph device["Your device"]
-        app["MEMO in the browser<br><b>encrypts and decrypts</b>"]
-    end
-    subgraph cf["Your Cloudflare account"]
-        db[("D1 database<br><b>ciphertext only</b>")]
-    end
-    subgraph pc["Your computer"]
-        mcp["MCP server<br><b>decrypts what its key allows</b>"]
-        ai["Your AI assistant"]
-        mcp --> ai
-    end
-    app <-- ciphertext --> db
-    db <-- ciphertext --> mcp
-```
+<img src="docs/screenshots/tile-write.png" width="460" alt="The composer, suggesting #life/cooking, #life/running and #life/garden">
 
-Your passcode goes through Argon2id on your device and opens a random *notebook key*. Every
-memo has an AES-256-GCM key of its own, made from that one, which also seals its images. The server gets only a
-proof that you knew the passcode, and stores a hash of that.
+</details>
 
-| The server never sees | The server does see |
+<details>
+<summary><code>2026-12-24T16:07Z e2e1:px0DmLfDxSEwypQ5+Fn1VCfyYsVjqIdKCAhVkzpGycYxKGtDZ9gZfop3…</code></summary>
+<br>
+
+**Markdown goes in, plain text stays.** Tables, code, real math, and checkboxes you can tick right on the card. Underneath, it is still the text you typed.
+
+<img src="docs/screenshots/tile-markdown.png" width="460" alt="A memo with a table and a highlighted line">
+
+</details>
+
+<details>
+<summary><code>2026-12-24T16:11Z e2e1:t585HBS4q1wXc/bv+lHpsdx2HZO900Q6bbwwA4LLmJHG3X/0UYB+C8JG…</code></summary>
+<br>
+
+**Folders happen by accident.** Write `#life/cooking` and the branch exists. Rename it once and every memo follows.
+
+<img src="docs/screenshots/tile-tags.png" width="460" alt="The tag tree with #life/cooking open">
+
+</details>
+
+<details>
+<summary><code>2026-12-24T16:15Z e2e1:myTtvDGAOcLLUWDmGMJ4icrmRUBnjZRDiZlew6unTh6VeS4DsirklpUn…</code></summary>
+<br>
+
+**Words first, then meaning.** A memo you can name by its words always comes before one the model merely likes. The model is optional and runs in your browser, so nobody learns what you were looking for.
+
+<img src="docs/screenshots/tile-search.png" width="460" alt="Searching for fruit finds two memos, with the word marked in each">
+
+</details>
+
+<details>
+<summary><code>2026-12-24T16:19Z e2e1:LRCYK4bzTJRZSQupaEhZzbm8a1gPRZQur1wCDZq+s26QrMrChuKrrf7o…</code></summary>
+<br>
+
+**Old thoughts come back to visit.** Every day brings a few memos: from this date in past years, from a week or a month ago, or by pure chance. Each one says why it is there.
+
+<img src="docs/screenshots/tile-review.png" width="460" alt="Daily review: ten memos, each marked with the anniversary it came back on">
+
+</details>
+
+<details>
+<summary><code>2026-12-24T16:23Z e2e1:xFeKVOQmjImaPBIpfzb4DDLkO1aTABqom7jqjSJZKrD0Bs4iDsfhYYI6…</code></summary>
+<br>
+
+**Your year, worked out on your device.** Streaks, busy months, and the hours you really write in. Click any figure to see the memos behind it.
+
+<img src="docs/screenshots/tile-statistics.png" width="460" alt="A year of writing: a strip of days, and memos by month">
+
+</details>
+
+<details>
+<summary><code>2026-12-24T16:27Z e2e1:70w8Dxy3bXts+lPDCsnsFLMuXfW/EcMNWSWd7b/2A9HdaJons7whzmVv…</code></summary>
+<br>
+
+**Some notes want to be seen.** Turn a memo into a card, typeset or handwritten. It is drawn in the browser, so making one uploads nothing.
+
+<img src="docs/screenshots/tile-share.png" width="460" alt="A quote set on a cream card, ready to copy or save">
+
+</details>
+
+<details>
+<summary><code>2026-12-24T16:31Z e2e1:duIxQE+OKn7GkByAELRvk0UY5fsjA3kSMf3imcwB3jnLFhzJdry/Hlsi…</code></summary>
+<br>
+
+**It fits in a pocket.** One column, a drawer you can swipe open, light or dark, in English or Simplified Chinese.
+
+<img src="docs/screenshots/tile-phone.png" width="460" alt="MEMO on a phone, in light and dark mode">
+
+</details>
+
+<details>
+<summary><code>2026-12-24T16:35Z e2e1:V7JNJq5Ip2G2laxgjlSinDpI7bH/trHZZ5pOL8PWobJh6S3dFcOA/NJg…</code></summary>
+<br>
+
+**You can leave.** Export the whole notebook, images and Trash included, to one readable file. No lock-in, for a notebook that is mostly lock.
+
+</details>
+
+Prefer your features unencrypted? The [guide](docs/guide.md) has all of them, with pictures.
+
+## What your server knows
+
+<img src="docs/readme/server-view.svg" width="100%" alt="A scatter plot of 96 sample memos over eleven months, by the time each was written and the bytes it takes up. One dot is picked out: Sep 9, 07:20 UTC, 477 bytes. The server’s comment: Something long. Could be anything.">
+
+Encryption hides what you write. It does not hide that you write.
+
+| Your server never sees | Your server does see |
 | --- | --- |
-| Memo text, images and tag names | How many memos there are, their sizes, and when they were written |
-| Your passcode, recovery code or any open key | Which memos each access key has been given |
+| Memo text, images and tag names | How many memos there are, how big, and when each was written |
+| Your passcode, recovery code or any open key | Which memos each access key was given |
 | What you search for | When you and your assistants connect |
 
-<img src="docs/screenshots/recovery-code.png" align="right" width="39%" alt="The recovery code screen, shown once when the notebook is set up">
+### Where the lock ends
 
-And the parts a privacy page usually leaves out:
-
-- **Nobody can reset your passcode.** You get a recovery code once. Lose both and the
-  notebook stays shut.
-- **It is a web app.** Whoever controls the Cloudflare account serves the code, and could
-  serve a dishonest version. That is why the account should be yours.
-- **A short passcode can be guessed** by someone who has copied the database. Argon2id makes
+- **Nobody can reset your passcode.** You get a recovery code when you start. Lose both, and
+  your notebook is a very tidy pile of `e2e1:`.
+- **It is a web app.** Whoever controls the Cloudflare account serves the code, and could serve
+  a dishonest version of it. That is why the account should be yours.
+- **Short passcodes can be guessed** by someone holding a copy of the database. Argon2id makes
   each guess slow. A long passcode does the rest.
-- **It is made for one person.** There are no shared notebooks and no team accounts.
+- **It is for one person.** No teams, no shared notebooks.
+
+<details>
+<summary><b>How the locks fit together</b></summary>
+<br>
+
+```text
+passcode ───────Argon2id──▶ ┐
+                            ├─▶ notebook key ──▶ one key per memo ──▶ text and images
+recovery code ──HKDF──────▶ ┘   random, made       AES-256-GCM
+                                on your device
+```
+
+The server gets a proof that you knew the passcode, keeps a hash of that proof, and stores the
+notebook key only in sealed form. Changing the passcode reseals that one key, so nothing else
+has to be encrypted again. Each memo’s id is bound into its ciphertext, so the server can’t swap
+one memo for another unnoticed.
 
 [Read the full security notes →](docs/security.md)
 
-<br clear="right">
+</details>
 
-## Get your own
+## Get yours
 
-### Try it on your computer
+<img src="docs/readme/receipt.svg" align="right" width="36%" alt="A receipt. 1 Pages project, 0.00. 1 D1 database, 0.00. 2 secrets, 0.00. 0 servers to patch. 0 queues, crons or buckets. Total $0.00 per month, on the Free plan. Keep your recovery code. We don’t have a copy.">
 
-You need Node.js 20.19+, 22.13+ or 24+.
-
-```bash
-git clone https://github.com/JM-2023/memo.git && cd memo && npm install
-```
+**On your computer first.** You need Node.js 20.19+, 22.13+ or 24+.
 
 ```bash
-cp .dev.vars.example .dev.vars && cp wrangler.example.toml wrangler.toml && npm run db:migrate:local
-```
-
-```bash
+git clone https://github.com/JM-2023/memo.git
+cd memo
+npm install
+cp .dev.vars.example .dev.vars
+cp wrangler.example.toml wrangler.toml
+npm run db:migrate:local
 npm run pages:dev
 ```
 
-Open <http://localhost:8788>, choose a passcode, and save the recovery code. To look around
-with something in it, import the [demo notebook](docs/demo/notebook.json) from the notebook menu.
+Open <http://localhost:8788>, choose a passcode, save the recovery code, write something.
 
-### Put it online
+**Then online.** It runs in your own Cloudflare account, and the Free plan is enough: the
+database can grow to 500 MB. The [deployment guide](docs/deployment.md) goes from an empty
+account to your own address.
 
-You need a Cloudflare account. The Free plan is enough. The
-[deployment guide](docs/deployment.md) takes you from an empty account to your own address:
-one database, one Pages project, two secrets, `npm run deploy`.
+<br clear="right">
 
-## Under the hood
+## Look inside
 
-React, TypeScript and Vite in the browser. Pages Functions and D1 on the server, with no R2,
-queues or cron jobs. More than 1,500 tests, some of them on Cloudflare's real runtime with a
-real database.
+React, TypeScript and Vite in the browser, Pages Functions and D1 behind it. More than 1,500
+tests, some of them on Cloudflare’s real runtime with a real database.
 
-- **[Guide](docs/guide.md):** everything the notebook can do
-- **[AI access](docs/ai-access.md):** access keys, their rules, and connecting an assistant
-- **[Security](docs/security.md):** the encryption design, and what it does not cover
-- **[Deployment](docs/deployment.md):** going online, settings, limits, backups and upgrades
-- **[Development](docs/development.md):** architecture, project layout, scripts, tests and the demo build
+| If you want to | Read |
+| --- | --- |
+| Use every corner of the notebook | [Guide](docs/guide.md) |
+| Let an assistant in | [AI access](docs/ai-access.md) |
+| Check our homework on encryption | [Security](docs/security.md) |
+| Go online, back up, upgrade | [Deployment](docs/deployment.md) |
+| Change the code | [Development](docs/development.md) |
 
-## License
-
-[MIT](LICENSE). The two bundled fonts, Dancing Script and STIX Two Math, keep their own
+[MIT licensed](LICENSE). The two bundled fonts, Dancing Script and STIX Two Math, keep their own
 [SIL Open Font License](src/assets/fonts/).
