@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 
+import { workspaceSession } from "./workspaceSession";
+import { workspaceStorage } from "../src/lib/workspaceStorage";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureFeedPlace, createNavStore, isRootLens, lensesEqual, navIdOf, parseNavLens, restoreFeedPlace, ROOT_LENS, type NavLens } from "../src/lib/navHistory";
+
+workspaceSession(true);
 
 const tagLens: NavLens = { ...ROOT_LENS, tag: "life/cooking", query: "soup" };
 
@@ -92,12 +97,12 @@ describe("nav store", () => {
     const store = createNavStore();
     const id = store.push(tagLens);
     store.flush();
-    expect(sessionStorage.getItem("memo:nav")).toContain("cooking");
+    expect(workspaceStorage.getItem("memo:nav")).toContain("cooking");
     store.push(tagLens);
     store.clear();
     vi.runAllTimers();
     expect(store.get(id)).toBeNull();
-    expect(sessionStorage.getItem("memo:nav")).toBeNull();
+    expect(workspaceStorage.getItem("memo:nav")).toBeNull();
   });
 });
 

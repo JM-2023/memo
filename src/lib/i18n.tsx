@@ -279,6 +279,19 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
           return localized("The new tag name is the same as the current name.", "新旧名称相同");
         case "TAG_NOT_FOUND":
           return localized("Tag not found.", "标签不存在");
+        case "TAG_SYNC_FAILED":
+          return localized("Couldn’t sync every memo. Sync again before changing tags.", "笔记未同步完整，请同步后再修改标签");
+        case "TAG_ACCESS_UNREADABLE":
+          return localized("Couldn’t verify all AI access rules. Review the access keys before changing tags.", "无法核对所有 AI 访问规则，请检查访问密钥后再修改标签");
+        case "TAG_UNREADABLE":
+          return localized("Some memos couldn’t be decrypted. Resolve them before changing tags across the notebook.", "有笔记无法解密，请先处理这些笔记，再批量修改标签");
+        case "TAG_UNDO_CHANGED":
+          return localized("The tags or memos changed since the rename. Undo was cancelled.", "重命名后标签或笔记有变化，已取消撤销");
+        case "TAG_REWRITE_PARTIAL":
+          return localized(
+            `Updated ${params?.updated}, failed ${params?.failed}. Pins and filters were kept. Sync and try again.`,
+            `已更新 ${params?.updated} 条，失败 ${params?.failed} 条。置顶和筛选已保留，请同步后重试`
+          );
         case "TAG_REWRITE_BLOCKED":
           return localized(
             "Some memos would be left empty or too long. Edit them first — nothing was changed.",

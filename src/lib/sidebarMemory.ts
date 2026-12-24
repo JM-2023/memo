@@ -1,5 +1,7 @@
+import { workspaceStorage } from "./workspaceStorage";
+
 // The sidebar's layout state across reloads: which period the heatmap shows
-// and which tag subtrees are unfolded. Plain localStorage under the memo:
+// and which tag subtrees are unfolded. Tag paths are sealed under the memo:
 // prefix — the open paths are tag names, so like saved filters they are
 // workspace furniture that an ordinary logout clears (logoutCleanup.ts).
 // Every access is best-effort: a blocked or full storage just forgets.
@@ -52,7 +54,7 @@ export function parseOpenTagPaths(json: string | null): string[] {
 
 export function loadOpenTagPaths(): string[] {
   try {
-    return parseOpenTagPaths(localStorage.getItem(OPEN_TAGS_KEY));
+    return parseOpenTagPaths(workspaceStorage.getItem(OPEN_TAGS_KEY));
   } catch {
     return [];
   }
@@ -61,8 +63,8 @@ export function loadOpenTagPaths(): string[] {
 export function persistOpenTagPaths(paths: Iterable<string>): void {
   try {
     const list = [...paths].slice(0, OPEN_TAGS_LIMIT);
-    if (list.length === 0) localStorage.removeItem(OPEN_TAGS_KEY);
-    else localStorage.setItem(OPEN_TAGS_KEY, JSON.stringify(list));
+    if (list.length === 0) workspaceStorage.removeItem(OPEN_TAGS_KEY);
+    else workspaceStorage.setItem(OPEN_TAGS_KEY, JSON.stringify(list));
   } catch {
     // Layout memory is a convenience.
   }

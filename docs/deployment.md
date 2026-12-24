@@ -113,16 +113,26 @@ server held). To move one:
    npm run deploy
    ```
 
-2. Sign in with your current passcode. MEMO offers a backup, asks for a new passcode, shows
-   a recovery code, and then encrypts every memo and image on that device. The current
-   passcode is sent once more, as it always was; the new one never is. Keep the page open; if
-   it is interrupted, sign in with the new passcode on any device to carry on, or with the
-   old one and then the recovery code.
-3. Leave `MEMO_ENC_KEY` in place until that is done. It is needed to read the old memos, and
+2. **Save any drafts and close all older MEMO tabs on every device.** An already open
+   2.x page still sends the passcode itself to the server over HTTPS, even if it asks for
+   the new one. Rejecting its request cannot undo that transmission. If you entered the
+   new passcode on such a page, reopen MEMO and change it in the current app.
+3. Open the new version and sign in with your current passcode. MEMO offers a backup,
+   asks for a new passcode, shows a recovery code, and then encrypts every memo and image
+   on that device. The old passcode still goes to the server during setup. The new app
+   uses a proof to sign in with the new passcode. Keep the page open. If interrupted,
+   reopen MEMO and sign in with the new passcode to continue, or use the old one followed
+   by the recovery code. Large sets of pinned tags are sealed in pages. Intermediate
+   pages can be replayed and the original pins stay intact until the final transaction.
+4. Leave `MEMO_ENC_KEY` in place until that is done. It is needed to read the old memos, and
    unused afterwards.
 
 If an old plain-text memo literally begins with `enc1:`, set that row's `content_format` to
 `plain` first, or the upgrade will stop at it.
+
+The backup preserves legacy text in full. If MEMO warns about an empty memo or one over
+40,000 characters, keep the original file. Before importing, edit a copy to split long
+memos into shorter ones with unique IDs and give empty memos some text.
 
 This is one-way: earlier releases cannot read the notebook afterwards. Two copies of the old
 data outlive the upgrade for a while. D1's

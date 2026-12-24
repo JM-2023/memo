@@ -24,7 +24,6 @@ import { announce } from "../lib/liveAnnouncer";
 import { DONE_HOLD_MS, T_SLOW } from "../lib/motion";
 import { visualLinesOf } from "../lib/lineDiff";
 import { parseBlock, parseInline, type Inline } from "../lib/markdown";
-import { acquireImage, releaseImage } from "../lib/imageCache";
 import { loadedKatex, loadKatex, subscribeKatex } from "../lib/katexLoader";
 import { handFontCss } from "../lib/shareFont";
 import { fitWideBlocks } from "../lib/shareFit";
@@ -63,18 +62,9 @@ function CardImage({ image }: { image: MemoImage }) {
   const { src } = useStoredImage(image, "full", ref, "eager");
   return (
     <span ref={ref} className="sc-img">
-      <img src={src ?? undefined} alt="" decoding="async" width={image.width || undefined} height={image.height || undefined} />
+      <img data-attachment-id={image.id} src={src ?? undefined} alt="" decoding="async" width={image.width || undefined} height={image.height || undefined} />
     </span>
   );
-}
-
-/** Attachments still on their way when an export starts would be missing from it. */
-async function imagesReady(images: readonly MemoImage[], card: HTMLElement | null): Promise<void> {
-  const held = await Promise.allSettled(images.map(async ({ id }) => ({ id, url: await acquireImage(id, "full") })));
-  // The tiles that waited on the same bytes have their src once this turn is over.
-  await new Promise((resolve) => window.setTimeout(resolve));
-  await Promise.allSettled([...(card?.querySelectorAll<HTMLImageElement>("img:not([crossorigin])") ?? [])].map((img) => (img.src && typeof img.decode === "function" ? img.decode() : undefined)));
-  for (const result of held) if (result.status === "fulfilled") releaseImage(result.value.id, "full", result.value.url);
 }
 
 /** True once the removable marks are genuinely gone — not merely on their
@@ -606,7 +596,6 @@ export function ShareDialog({ memo, onToast, onClose, closeSignal }: ShareDialog
       await loadKatex();
       flushSync(() => undefined);
     }
-    if (memo.images.length > 0) await imagesReady(memo.images, cardRef.current);
     const card = cardRef.current;
     if (!card) throw new Error("Card is not mounted");
     // The SVG the export rasterizes is its own document with no network, so

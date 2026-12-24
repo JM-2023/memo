@@ -2,7 +2,7 @@ import { ChevronRight, Hash, MoreHorizontal, Pencil, Pin, PinOff, Tag, Trash2, X
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useI18n } from "../lib/i18n";
 import { loadOpenTagPaths, persistOpenTagPaths } from "../lib/sidebarMemory";
-import type { TagNode } from "../lib/tags";
+import { isValidTagPath, MAX_TAG_PATH_BYTES, type TagNode } from "../lib/tags";
 import { Menu } from "./Menu";
 import { RollingText } from "./RollingText";
 import { bindTruncationTip, useOptionalTip } from "./truncationTip";
@@ -82,11 +82,14 @@ function TagMenuBody({ close, node, pinned, onPinTag, onRenameTag, onRemoveTag }
     );
   }
 
+  const canPin = pinned || isValidTagPath(node.path);
   return (
     <>
       <button
         type="button"
         role="menuitem"
+        disabled={!canPin}
+        title={canPin ? undefined : tr(`Use a valid tag path of up to ${MAX_TAG_PATH_BYTES} UTF-8 bytes.`, `标签路径需符合命名规则，且不超过 ${MAX_TAG_PATH_BYTES} 个 UTF-8 字节`)}
         onClick={() => {
           close();
           onPinTag(node.path, !pinned);

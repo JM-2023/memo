@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { workspaceSession } from "./workspaceSession";
+import { workspaceStorage } from "../src/lib/workspaceStorage";
+
 import { act, cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -18,6 +21,8 @@ import { OPEN_TAGS_KEY, PERIOD_KEY, loadPeriod, parseOpenTagPaths } from "../src
 import { completeTag, flattenTags, matchTags, tagNeedle } from "../src/lib/tagJump";
 import type { TagNode } from "../src/lib/tags";
 import { startToastSwipe, toastSwipeDirection } from "../src/lib/toastSwipe";
+
+workspaceSession(true);
 
 function Providers({ children }: { children: ReactNode }) {
   return (
@@ -162,7 +167,7 @@ describe("recent searches", () => {
     persistRecentSearches(remaining);
     expect(loadRecentSearches()).toEqual(["fruit"]);
     persistRecentSearches([]);
-    expect(localStorage.getItem(RECENT_SEARCHES_KEY)).toBeNull();
+    expect(workspaceStorage.getItem(RECENT_SEARCHES_KEY)).toBeNull();
     expect(loadRecentSearches()).toEqual([]);
   });
 });
@@ -280,7 +285,7 @@ describe("sidebar memory", () => {
     );
     const first = render(ui);
     await user.click(screen.getByRole("button", { name: "Expand tag work" }));
-    expect(parseOpenTagPaths(localStorage.getItem(OPEN_TAGS_KEY))).toEqual(["work"]);
+    expect(parseOpenTagPaths(workspaceStorage.getItem(OPEN_TAGS_KEY))).toEqual(["work"]);
     first.unmount();
     render(ui);
     expect(screen.getByRole("button", { name: "Collapse tag work" }).getAttribute("aria-expanded")).toBe("true");

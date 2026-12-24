@@ -170,6 +170,61 @@ describe("signing in while the upgrade is under way", () => {
     await expect(login("2468")).rejects.toMatchObject({ code: "INVALID_LOGIN" });
     expect(JSON.stringify(sent)).not.toMatch(/Passcode|2468/);
     await expect(login("2468", "previous")).resolves.toMatchObject({ mode: "migrating" });
+    expect(sent.filter(({ path }) => path === "/api/auth/login-proof")).toHaveLength(3);
+    expect(sent.filter(({ path }) => path === "/api/auth/login")).toHaveLength(1);
+  }, 60_000);
+
+  it("can resume after a 32-character hex passcode signed in, even though it also looks like a recovery code", async () => {
+    oldMemos(1);
+    const passcode = "abCD1234".repeat(4);
+    const job = await beginUpgrade("2468", passcode, newRecoveryCode());
+    before = (path) => (path === "/api/e2ee/complete" ? Promise.reject(new TypeError("offline")) : undefined);
+    await expect(runUpgrade(job)).rejects.toMatchObject({ status: 0 });
+    before = null;
+    await expect(login(passcode)).resolves.toEqual({ mode: "migrating" });
+    const state = await getUpgradeState();
+    expect(state.sealed.memos).toBe(1);
+    await runUpgrade(await resumeUpgrade(state.keys!, passcode));
+    expect(await texts()).toEqual(["text 0"]);
+  }, 60_000);
+
+  it.each([{ mode: "active", kdf: null }, { mode: "legacy", kdf: {} }, { needsSetup: false }])(
+    "never sends a passcode on ambiguous status %j",
+    async (status) => {
+      const fetch = vi.fn(async () => Response.json(status));
+      vi.stubGlobal("fetch", fetch);
+      await expect(login("My-New-Passcode")).rejects.toMatchObject({ code: "CLIENT_OUTDATED" });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    }
+  );
+});
+
+describe("pinned tags during an upgrade", () => {
+  it("resumes after staging a page, keeps the old pins until the last step and finishes a set over 1 MB", async () => {
+    oldMemos(1);
+    const paths = Array.from({ length: 3_500 }, (_, i) => "abc".repeat(40) + i);
+    const insert = sqlite.prepare("INSERT INTO tag_meta (path, pinned_at, updated_at, seq) VALUES (?, ?, ?, 1)");
+    for (const path of paths) insert.run([path, DATE, DATE]);
+    insert.free();
+    const job = await beginUpgrade("2468", "Brand-New-Passcode", newRecoveryCode());
+    let pages = 0;
+    before = (path) => {
+      if (path === "/api/e2ee/complete" && ++pages === 2) return Promise.reject(new Error("closed tab"));
+      return undefined;
+    };
+    await expect(runUpgrade(job)).rejects.toThrow("closed tab");
+    expect((await getUpgradeState()).mode).toBe("migrating");
+    expect(sqlite.exec("SELECT count(*) FROM tag_meta WHERE sealed_path IS NULL")[0].values[0][0]).toBe(paths.length);
+    expect(sqlite.exec("SELECT count(*) FROM app_settings WHERE key GLOB 'e2ee-tags:*'")[0].values[0][0]).toBe(1);
+
+    before = null;
+    sent = [];
+    await runUpgrade(await resumeUpgrade((await getUpgradeState()).keys!, "Brand-New-Passcode"));
+    const sizes = sent.filter(({ path }) => path === "/api/e2ee/complete").map(({ body }) => body.length);
+    expect(Math.max(...sizes)).toBeLessThan(1_000_000);
+    expect(sizes.reduce((sum, n) => sum + n, 0)).toBeGreaterThan(1_000_000);
+    expect(sqlite.exec("SELECT count(*) FROM app_settings WHERE key GLOB 'e2ee-tags:*'")[0].values[0][0]).toBe(0);
+    expect((await bootstrap()).tags.map(({ path }) => path).sort()).toEqual(paths.sort());
   }, 60_000);
 });
 

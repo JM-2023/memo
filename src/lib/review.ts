@@ -1,3 +1,5 @@
+import { workspaceStorage } from "./workspaceStorage";
+
 // Daily review — a per-day sample of the notebook, computed entirely on the
 // client. The whole corpus is already local (bootstrap + sync keep every memo
 // in memory), so the server never takes part: the first visit of a local day
@@ -108,7 +110,7 @@ export function parseReviewSettings(json: string | null): ReviewSettings {
 
 export function loadReviewSettings(): ReviewSettings {
   try {
-    return parseReviewSettings(localStorage.getItem(SETTINGS_KEY));
+    return parseReviewSettings(workspaceStorage.getItem(SETTINGS_KEY));
   } catch {
     return normalizeSettings({});
   }
@@ -116,7 +118,7 @@ export function loadReviewSettings(): ReviewSettings {
 
 export function persistReviewSettings(settings: ReviewSettings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    workspaceStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
   } catch {
     // Storage full or blocked — the in-memory settings still drive the session.
   }
@@ -398,7 +400,7 @@ export function parseReviewDay(json: string | null): ReviewDay | null {
 
 export function loadReviewDay(): ReviewDay | null {
   try {
-    return parseReviewDay(localStorage.getItem(DAY_KEY));
+    return parseReviewDay(workspaceStorage.getItem(DAY_KEY));
   } catch {
     return null;
   }
@@ -406,7 +408,7 @@ export function loadReviewDay(): ReviewDay | null {
 
 export function persistReviewDay(day: ReviewDay): void {
   try {
-    localStorage.setItem(DAY_KEY, JSON.stringify(day));
+    workspaceStorage.setItem(DAY_KEY, JSON.stringify(day));
   } catch {
     // Storage blocked — the batch simply regenerates on the next visit.
   }
@@ -414,7 +416,7 @@ export function persistReviewDay(day: ReviewDay): void {
 
 export function clearReviewDay(): void {
   try {
-    localStorage.removeItem(DAY_KEY);
+    workspaceStorage.removeItem(DAY_KEY);
   } catch {
     // Ignore: an unreadable record fails parseReviewDay and regenerates anyway.
   }
@@ -452,7 +454,7 @@ export function parseReviewSeen(json: string | null): ReviewSeen {
 
 export function loadReviewSeen(): ReviewSeen {
   try {
-    return parseReviewSeen(localStorage.getItem(SEEN_KEY));
+    return parseReviewSeen(workspaceStorage.getItem(SEEN_KEY));
   } catch {
     return NO_REVIEW_SEEN;
   }
@@ -466,7 +468,7 @@ export function withReviewSeen(seen: ReviewSeen, day: string, id: string): Revie
 
 export function persistReviewSeen(seen: ReviewSeen): void {
   try {
-    localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+    workspaceStorage.setItem(SEEN_KEY, JSON.stringify(seen));
   } catch {
     // Storage blocked — the cards simply count as unseen on the next visit.
   }
@@ -484,7 +486,7 @@ export function parseReviewHidden(json: string | null): string[] {
 
 export function loadReviewHidden(): string[] {
   try {
-    return parseReviewHidden(localStorage.getItem(HIDDEN_KEY));
+    return parseReviewHidden(workspaceStorage.getItem(HIDDEN_KEY));
   } catch {
     return [];
   }
@@ -492,8 +494,8 @@ export function loadReviewHidden(): string[] {
 
 export function persistReviewHidden(ids: readonly string[]): void {
   try {
-    if (ids.length === 0) localStorage.removeItem(HIDDEN_KEY);
-    else localStorage.setItem(HIDDEN_KEY, JSON.stringify(parseIdList(ids, HIDDEN_MAX)));
+    if (ids.length === 0) workspaceStorage.removeItem(HIDDEN_KEY);
+    else workspaceStorage.setItem(HIDDEN_KEY, JSON.stringify(parseIdList(ids, HIDDEN_MAX)));
   } catch {
     // Storage blocked — the list still holds for this session.
   }

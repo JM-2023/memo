@@ -143,7 +143,7 @@ async function respond(box: Sandbox, request: Request, waitUntil: (promise: Prom
   const response = await answer(box.env, request, box.signedIn, waitUntil);
   if (response.ok) {
     const before = box.signedIn;
-    if (pathname === "/api/auth/login" || pathname === "/api/auth/setup") box.signedIn = true;
+    if (pathname === "/api/auth/login" || pathname === "/api/auth/login-proof" || pathname === "/api/auth/setup") box.signedIn = true;
     if (pathname === "/api/auth/logout") box.signedIn = false;
     if (box.signedIn !== before) dirty = true;
   }

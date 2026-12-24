@@ -14,7 +14,7 @@ import { ShimDatabase } from "../demo/d1";
 import type { AppEnv } from "../functions/api/_utils/types";
 import { AgentNotebook, serverUrl } from "../mcp/notebook";
 import { createServer } from "../mcp/server";
-import { accessKeyString, createAccessKey, forgetAccessKeys, listAccessKeys, pauseAccessKey, revokeAccessKey, syncAccessShares, updateAccessKey, type AccessKey } from "../src/lib/accessKeys";
+import { accessKeyString, carryTagRename, createAccessKey, forgetAccessKeys, listAccessKeys, pauseAccessKey, revokeAccessKey, syncAccessShares, updateAccessKey, type AccessKey } from "../src/lib/accessKeys";
 import { DEFAULT_POLICY, parseAccessKey, type AccessPolicy } from "../src/lib/accessPolicy";
 import { bootstrap, createMemo, setupPassword, updateMemo } from "../src/lib/api";
 import { newRecoveryCode } from "../src/lib/e2ee";
@@ -56,7 +56,11 @@ beforeEach(async () => {
     memos: () => memos,
     tags: () => [],
     complete: () => true,
-    refresh: async () => undefined
+    refresh: async () => {
+      const page = await bootstrap();
+      memos = page.memos;
+      return { cursor: page.cursor, syncEpoch: page.syncEpoch };
+    }
   });
 });
 
@@ -306,6 +310,27 @@ describe("a key for everything", () => {
 });
 
 describe("edits and lost answers", () => {
+  it("does not append twice when the owner changes the memo after an edit whose reply was lost", async () => {
+    await write("m", "list:");
+    const { ai } = await grant({ read: "all", edit: "readable" });
+    let puts = 0;
+    intercept = (path, method, forward) => {
+      if (method !== "PUT" || path !== "/api/agent/memos/m" || ++puts > 1) return null;
+      return (async () => {
+        await forward();
+        await appSettles();
+        await rewrite("m", "renamed list:\none");
+        throw new TypeError("connection reset");
+      })();
+    };
+    const result = await ai.call("edit_memo", { id: "m", append: "one" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("may already have been saved");
+    expect(puts).toBe(2); // Only the retry at the same sequence.
+    expect((await appSettles())[0].content).toBe("renamed list:\none");
+    expect((await listAccessKeys())[0].writesToday).toBe(1);
+  });
+
   it("makes an edit once when the answer is lost, and again on newer text after a conflict", async () => {
     await write("m", "list:");
     const { ai } = await grant({ read: "all", edit: "readable" });
@@ -347,6 +372,21 @@ describe("edits and lost answers", () => {
 });
 
 describe("a tag that changes across the notebook", () => {
+  it("keeps the original tag rules when another device uses the destination after the last pull", async () => {
+    await write("old", "report #work");
+    const { ai, key } = await grant({ read: "tags", tags: ["work"] });
+    const { cursor, syncEpoch } = await bootstrap();
+    await write("new", "already here #home");
+    await expect(carryTagRename("work", "home", false, { cursor, syncEpoch })).rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    expect((await listAccessKeys())[0]).toMatchObject({ rev: key.rev, shared: 1, policy: { tags: ["work"] } });
+    await appSettles();
+    expect(await seen(ai)).toEqual(["old"]);
+    const current = await bootstrap();
+    await expect(carryTagRename("work", "other", false, { cursor: current.cursor, syncEpoch: "different" })).rejects.toMatchObject({ status: 409 });
+    await carryTagRename("work", "other", false, { cursor: current.cursor, syncEpoch });
+    expect((await listAccessKeys())[0]).toMatchObject({ rev: key.rev + 1, shared: 0, policy: { tags: ["other"] } });
+  });
+
   it("keeps hidden memos hidden through a rename, a rename cut short, and its undo", async () => {
     for (let index = 0; index < 32; index += 1) await write(`s${index}`, `secret ${index} #private/diary`);
     await write("open", "hello #work");
@@ -400,6 +440,28 @@ describe("a tag that changes across the notebook", () => {
     expect(await seen(ai)).toEqual([]);
   });
 
+  it("keeps a newly synced target outside the assistant's readable tags and omits Undo", async () => {
+    await write("w", "report #work");
+    const { ai, key } = await grant({ read: "tags", tags: ["work"] });
+    await write("later", "private #home/diary");
+    expect(memos.map(({ id }) => id)).not.toContain("later");
+    const result = await renameTag("work", "home");
+    expect(result.merged).toBe(true);
+    expect(result.undo).toBeUndefined();
+    await appSettles();
+    expect(await seen(ai)).toEqual([]);
+    expect((await listAccessKeys()).find(({ id }) => id === key.id)?.policy.tags).toEqual(["work"]);
+  });
+
+  it("leaves tags in place when an access rule could not be opened", async () => {
+    await write("one", "memo #private");
+    await grant({ read: "all", exclude: ["private"] });
+    sqlite.run("UPDATE access_keys SET owner_record = 'unreadable'");
+    await expect(renameTag("private", "other")).rejects.toMatchObject({ code: "TAG_ACCESS_UNREADABLE" });
+    await expect(removeTag("private")).rejects.toMatchObject({ code: "TAG_ACCESS_UNREADABLE" });
+    expect((await bootstrap()).memos[0].content).toBe("memo #private");
+  });
+
   it("asks before removing a tag that keeps memos from an assistant", async () => {
     await write("s", "secret #private/diary");
     const { ai } = await grant({ read: "all", exclude: ["private"] }, "Desk");
@@ -416,6 +478,20 @@ describe("a tag that changes across the notebook", () => {
 });
 
 describe("the owner's say", () => {
+  it("keeps a renamed tag private when a form opened earlier saves only the key's name", async () => {
+    await write("open", "normal memo");
+    await write("s", "secret #private");
+    const { key, ai } = await grant({ read: "all", exclude: ["private"] });
+    await renameTag("private", "personal");
+    await appSettles();
+    await expect(updateAccessKey(key, "New name", key.policy)).rejects.toMatchObject({ code: "VERSION_CONFLICT", status: 409 });
+    const [current] = await listAccessKeys();
+    expect(current).toMatchObject({ rev: key.rev + 1, name: key.name, policy: { exclude: ["personal", "private"] }, shared: 1 });
+    expect(await seen(ai)).toEqual(["open"]);
+    await appSettles();
+    expect(await seen(ai)).toEqual(["open"]);
+  });
+
   it("pauses, resumes and revokes at once", async () => {
     await write("m", "x");
     const { ai, key } = await grant({ read: "all" });

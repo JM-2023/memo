@@ -71,7 +71,17 @@ function Choices<T extends string>({ label, value, options, stacked = false, onC
   );
 }
 
+/** A tag still being typed participates in validation even before it becomes a chip. */
+function useTagInput() {
+  const ref = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const typed = text.trim().replace(/^#+/, "");
+  const invalid = text.trim() !== "" && !isValidTagPath(typed);
+  return { ref, text, setText, typed, invalid };
+}
+
 interface TagFieldProps {
+  input: ReturnType<typeof useTagInput>;
   label: string;
   placeholder: string;
   value: readonly string[];
@@ -82,15 +92,13 @@ interface TagFieldProps {
 }
 
 /** Tags picked from those in use, or typed: a tag may be named before the first memo carries it. */
-function TagField({ label, placeholder, value, knownTags, single = false, onChange }: TagFieldProps) {
+function TagField({ input, label, placeholder, value, knownTags, single = false, onChange }: TagFieldProps) {
   const { tr } = useI18n();
-  const [text, setText] = useState("");
+  const { ref, text, setText, typed, invalid } = input;
   /** The chips as they stood when a press took the focus away. */
   const [heldChips, setHeldChips] = useState<readonly string[] | null>(null);
   const pressedRef = useRef(false);
   const noteId = useId();
-  const typed = text.trim().replace(/^#+/, "");
-  const invalid = typed !== "" && !isValidTagPath(typed);
   const chips = heldChips ?? value;
   const choices = useMemo(() => {
     const query = typed.toLocaleLowerCase();
@@ -147,6 +155,7 @@ function TagField({ label, placeholder, value, knownTags, single = false, onChan
       <label className={`bulk-tag-field${invalid ? " is-error" : ""}`}>
         <Hash size={14} aria-hidden="true" />
         <input
+          ref={ref}
           value={text}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
@@ -240,6 +249,9 @@ export function AccessKeyForm({ initial, accessId, memos, knownTags, busy, submi
   const tagChoices = useMemo(() => withParents(knownTags), [knownTags]);
   const [name, setName] = useState(initial.name);
   const [policy, setPolicy] = useState(initial.policy);
+  const allowed = useTagInput();
+  const excluded = useTagInput();
+  const stamp = useTagInput();
   const [lifetime, setLifetime] = useState(initial.policy.expiresAt === null ? "never" : "kept");
   const [daily, setDaily] = useState(initial.policy.dailyWrites === null ? "" : String(initial.policy.dailyWrites));
   const [refused, setRefused] = useState(false);
@@ -257,13 +269,21 @@ export function AccessKeyForm({ initial, accessId, memos, knownTags, busy, submi
   const picks = policy.read === "tags" || policy.read === "all";
   const writes = policy.create || (reads && (policy.edit !== "none" || policy.trash !== "none"));
   const trimmed = name.trim();
-  const problem = policyProblem(policy);
+  const invalidInput = [policy.read === "tags" && allowed, picks && excluded, policy.create && stamp].find((field) => field && field.invalid);
+  // Include unfinished input even if a browser submits without blurring the
+  // field. Normalization also removes duplicates while a chip is appearing.
+  const rules = useMemo(() => normalizePolicy({
+    ...policy,
+    tags: allowed.typed ? [...policy.tags, allowed.typed] : policy.tags,
+    exclude: excluded.typed ? [...policy.exclude, excluded.typed] : policy.exclude,
+    stampTag: stamp.typed || policy.stampTag
+  }), [policy, allowed.typed, excluded.typed, stamp.typed]);
+  const problem = invalidInput ? "tag-invalid" : policyProblem(rules);
   const readable = useMemo(() => {
-    const rules = normalizePolicy(policy);
     let total = 0;
     for (const memo of memos) if (policyAllows(rules, accessId, memo, tagsOf(memo))) total += 1;
     return total;
-  }, [accessId, memos, policy]);
+  }, [accessId, memos, rules]);
 
   function chooseLifetime(value: string) {
     setLifetime(value);
@@ -275,9 +295,10 @@ export function AccessKeyForm({ initial, accessId, memos, knownTags, busy, submi
     if (!trimmed || problem) {
       setRefused(true);
       if (!trimmed) document.getElementById(nameId)?.focus();
+      else if (invalidInput) invalidInput.ref.current?.focus();
       return;
     }
-    onSubmit({ name: trimmed, policy: normalizePolicy(policy) });
+    onSubmit({ name: trimmed, policy: rules });
   }
 
   const scopes: { value: WriteRule; label: string }[] = [
@@ -332,6 +353,7 @@ export function AccessKeyForm({ initial, accessId, memos, knownTags, busy, submi
           />
           <Fold open={policy.read === "tags"}>
             <TagField
+              input={allowed}
               label={tr("Tags it can read", "可以读的标签")}
               placeholder={tr("Tags it can read, subtags included", "可以读的标签，包含子标签")}
               value={policy.tags}
@@ -342,6 +364,7 @@ export function AccessKeyForm({ initial, accessId, memos, knownTags, busy, submi
           <Fold open={picks}>
             <h4 className="access-subtitle">{tr("Never show it", "始终不给它看")}</h4>
             <TagField
+              input={excluded}
               label={tr("Tags it never sees", "始终不给它看的标签")}
               placeholder={tr("Tags that stay private", "需要保密的标签")}
               value={policy.exclude}
@@ -377,6 +400,7 @@ export function AccessKeyForm({ initial, accessId, memos, knownTags, busy, submi
           </Check>
           <Fold open={policy.create}>
             <TagField
+              input={stamp}
               single
               label={tr("Tag on every memo it adds", "给它写的笔记自动加上的标签")}
               placeholder={tr("Tag every memo it adds (optional)", "给它写的笔记自动加标签（可不填）")}

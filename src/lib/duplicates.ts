@@ -101,11 +101,14 @@ const newestFirst = (byId: ReadonlyMap<string, Memo>) => (a: string, b: string) 
  * one, nor a link group whose memos are all one same-text group.
  */
 export function groupDuplicates(memos: readonly Memo[], pairs: readonly SimilarPair[] | null = null): DuplicateGroup[] {
-  const byId = new Map(memos.map((memo) => [memo.id, memo]));
+  // Unreadable memos share one placeholder. Neither it nor a stale pair
+  // from an earlier index says anything about their actual contents.
+  const byId = new Map<string, Memo>();
+  for (const memo of memos) if (!memo.unreadable) byId.set(memo.id, memo);
   const order = newestFirst(byId);
 
   const byText = new Map<string, string[]>();
-  for (const memo of memos) {
+  for (const memo of byId.values()) {
     const key = textKey(memo);
     if (!key) continue;
     const ids = byText.get(key);
@@ -157,7 +160,7 @@ export function groupDuplicates(memos: readonly Memo[], pairs: readonly SimilarP
   }
 
   const byLink = new Map<string, { url: string; ids: string[] }>();
-  for (const memo of memos) {
+  for (const memo of byId.values()) {
     for (const [key, url] of linksOf(memo)) {
       const entry = byLink.get(key);
       if (entry) entry.ids.push(memo.id);

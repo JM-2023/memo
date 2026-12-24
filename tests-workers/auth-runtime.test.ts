@@ -17,6 +17,7 @@ import { onRequest as middleware } from "../functions/_middleware";
 import type { AppEnv } from "../functions/api/_utils/types";
 import { onRequestPost as changePassword } from "../functions/api/auth/change-password";
 import { onRequestPost as login } from "../functions/api/auth/login";
+import { onRequestPost as loginProof } from "../functions/api/auth/login-proof";
 import { onRequestPost as logout } from "../functions/api/auth/logout";
 import { onRequestPost as recover } from "../functions/api/auth/recover";
 import { onRequestPost as replaceRecoveryCode } from "../functions/api/auth/recovery-code";
@@ -328,6 +329,24 @@ describe("session lifetime and revocation", () => {
 });
 
 describe("signing in without sending the passcode", () => {
+  it("accepts proofs on the dedicated route and refuses an old page before decoding its password", async () => {
+    const { setup } = await signedInNotebook();
+    const proof = { proof: setup.proof };
+    expect((await call(loginProof, "/api/auth/login-proof", { body: proof })).status).toBe(200);
+    expect((await call(loginProof, "/api/auth/login-proof", { body: { ...proof, password: "old" } })).status).toBe(400);
+    const body = JSON.stringify({ password: "old" });
+    const old = new Request("https://memo.example/api/auth/login", {
+      method: "POST",
+      headers: { "content-length": String(body.length) },
+      body
+    });
+    expect((await login(context(old))).status).toBe(400);
+    expect(old.bodyUsed).toBe(false);
+    // A same-length password envelope must not be accepted as a proof.
+    const password = "a".repeat(JSON.stringify(proof).length - JSON.stringify({ password: "" }).length);
+    await expect((await call(login, "/api/auth/login", { body: { password } })).json()).resolves.toMatchObject({ code: "CLIENT_OUTDATED" });
+  });
+
   it("answers a proof with the sealed notebook key, and nothing else", async () => {
     const notebook = await signedInNotebook();
     const response = await call(login, "/api/auth/login", { body: { proof: notebook.setup.proof } });

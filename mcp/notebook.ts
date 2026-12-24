@@ -27,7 +27,7 @@ const TIMEOUT_MS = 30_000;
 const FETCH_IDS = 200;
 /** Batches of memo text on their way at once, on a first read. */
 const PARALLEL = 4;
-/** Tries for a request that never got an answer: every write is safe to send again. */
+/** Retries send the identical write, including its original id or expected sequence. */
 const TRIES = 3;
 
 /** Something the assistant should be told in these words. */
@@ -49,6 +49,12 @@ export interface OpenedMemo extends Memo {
 interface Held {
   memo: OpenedMemo;
   key: Promise<CryptoKey>;
+}
+
+interface RequestOptions {
+  method?: string;
+  body?: unknown;
+  onLostReply?: () => void;
 }
 
 export interface Session {
@@ -96,7 +102,7 @@ export class AgentNotebook {
 
   // ---- Requests ----
 
-  private async send(path: string, init: { method?: string; body?: unknown } = {}): Promise<Response> {
+  private async send(path: string, init: RequestOptions = {}): Promise<Response> {
     const { token } = await this.secret;
     const method = init.method ?? (init.body === undefined ? "GET" : "POST");
     let response: Response | null = null;
@@ -111,6 +117,7 @@ export class AgentNotebook {
           signal: AbortSignal.timeout(TIMEOUT_MS)
         });
       } catch {
+        init.onLostReply?.();
         if (attempt >= TRIES) throw new MemoError(`Could not reach the notebook at ${this.origin}. Check the connection and try again.`, "UNREACHABLE");
         await new Promise((resolve) => setTimeout(resolve, 400 * attempt));
       }
@@ -124,8 +131,14 @@ export class AgentNotebook {
     throw new MemoError(ANSWERS[code] ?? answer.error ?? `The notebook answered with an error (${response.status}).`, code);
   }
 
-  private async json<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
-    return (await this.send(path, init)).json() as Promise<T>;
+  private async json<T>(path: string, init?: RequestOptions): Promise<T> {
+    const response = await this.send(path, init);
+    try {
+      return (await response.json()) as T;
+    } catch (cause) {
+      init?.onLostReply?.();
+      throw cause;
+    }
   }
 
   // ---- What this key may do ----
@@ -253,9 +266,8 @@ export class AgentNotebook {
   }
 
   /**
-   * Changes a memo's text; when it changed meanwhile, `change` is made once
-   * more on the newer one. An edit whose answer was lost comes back as such a
-   * conflict, with the text already as intended.
+   * Reapply a change on a newer version only after a definite conflict. A
+   * lost answer can also mean the edit was saved and then edited again.
    */
   async edit(session: Session, id: string, change: (content: string) => string): Promise<string> {
     let intended: string | null = null;
@@ -269,10 +281,17 @@ export class AgentNotebook {
         throw new MemoError("This edit would remove the tag that lets this access key read the memo. Keep the tag.");
       }
       intended = next;
+      const body = { expectedSeq: memo.seq, content: await sealMemoText(await key, id, next) };
+      let lostReply = false;
       try {
-        await this.json(`/api/agent/memos/${id}`, { method: "PUT", body: { expectedSeq: memo.seq, content: await sealMemoText(await key, id, next) } });
+        await this.json(`/api/agent/memos/${id}`, { method: "PUT", body, onLostReply: () => (lostReply = true) });
         return next;
       } catch (cause) {
+        if (lostReply) {
+          const current = await this.current(session).catch(() => null);
+          if (current?.get(id)?.memo.content === next) return next;
+          throw new MemoError("The edit may already have been saved. Read the memo and check the changes before trying again.", "EDIT_UNCONFIRMED");
+        }
         if (!(cause instanceof MemoError) || cause.code !== "VERSION_CONFLICT" || attempt > 1) throw cause;
       }
     }

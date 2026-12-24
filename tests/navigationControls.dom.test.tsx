@@ -369,17 +369,29 @@ describe("tag tree keyboard", () => {
     { name: "life", path: "life", count: 2, children: [] }
   ];
 
-  function renderTree(nodes = tree) {
+  function renderTree(nodes = tree, pinnedTags = new Map<string, string>()) {
     // The tree's FLIP pass reads running animations.
     Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [] });
     return render(
       <Providers>
-        <TagTree tree={nodes} activeTag={null} pinnedTags={new Map()} onPickTag={vi.fn()} onPinTag={vi.fn()} onRenameTag={vi.fn()} onRemoveTag={vi.fn()} />
+        <TagTree tree={nodes} activeTag={null} pinnedTags={pinnedTags} onPickTag={vi.fn()} onPinTag={vi.fn()} onRenameTag={vi.fn()} onRemoveTag={vi.fn()} />
       </Providers>
     );
   }
 
   const label = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name},`) });
+
+  it("disables new pins over the byte limit while keeping Unpin available", async () => {
+    const name = "界".repeat(43);
+    const nodes = [{ name, path: name, count: 1, children: [] }];
+    const first = renderTree(nodes);
+    fireEvent.keyDown(label(name), { key: "F10", shiftKey: true });
+    expect((await screen.findByRole("menuitem", { name: "Pin tag" }) as HTMLButtonElement).disabled).toBe(true);
+    first.unmount();
+    renderTree(nodes, new Map([[name, "2026-07-16T00:00:00.000Z"]]));
+    fireEvent.keyDown(label(name), { key: "F10", shiftKey: true });
+    expect((await screen.findByRole("menuitem", { name: "Unpin" }) as HTMLButtonElement).disabled).toBe(false);
+  });
 
   it("is one tab stop that arrows walk, unfold and fold", () => {
     renderTree();

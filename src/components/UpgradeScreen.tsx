@@ -1,10 +1,11 @@
 import { Download, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { AuthRequiredError, login, type PasscodeKind } from "../lib/api";
+import { AuthRequiredError, login, type PasscodeKind, type UnrestorableMemos } from "../lib/api";
 import { dateKey } from "../lib/dates";
 import { downloadBlob } from "../lib/download";
 import { newRecoveryCode } from "../lib/e2ee";
 import { useI18n } from "../lib/i18n";
+import { MAX_CONTENT_CHARS } from "../lib/memoRules";
 import { passcodeIssueText, passcodeRuleText } from "../lib/passcodeCopy";
 import { passcodeIssue } from "../lib/passcodeRules";
 import { ApiError } from "../lib/request";
@@ -41,6 +42,7 @@ export function UpgradeScreen({ signedInWith, onDone, onAuthLost }: UpgradeScree
   const [recoveryCode, setRecoveryCode] = useState("");
   const [done, setDone] = useState(0);
   const [backup, setBackup] = useState<{ done: number; total: number } | null>(null);
+  const [unrestorable, setUnrestorable] = useState<UnrestorableMemos | null>(null);
   const jobRef = useRef<UpgradeJob | null>(null);
   /** The new passcode, if that is what signed in: good for carrying on without asking again. */
   const offeredRef = useRef(signedInWith?.kind === "notebook" ? signedInWith.passcode : null);
@@ -110,7 +112,8 @@ export function UpgradeScreen({ signedInWith, onDone, onAuthLost }: UpgradeScree
     setError(null);
     void run(
       async () => {
-        const blob = await backupBeforeUpgrade((finished, total) => setBackup({ done: finished, total }));
+        setUnrestorable(null);
+        const blob = await backupBeforeUpgrade((finished, total) => setBackup({ done: finished, total }), setUnrestorable);
         downloadBlob(blob, `memo-backup-${dateKey(new Date())}.json`);
       },
       (cause) => overtaken(cause) || refuse(cause, "Couldn’t export the backup.", "导出备份失败")
@@ -233,6 +236,10 @@ export function UpgradeScreen({ signedInWith, onDone, onAuthLost }: UpgradeScree
     "You’ll choose a new passcode and get a recovery code. If you lose both, nobody can open your memos.",
     "你需要设置一个新密码，并保存一个恢复码。两者都丢失后，任何人都无法打开你的笔记。"
   );
+  const closeOldPages = tr(
+    "Save any drafts and close old MEMO tabs on every device. Old pages send the password you enter to the server. Reopen MEMO before signing in again.",
+    "请先保存草稿，关闭所有设备上的旧版 MEMO 页面。旧页面会把输入的密码发给服务器。下次登录前请重新打开 MEMO。"
+  );
 
   // A fresh deployment starts here too, under the passcode it was deployed with.
   if (step === "intro" && total === 0) {
@@ -244,6 +251,7 @@ export function UpgradeScreen({ signedInWith, onDone, onAuthLost }: UpgradeScree
         line={tr("Your devices will encrypt every memo, so the server can never read them.", "笔记会先在你的设备上加密，服务器始终无法读取。")}
       >
         <ul className="auth-points">
+          <li>{closeOldPages}</li>
           <li>{loseBoth}</li>
           <li>{tr("The passcode you just entered stops working after this.", "设置完成后，刚才输入的密码不再有效。")}</li>
         </ul>
@@ -268,10 +276,18 @@ export function UpgradeScreen({ signedInWith, onDone, onAuthLost }: UpgradeScree
         }
       >
         <ul className="auth-points">
+          <li>{closeOldPages}</li>
           <li>{loseBoth}</li>
-          <li>{tr("Your other devices sign in again with the new passcode.", "其他设备需要用新密码重新登录。")}</li>
           <li>{tr("It can’t be undone, so save a backup first. The backup file is not encrypted.", "加密后无法撤销，建议先保存备份。备份文件本身没有加密。")}</li>
         </ul>
+        {unrestorable ? (
+          <p className="auth-note" role="alert" style={{ overflowWrap: "anywhere" }}>
+            {tr(
+              `The backup includes ${count(unrestorable.count, "memo")} that can’t be imported as saved. They’re empty or over ${formatNumber(MAX_CONTENT_CHARS)} characters. Keep this file and edit a copy before importing. Affected IDs include ${unrestorable.ids.join(", ")}.`,
+              `备份中有 ${count(unrestorable.count, "memo")}为空或超过 ${formatNumber(MAX_CONTENT_CHARS)} 字，无法原样导入。请保留原文件，导入前先编辑副本。涉及的笔记 ID 包括 ${unrestorable.ids.join("、")}。`
+            )}
+          </p>
+        ) : null}
         <div className="auth-actions">
           <button type="button" className={`ghost-button${busy ? " is-busy" : ""}`} disabled={busy} onClick={saveBackup}>
             {busy ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Download size={14} aria-hidden="true" />}

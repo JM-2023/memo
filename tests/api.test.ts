@@ -312,7 +312,7 @@ describe("memo changes", () => {
       memos: () => memos,
       tags: () => [],
       complete: () => true,
-      refresh: async () => undefined
+      refresh: async () => ({ cursor: 1, syncEpoch: "test" })
     });
   }
   afterEach(() => connectNotebook(null));

@@ -11,7 +11,39 @@ interface LoginBody {
   password?: unknown;
 }
 
-export async function onRequestPost(context: AppContext): Promise<Response> {
+// 3.0.0 and 2.x use the same URL and headers. Only accept the exact 3.0.0
+// proof envelope here once encryption is active. Reject other declared sizes
+// before opening the body, and stop at the first unexpected byte otherwise.
+// An old page can still *send* a password. No server check can undo that.
+async function compatibleProof(request: Request): Promise<LoginBody | null> {
+  const prefix = '{"proof":"';
+  const proofEnd = prefix.length + 43;
+  const size = proofEnd + 2;
+  const length = request.headers.get("content-length");
+  if ((length !== null && Number(length) !== size) || !request.body) return null;
+  const reader = request.body.getReader();
+  let offset = 0;
+  let proof = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return offset === size ? { proof } : null;
+    for (const byte of value) {
+      if (offset >= prefix.length && offset < proofEnd) {
+        proof += String.fromCharCode(byte);
+      } else if (byte !== (offset < prefix.length ? prefix.charCodeAt(offset) : '"}'.charCodeAt(offset - proofEnd))) {
+        await reader.cancel();
+        return null;
+      }
+      offset += 1;
+    }
+  }
+}
+
+export function onRequestPost(context: AppContext): Promise<Response> {
+  return signIn(context, false);
+}
+
+export async function signIn(context: AppContext, proofOnly: boolean): Promise<Response> {
   const originError = requireSameOrigin(context.request);
   if (originError) return originError;
 
@@ -22,21 +54,23 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
     return serverMisconfigured();
   }
 
-  const body = await readJson<LoginBody>(context.request, 20_000).catch(() => null);
-  if (!body) {
-    return apiError(400, "INVALID_REQUEST_BODY", "Invalid request body");
-  }
   try {
     // Hash and generation come from the same row read. A concurrent passcode
     // change can only make this cookie stale; it cannot promote the verified
     // old passcode into a cookie carrying the new generation.
     const state = await configuredAuthState(context.env);
     const e2ee = state ? await readE2ee(context.env) : null;
+    const compatibility = !proofOnly && e2ee?.status === "active";
+    const body = compatibility
+      ? await compatibleProof(context.request).catch(() => null)
+      : await readJson<LoginBody>(context.request, proofOnly ? 256 : 20_000).catch(() => null);
+    if (compatibility && !body) {
+      return apiError(400, "CLIENT_OUTDATED", "This notebook is now end-to-end encrypted. Reload the page to sign in.");
+    }
+    if (!body || (proofOnly && (body.proof === undefined || body.password !== undefined))) {
+      return apiError(400, "INVALID_REQUEST_BODY", "Invalid request body");
+    }
     if (e2ee?.status === "active") {
-      // A page from before the upgrade: refuse without looking at what it sent.
-      if (body.proof === undefined) {
-        return apiError(400, "CLIENT_OUTDATED", "This notebook is now end-to-end encrypted. Reload the page to sign in.");
-      }
       if (!state || !(await verifyProof(body.proof, state.passwordHash))) {
         return apiError(401, "INVALID_LOGIN", "Invalid login");
       }
@@ -54,7 +88,7 @@ export async function onRequestPost(context: AppContext): Promise<Response> {
         { headers: { "Set-Cookie": await createSessionCookie(context.env, state.sessionGeneration) } }
       );
     }
-    if (!state || !(await verifyPassword(String(body.password ?? ""), state.passwordHash))) {
+    if (proofOnly || !state || !(await verifyPassword(String(body.password ?? ""), state.passwordHash))) {
       return apiError(401, "INVALID_LOGIN", "Invalid login");
     }
     return json(

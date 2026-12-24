@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { workspaceSession } from "./workspaceSession";
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -9,6 +11,8 @@ import { TipProvider } from "../src/components/Tip";
 import { LanguageProvider } from "../src/lib/i18n";
 import { isLayerState } from "../src/lib/navHistory";
 import type { Memo } from "../src/lib/types";
+
+workspaceSession();
 
 const mocks = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),

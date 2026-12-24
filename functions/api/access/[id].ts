@@ -8,9 +8,8 @@ function notFound(): Response {
 }
 
 /**
- * Change a key in place, `{ paused }` or `{ rules, record, bundle }`: the
- * assistant keeps the key it was configured with and picks the change up on
- * its next call.
+ * Change a key in place at the version the owner saw, with `expectedRev`
+ * and either `paused` or `rules, record, bundle`.
  */
 export async function onRequestPut(context: AppContext): Promise<Response> {
   const originError = requireSameOrigin(context.request);
@@ -20,17 +19,34 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
 
   const id = String(context.params.id ?? "");
   const body = await readJson<Record<string, unknown>>(context.request, 100_000).catch(() => null);
-  if (!body) return apiError(400, "INVALID_REQUEST_BODY", "Invalid request body");
+  const expectedRev = body?.expectedRev;
+  if (!body || typeof expectedRev !== "number" || !Number.isSafeInteger(expectedRev) || expectedRev < 1) {
+    return apiError(400, "INVALID_REQUEST_BODY", "The access key version is required.");
+  }
+  let guard = "id = ? AND rev = ?";
+  const bindings: (number | string)[] = [id, expectedRev];
+  // A tag rename decides whether the destination is unused from the pulled
+  // notebook. A new memo since that pull could change a rename into a merge.
+  if (body.snapshot !== undefined) {
+    const snapshot = body.snapshot as { cursor?: unknown; syncEpoch?: unknown } | null;
+    const cursor = snapshot?.cursor;
+    const epoch = snapshot?.syncEpoch;
+    if (typeof cursor !== "number" || !Number.isSafeInteger(cursor) || cursor < 0 || typeof epoch !== "string" || !epoch) {
+      return apiError(400, "INVALID_REQUEST_BODY", "Invalid notebook snapshot.");
+    }
+    guard += " AND EXISTS (SELECT 1 FROM sync_counter WHERE id = 1 AND n = ? AND sync_epoch = ?)";
+    bindings.push(cursor, epoch);
+  }
   const db = context.env.DB;
   const now = nowIso();
-  const count = db.prepare("SELECT COUNT(*) AS shared FROM access_shares WHERE access_id = ?").bind(id);
+  const count = db.prepare("SELECT (SELECT COUNT(*) FROM access_shares WHERE access_id = access_keys.id) AS shared FROM access_keys WHERE id = ?").bind(id);
 
   let update: D1PreparedStatement[];
   if (typeof body.paused === "boolean" && body.rules === undefined) {
     update = [
       db
-        .prepare(`UPDATE access_keys SET paused = ?, rev = rev + 1, updated_at = ? WHERE id = ? RETURNING ${ACCESS_COLUMNS}`)
-        .bind(Number(body.paused), now, id)
+        .prepare(`UPDATE access_keys SET paused = ?, rev = rev + 1, updated_at = ? WHERE ${guard} RETURNING ${ACCESS_COLUMNS}`)
+        .bind(Number(body.paused), now, ...bindings)
     ];
   } else {
     const rules = parseAccessRules(body.rules);
@@ -39,12 +55,15 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
       return apiError(400, "NOT_ENCRYPTED", "This server only stores data that was encrypted on the device.");
     }
     update = [
+      // In this transaction both statements test the same original revision.
+      // A stale edit must leave the new rules and all their shares intact.
+      db.prepare(`DELETE FROM access_shares WHERE access_id IN (SELECT id FROM access_keys WHERE ${guard})`).bind(...bindings),
       db
         .prepare(
           `UPDATE access_keys
            SET read_scope = ?, can_images = ?, can_create = ?, edit_scope = ?, trash_scope = ?, daily_writes = ?, expires_at = ?,
                owner_record = ?, bundle = ?, rev = rev + 1, updated_at = ?
-           WHERE id = ?
+           WHERE ${guard}
            RETURNING ${ACCESS_COLUMNS}`
         )
         .bind(
@@ -58,18 +77,16 @@ export async function onRequestPut(context: AppContext): Promise<Response> {
           body.record,
           body.bundle,
           now,
-          id
-        ),
-      // The device shares again what the new rules cover. Until it has, the
-      // key can read less than it should, never more.
-      db.prepare("DELETE FROM access_shares WHERE access_id = ?").bind(id)
+          ...bindings
+        )
     ];
   }
   const results = await db.batch([...update, count]);
-  const row = results[0]?.results?.[0] as unknown as AccessRow | undefined;
-  if (!row) return notFound();
-  const shared = Number((results[results.length - 1]?.results?.[0] as { shared?: unknown } | undefined)?.shared ?? 0);
-  return json({ key: shapeAccess(row, shared, now) });
+  const current = results[update.length]?.results?.[0] as { shared: number } | undefined;
+  if (!current) return notFound();
+  const row = results[update.length - 1]?.results?.[0] as unknown as AccessRow | undefined;
+  if (!row) return apiError(409, "VERSION_CONFLICT", "The access key or notebook changed. Review the latest settings and try again.");
+  return json({ key: shapeAccess(row, current.shared, now) });
 }
 
 /** Revoke. Its shares go with it (migration 0008's trigger). */

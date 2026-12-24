@@ -135,9 +135,11 @@ describe("an access key is its own way in", () => {
     const set = (body: unknown) => call(updateAccess, `/api/access/${access.id}`, { method: "PUT", cookie, params: { id: access.id }, body });
     const codeNow = async () => (await agent(agentSession, "/api/agent/session", access)).body.code;
     expect(await codeNow()).toBeUndefined();
-    await set({ paused: true });
+    expect((await set({ paused: true, expectedRev: access.rev })).status).toBe(200);
     expect(await codeNow()).toBe("ACCESS_KEY_PAUSED");
-    await set({ paused: false });
+    expect((await set({ paused: false, expectedRev: access.rev })).status).toBe(409);
+    expect(await codeNow()).toBe("ACCESS_KEY_PAUSED");
+    expect((await set({ paused: false, expectedRev: access.rev + 1 })).status).toBe(200);
     expect(await codeNow()).toBeUndefined();
     await env.DB.prepare("UPDATE access_keys SET expires_at = '2026-01-01T00:00:00.000Z' WHERE id = ?").bind(access.id).run();
     expect(await codeNow()).toBe("ACCESS_KEY_EXPIRED");
@@ -307,6 +309,7 @@ describe("only the memos the owner shared", () => {
       cookie,
       params: { id: access.id },
       body: {
+        expectedRev: access.rev,
         rules: { ...RULES, readScope: "listed" },
         record: await sealAccessRecord(notebook.keys, access.id, {}),
         bundle: await sealBundle(access.secret.open, access.id, { v: 1, name: "", policy: {}, inbox: "" })
@@ -318,6 +321,37 @@ describe("only the memos the owner shared", () => {
     expect(await readable(access)).toEqual([]);
     expect((await share(access, ["a"], [], access.rev + 1)).status).toBe(200);
     expect(await readable(access)).toEqual(["a"]);
+  });
+
+  it("rejects a stale or unversioned settings save without deleting the current shares", async () => {
+    await write("a", "a");
+    const access = await issue({ readScope: "listed" });
+    const { id } = access;
+    const record = await sealAccessRecord(notebook.keys, id, { name: "Current" });
+    const bundle = await sealBundle(access.secret.open, id, { v: 1, name: "Current", policy: {}, inbox: "" });
+    const save = (body: unknown) => call(updateAccess, `/api/access/${id}`, { method: "PUT", cookie, params: { id }, body });
+    const snapshot = await env.DB.prepare("SELECT n AS cursor, sync_epoch AS syncEpoch FROM sync_counter WHERE id = 1").first<{ cursor: number; syncEpoch: string }>();
+    if (!snapshot) throw new Error("Missing sync counter");
+    const latest = { rules: { ...RULES, readScope: "listed" }, record, bundle, expectedRev: access.rev, snapshot };
+    expect((await save(latest)).status).toBe(200);
+    expect((await share(access, ["a"], [], access.rev + 1)).status).toBe(200);
+
+    const obsolete = { rules: { ...RULES, readScope: "all" }, record: await sealAccessRecord(notebook.keys, id, { name: "Old" }), bundle };
+    expect((await save(obsolete)).status).toBe(400);
+    const stale = await save({ ...obsolete, expectedRev: access.rev });
+    expect(stale.status).toBe(409);
+    await expect(stale.json()).resolves.toMatchObject({ code: "VERSION_CONFLICT" });
+    const versioned = { ...obsolete, expectedRev: access.rev + 1 };
+    expect((await save({ ...versioned, snapshot: { cursor: snapshot.cursor } })).status).toBe(400);
+    expect((await save({ ...versioned, snapshot: { ...snapshot, syncEpoch: "different" } })).status).toBe(409);
+    await write("b", "another device wrote this");
+    expect((await save({ ...versioned, snapshot })).status).toBe(409);
+    await expect((await call(listAccess, "/api/access", { cookie })).json()).resolves.toMatchObject({
+      keys: [{ id, record, rev: access.rev + 1, readScope: "listed", shared: 1 }]
+    });
+    expect(await readable(access)).toEqual(["a"]);
+    await call(revoke, `/api/access/${id}`, { method: "DELETE", cookie, params: { id } });
+    expect((await save(latest)).status).toBe(404);
   });
 
   it("reads back its own memos and may change only those", async () => {

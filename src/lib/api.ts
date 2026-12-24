@@ -94,13 +94,19 @@ export type PasscodeKind = "notebook" | "previous";
  * is that old one.
  */
 export async function login(passcode: string, kind: PasscodeKind = "notebook"): Promise<{ mode: NotebookMode }> {
-  const { mode = "legacy", kdf } = await getAuthStatus();
-  if (!kdf || (mode === "migrating" && kind === "previous")) return post("/api/auth/login", { password: passcode });
+  const { mode, kdf } = await getAuthStatus();
+  if ((mode === "legacy" && kdf === null) || (mode === "migrating" && kdf && kind === "previous")) {
+    return post("/api/auth/login", { password: passcode });
+  }
+  // Missing or inconsistent status must never downgrade a proof to a passcode.
+  if (!kdf || (mode !== "active" && mode !== "migrating")) {
+    throw new ApiError("CLIENT_OUTDATED", 409, "Reload the page to sign in.");
+  }
   const unlock = await keysFromPasscode(passcode, kdf);
-  const sealed = await post<SealedNotebook & { mode: NotebookMode }>("/api/auth/login", { proof: unlock.proof });
-  if (sealed.mode === "migrating") return { mode };
+  const sealed = await post<SealedNotebook & { mode: NotebookMode }>("/api/auth/login-proof", { proof: unlock.proof });
+  if (sealed.mode === "migrating") return { mode: sealed.mode };
   await openVault(await unwrapNotebookKey(unlock.wrap, "passcode", sealed.wrappedKey), sealed.sealedInbox, sealed.cacheKey);
-  return { mode };
+  return { mode: sealed.mode };
 }
 
 /** Make a new notebook's keys here, and hand the server only the sealed half. */
@@ -111,33 +117,27 @@ export async function setupPassword(passcode: string, recoveryCode: string): Pro
 }
 
 interface CheckedPasscode {
-  passcode: string;
   unlock: UnlockKeys;
   wrappedKey: string;
 }
-
-/** The passcode last checked, so changing it right after does not derive it a second time. */
-let checked: CheckedPasscode | null = null;
 
 async function checkPasscode(passcode: string): Promise<CheckedPasscode> {
   const { kdf } = await getAuthStatus();
   if (!kdf) throw new AuthRequiredError();
   const unlock = await keysFromPasscode(passcode, kdf);
   const { wrappedKey } = await post<{ wrappedKey: string }>("/api/auth/verify", { proof: unlock.proof });
-  return { passcode, unlock, wrappedKey };
+  return { unlock, wrappedKey };
 }
 
 /** Check the current passcode of a signed-in session; changes nothing. */
 export async function verifyPasscode(passcode: string): Promise<{ ok: boolean }> {
-  checked = null;
-  checked = await checkPasscode(passcode);
+  await checkPasscode(passcode);
   return { ok: true };
 }
 
 /** Wrap the same notebook key with a new passcode; nothing in the notebook is encrypted again. */
 export async function changePassword(current: string, next: string): Promise<{ ok: boolean }> {
-  const { unlock, wrappedKey } = checked?.passcode === current ? checked : await checkPasscode(current);
-  checked = null;
+  const { unlock, wrappedKey } = await checkPasscode(current);
   const { sealedInbox } = openVaultOrThrow();
   const notebookKey = await unwrapNotebookKey(unlock.wrap, "passcode", wrappedKey);
   const record: PasscodeRecord = await passcodeRecord(next, notebookKey);
@@ -183,7 +183,6 @@ export async function prepareRecoveryCode(passcode: string): Promise<NewRecovery
 }
 
 export function logout(): Promise<{ ok: boolean }> {
-  checked = null;
   return post("/api/auth/logout", {});
 }
 

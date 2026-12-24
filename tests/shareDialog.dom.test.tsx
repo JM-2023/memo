@@ -84,6 +84,13 @@ afterEach(() => {
 });
 
 describe("share dialog", () => {
+  it("identifies a stored attachment for export before its preview is available", () => {
+    const image = { id: "photo", mime: "image/jpeg", width: 400, height: 200, bytes: 1234 };
+    const { view } = renderDialog({ memo: { ...memo, images: [image] } });
+    const tile = view.container.querySelector(".sc-img img");
+    expect(tile?.getAttribute("data-attachment-id")).toBe(image.id);
+  });
+
   it("renders the memo as a print card with real-element markers", () => {
     const { view } = renderDialog();
 

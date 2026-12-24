@@ -269,6 +269,16 @@ describe("linkKey", () => {
 });
 
 describe("groupDuplicates", () => {
+  it("excludes unreadable memos even when their placeholders match or an old index pairs them", () => {
+    const memos: Memo[] = [
+      { ...memoOf("a", "Could not open"), unreadable: true },
+      { ...memoOf("b", "Could not open"), unreadable: true },
+      memoOf("c", "Could not open"),
+      memoOf("d", "Could not open")
+    ];
+    expect(groupDuplicates(memos, [{ a: "a", b: "c", score: 1 }])).toEqual([{ reason: "same-text", ids: ["c", "d"] }]);
+  });
+
   it("groups identical text, semantic pairs and shared links, newest first", () => {
     const memos = [
       memoOf("t1", "Same  words\nhere", "2026-01-01T00:00:00.000Z"),

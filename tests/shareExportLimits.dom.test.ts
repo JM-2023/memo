@@ -7,11 +7,13 @@
 // card's own box and anything scrolled past its edge would be missing.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import * as imageCache from "../src/lib/imageCache";
 import { CODE_MIN_PX, fitWideBlocks } from "../src/lib/shareFit";
 import { MIN_EXPORT_SCALE, ShareImageTooLargeError, exportScaleFor, nodeToPngBlob } from "../src/lib/shareImage";
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 
@@ -43,6 +45,48 @@ describe("exportScaleFor", () => {
 });
 
 describe("nodeToPngBlob", () => {
+  it("embeds the decoded original while the tile is still waiting for its first preview", async () => {
+    const node = document.createElement("div");
+    node.innerHTML = '<img data-attachment-id="photo">';
+    const acquire = vi.spyOn(imageCache, "acquireImage").mockResolvedValue("blob:original");
+    const release = vi.spyOn(imageCache, "releaseImage").mockImplementation(() => undefined);
+    const decoded: string[] = [];
+    vi.stubGlobal("Image", class {
+      src = "";
+      naturalWidth = 0;
+      naturalHeight = 0;
+      async decode() {
+        decoded.push(this.src);
+        this.naturalWidth = this.naturalHeight = 1;
+      }
+    });
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage, getImageData: () => ({ data: [0, 0, 0, 255] })
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/jpeg;base64,AQID");
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((done) => done(new Blob(["png"])));
+
+    await nodeToPngBlob(node, { css: "" });
+    expect(acquire).toHaveBeenCalledWith("photo", "full");
+    expect(decoded[0]).toBe("blob:original");
+    expect(decodeURIComponent(decoded[1])).toContain('src="data:image/jpeg;base64,AQID"');
+    expect(release).toHaveBeenCalledWith("photo", "full", "blob:original");
+    expect(node.querySelector("img")?.hasAttribute("src")).toBe(false);
+  });
+
+  it("refuses a partial card and releases the original if decoding fails", async () => {
+    const node = document.createElement("div");
+    node.innerHTML = '<img data-attachment-id="photo" src="blob:preview">';
+    vi.spyOn(imageCache, "acquireImage").mockResolvedValue("blob:broken");
+    const release = vi.spyOn(imageCache, "releaseImage").mockImplementation(() => undefined);
+    vi.stubGlobal("Image", class {
+      async decode() { throw new Error("Decode failed"); }
+    });
+    await expect(nodeToPngBlob(node, { css: "" })).rejects.toThrow("Decode failed");
+    expect(release).toHaveBeenCalledWith("photo", "full", "blob:broken");
+  });
+
   it("throws a named error for a card no canvas can hold, before rasterizing", async () => {
     const node = document.createElement("div");
     vi.spyOn(node, "offsetWidth", "get").mockReturnValue(640);

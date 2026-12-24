@@ -191,9 +191,11 @@ import type { LightboxItem, Memo, SortKey, TagMeta } from "./lib/types";
 import { useSync } from "./lib/useSync";
 import { createFeedMotion, type Departure, type FeedIntent } from "./lib/feedMotion";
 import { downloadBlob } from "./lib/download";
+import type { RenameUndo } from "./lib/tagOps";
 import { connectNotebook } from "./lib/notebook";
 import { forgetAccessKeys, syncAccessShares } from "./lib/accessKeys";
-import { lockVault } from "./lib/vault";
+import { lockVault, openedVault } from "./lib/vault";
+import { refreshWorkspace, unlockWorkspace } from "./lib/workspaceStorage";
 import { withViewTransition } from "./lib/viewTransition";
 import { DEMO_MODE } from "./lib/demo";
 
@@ -1334,7 +1336,7 @@ export default function App() {
   const [revealTag, setRevealTag] = useState<{ path: string; keys: string } | null>(null);
   // Share of the server's scan finished while a rename runs (0–1).
   const [renameProgress, setRenameProgress] = useState<number | null>(null);
-  const tagRenameUndoRef = useRef<(from: string, to: string) => Promise<void>>(async () => undefined);
+  const tagRenameUndoRef = useRef<(from: string, to: string, undo: RenameUndo) => Promise<void>>(async () => undefined);
   const exportAgainRef = useRef<() => Promise<void>>(async () => undefined);
   const [dialogBusy, setDialogBusy] = useState(false);
   // Two-step Empty Trash: first click arms the button, second click fires.
@@ -1728,16 +1730,18 @@ export default function App() {
   // overwrite the whole list with its old copy. (A same-value write fires no
   // storage event, so the persist effect above cannot echo back and forth.)
   useEffect(() => {
-    function onStorage(event: StorageEvent) {
-      if (event.key === null || event.key === SAVED_FILTERS_KEY) setSavedFilters(loadSavedFilters());
-      if (event.key === null || event.key === REVIEW_SETTINGS_KEY) setReviewSettings(loadReviewSettings());
-      if (event.key === null || event.key === REVIEW_SEEN_KEY) setReviewSeen(loadReviewSeen());
-      if (event.key === null || event.key === REVIEW_HIDDEN_KEY) setReviewHidden(loadReviewHidden());
-      if (event.key === null || event.key === RECENT_SEARCHES_KEY) setRecentSearches(loadRecentSearches());
+    if (phase !== "ready") return;
+    async function onStorage(event: StorageEvent) {
+      const key = await refreshWorkspace(event.key);
+      if (key === null || key === SAVED_FILTERS_KEY) setSavedFilters(loadSavedFilters());
+      if (key === null || key === REVIEW_SETTINGS_KEY) setReviewSettings(loadReviewSettings());
+      if (key === null || key === REVIEW_SEEN_KEY) setReviewSeen(loadReviewSeen());
+      if (key === null || key === REVIEW_HIDDEN_KEY) setReviewHidden(loadReviewHidden());
+      if (key === null || key === RECENT_SEARCHES_KEY) setRecentSearches(loadRecentSearches());
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  }, [phase]);
 
   const applySyncChanges = useCallback((changed: readonly Memo[], purged: readonly PurgedMemo[], tags: readonly TagMeta[], cursor?: number) => {
     setSyncState((current) => applySyncDelta(current, { memos: changed, purged, tags }));
@@ -1810,11 +1814,11 @@ export default function App() {
       if (wipe) {
         void clearLocalDeviceData();
         sendQueue.rehold();
-        resetLocalWorkspaceState();
       } else {
         forgetCacheKey();
         lockVault();
       }
+      resetLocalWorkspaceState();
       resetSessionUi();
       setPhase("login");
       authToastRef.current = showToast(
@@ -1862,7 +1866,7 @@ export default function App() {
     void invalidateSnapshot().finally(() => window.location.reload());
   }, []);
 
-  const { setCursor, setSyncEpoch, runSync, notifyPeers, notifyLogout, status: syncStatus, retryNow: retrySync } = useSync({
+  const { setCursor, setSyncEpoch, runSync, refreshForWrite, notifyPeers, notifyLogout, status: syncStatus, retryNow: retrySync } = useSync({
     // Changing the passcode rotates session_generation and the cookie. Abort
     // old-cookie heartbeats during that window so a legitimate success cannot
     // be followed by a stale 401 that drops every tab back to the gate.
@@ -1883,14 +1887,16 @@ export default function App() {
       memos: () => syncStateRef.current.memos.values(),
       tags: () => tagsOfState(syncStateRef.current),
       complete: () => bootstrapJobRef.current === null,
+      pending: () => unsentMemos(sendQueue.entries, syncStateRef.current.memos),
       refresh: async () => {
-        await runSync();
-        // The pull's changes are state by now; the ref follows their render.
-        await new Promise((resolve) => window.setTimeout(resolve));
+        const epoch = sessionEpochRef.current;
+        const snapshot = await refreshForWrite();
+        if (!snapshot || epoch !== sessionEpochRef.current) throw new ApiError("TAG_SYNC_FAILED", 409, "Could not refresh the notebook.");
+        return snapshot;
       }
     });
     return () => connectNotebook(null);
-  }, [runSync]);
+  }, [refreshForWrite, sendQueue]);
 
   // The link to the server, said in words when it matters (rendered above
   // the composer) and spoken once each time it changes.
@@ -2038,6 +2044,7 @@ export default function App() {
       // replaces the full-notebook bootstrap — startup traffic stays
       // constant-size no matter how large the notebook grows. Auth errors
       // propagate to the caller exactly like the bootstrap path's.
+      const entryEpoch = sessionEpochRef.current;
       let entered = false;
       skipSnapshotSaveForRef.current = null;
       stopBootstrapLoad();
@@ -2095,6 +2102,17 @@ export default function App() {
           setBootstrapLoad({ total: typeof page.total === "number" ? page.total : null, failed: false });
         }
       }
+      if (entryEpoch !== sessionEpochRef.current) return;
+      const key = openedVault()?.keys.meta;
+      if (key) await unlockWorkspace(key);
+      if (entryEpoch !== sessionEpochRef.current || (key && openedVault()?.keys.meta !== key)) return;
+      setSavedFilters(loadSavedFilters());
+      setRecentSearches(loadRecentSearches());
+      setReviewSettings(loadReviewSettings());
+      setReviewDay(loadReviewDay());
+      setReviewSeen(loadReviewSeen());
+      setReviewHidden(loadReviewHidden());
+      navStoreRef.current = createNavStore();
       setBootError(null);
       setBootStill(false);
       bootUnreachableRef.current = false;
@@ -5989,11 +6007,12 @@ export default function App() {
     try {
       const result = await performTagRename(from, to, setRenameProgress);
       if (!result) return false;
-      if (merges) {
+      const undo = result.undo;
+      if (merges || result.merged) {
         showToast(tr(`Merged #${from} into #${to} in ${count(result.updated, "memo")}`, `已将 #${from} 合并到 #${to}，更新了 ${count(result.updated, "memo")}`));
       } else {
         showToast(tr(`Renamed #${from} to #${to} in ${count(result.updated, "memo")}`, `已将 #${from} 重命名为 #${to}，更新了 ${count(result.updated, "memo")}`), "info", {
-          action: { label: tr("Undo", "撤销"), run: () => void tagRenameUndoRef.current(from, to) }
+          action: undo ? { label: tr("Undo", "撤销"), run: () => void tagRenameUndoRef.current(from, to, undo) } : undefined
         });
       }
       return true;
@@ -6010,9 +6029,8 @@ export default function App() {
 
   /**
    * Say which memos a tag rename (or removal: `to` null) would leave empty
-   * or over-long, before anything is sent; true when it refused. The server
-   * runs the same check over the whole notebook, so a device still loading
-   * its memos is caught there (showTagRewriteRefusal).
+   * or over-long, before anything is sent; true when it refused. The API layer
+   * checks again after the last sync page, including any newly arrived memos.
    */
   function refuseTagRewrite(from: string, to: string | null): boolean {
     const blockers = tagRewriteBlockers([...memos, ...unsent], from, to);
@@ -6071,11 +6089,11 @@ export default function App() {
    * open tag lens, saved presets, a stats drill-down, the review scope and
    * the sends still on their way.
    */
-  async function performTagRename(from: string, to: string, onProgress?: (fraction: number) => void) {
+  async function performTagRename(from: string, to: string, onProgress?: (fraction: number) => void, undo?: RenameUndo) {
     const release = sendQueue.hold();
     const scope = sendQueue.retagScope();
     try {
-      const result = await guard(() => renameTag(from, to, onProgress));
+      const result = await guard(() => renameTag(from, to, onProgress, undo));
       if (!result) return undefined;
       applySyncChanges(result.memos, [], result.tags);
       sendQueue.retag(from, to, scope);
@@ -6094,14 +6112,14 @@ export default function App() {
   }
 
   /** The rename toast's Undo: the same rename in reverse, unless that would now merge. */
-  async function undoTagRename(from: string, to: string) {
+  async function undoTagRename(from: string, to: string, undo: RenameUndo) {
     if (tagPathInUse(from)) {
       showToast(tr(`Couldn’t undo: #${from} is in use again`, `无法撤销：#${from} 已重新使用`), "error");
       return;
     }
     if (refuseTagRewrite(to, from)) return;
     try {
-      const result = await performTagRename(to, from);
+      const result = await performTagRename(to, from, undefined, undo);
       if (result) showToast(tr(`Renamed #${to} back to #${from}`, `已将 #${to} 改回 #${from}`));
     } catch (cause) {
       void runSync();

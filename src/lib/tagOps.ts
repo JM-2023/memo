@@ -9,7 +9,7 @@ import { sealMemoText, memoKeyOf } from "./e2ee";
 import { MAX_CONTENT_CHARS, rewriteIssue, type MemoBodyIssue } from "./memoRules";
 import { connectedNotebook } from "./notebook";
 import { ApiError, AuthRequiredError, request, type ApiErrorParams } from "./request";
-import { appendTagToContent, isValidTagPath, renameTagInContent, tagMatches, tagRenamePathsOverlap, tagsOf } from "./tags";
+import { appendTagToContent, extractTags, isValidTagPath, renameTagInContent, tagMatches, tagRenamePathsOverlap, tagsOf } from "./tags";
 import { tagRewriteBlockers } from "./tagRewriteBlockers";
 import type { Memo, TagMeta } from "./types";
 import { openVaultOrThrow } from "./vault";
@@ -30,7 +30,16 @@ export interface MemoBatchFailure {
   params?: ApiErrorParams;
 }
 
+/** Only a plain rename can be undone, and only on the exact set it moved. */
+export interface RenameUndo {
+  memos: ReadonlyMap<string, number>;
+  pins: ReadonlyMap<string, number>;
+  pending: ReadonlySet<string>;
+}
+
 export interface TagMutationResponse {
+  merged: boolean;
+  undo?: RenameUndo;
   memos: Memo[];
   tags: TagMeta[];
   updated: number;
@@ -67,7 +76,7 @@ function failureOf(id: string, issue: MemoBodyIssue): MemoBatchFailure {
 export async function rewriteMemos(
   memos: readonly Memo[],
   rewrite: (content: string) => string,
-  options: { trashedToo?: boolean; keepGoing?: boolean; onSettled?: (settled: number) => void } = {}
+  options: { trashedToo?: boolean; keepGoing?: boolean; retryStale?: boolean; onSettled?: (settled: number) => void } = {}
 ): Promise<RewriteResult> {
   const { keys } = openVaultOrThrow();
   const result: RewriteResult = { memos: [], updated: 0, unchanged: [], failed: [] };
@@ -108,7 +117,7 @@ export async function rewriteMemos(
           }
           result.failed.push(...answer.failed);
           for (const wire of answer.stale) {
-            if (attempt + 1 >= REWRITE_ROUNDS) result.failed.push({ id: wire.id, code: "VERSION_CONFLICT" });
+            if (options.retryStale === false || attempt + 1 >= REWRITE_ROUNDS) result.failed.push({ id: wire.id, code: "VERSION_CONFLICT" });
             else {
               again.push(await openMemo(keys, wire));
               requeued += 1;
@@ -146,6 +155,11 @@ interface TagPinRequest {
 }
 
 async function pinTags(pins: readonly TagPinRequest[]): Promise<TagMeta[]> {
+  // Older clients pinned names from the sidebar without checking their
+  // length. Keep unpinning available even for those names.
+  if (pins.some(({ path, pinned }) => pinned && !isValidTagPath(path))) {
+    throw new ApiError("TAG_INVALID", 400, "The tag name is invalid.");
+  }
   const { keys } = openVaultOrThrow();
   const tags: TagMeta[] = [];
   for (let start = 0; start < pins.length; start += TAG_PIN_CHUNK) {
@@ -163,29 +177,44 @@ export async function pinTag(path: string, pinned: boolean): Promise<{ tag: TagM
   return { tag };
 }
 
-async function mutateTag(from: string, to: string | null, onProgress?: ProgressListener, revealing = false): Promise<TagMutationResponse> {
+async function mutateTag(
+  from: string, to: string | null, onProgress?: ProgressListener, revealing = false, undo?: RenameUndo
+): Promise<TagMutationResponse> {
   const notebook = connectedNotebook();
   if (!notebook) throw new Error("No notebook is connected");
   if (!notebook.complete()) throw new ApiError("NOTEBOOK_LOADING", 409, "Your older memos are still loading.");
   // A memo tagged on another device a moment ago belongs to the job too.
-  await notebook.refresh();
+  const snapshot = await notebook.refresh();
+  if (!snapshot || !notebook.complete() || notebook !== connectedNotebook()) throw new ApiError("TAG_SYNC_FAILED", 409, "Notebook changed.");
 
-  const carrying: Memo[] = [];
-  for (const memo of notebook.memos()) {
-    if (!memo.unreadable && tagsOf(memo).some((tag) => tagMatches(tag, from))) carrying.push(memo);
+  const stored = [...notebook.memos()];
+  const pending = [...(notebook.pending?.() ?? [])];
+  const pinsBefore = [...notebook.tags()].filter((tag) => tag.pinnedAt !== null);
+  if (stored.some((memo) => memo.unreadable)) throw new ApiError("TAG_UNREADABLE", 409, "Cannot check every tag.");
+  const carries = (memo: Memo, path: string) => tagsOf(memo).some((tag) => tagMatches(tag, path));
+  const carrying = stored.filter((memo) => carries(memo, from));
+  const queued = pending.filter((memo) => carries(memo, from));
+  const pinned = pinsBefore.filter((tag) => tagMatches(tag.path, from));
+  let merged = to !== null && (stored.some((memo) => carries(memo, to)) || pending.some((memo) => carries(memo, to))
+    || pinsBefore.some((tag) => tagMatches(tag.path, to)));
+  if (undo && (merged
+    || carrying.length !== undo.memos.size || carrying.some((memo) => undo.memos.get(memo.id) !== memo.seq)
+    || pinned.length !== undo.pins.size || pinned.some((tag) => undo.pins.get(tag.path) !== tag.seq)
+    || queued.length !== undo.pending.size || queued.some((memo) => !undo.pending.has(memo.id)))) {
+    throw new ApiError("TAG_UNDO_CHANGED", 409, "The tags have changed since the rename.");
   }
-  const pinned = [...notebook.tags()].filter((tag) => tag.pinnedAt !== null && tagMatches(tag.path, from));
   if (carrying.length === 0 && pinned.length === 0) throw new ApiError("TAG_NOT_FOUND", 404, "Tag not found");
 
+  const affected = [...carrying, ...queued];
   const moved = (path: string) => `${to}${path.slice(from.length)}`;
   if (to !== null) {
-    const paths = [...carrying.flatMap(tagsOf).filter((tag) => tagMatches(tag, from)), ...pinned.map((tag) => tag.path)];
+    const paths = affected.flatMap(tagsOf).filter((tag) => tagMatches(tag, from)).concat(pinned.map((tag) => tag.path));
     if (!paths.every((path) => isValidTagPath(moved(path)))) {
       throw new ApiError("TAG_INVALID", 400, "The renamed tag path is too long.");
     }
   }
   // Nothing is sent unless every memo can take the change.
-  const { empty, tooLong } = tagRewriteBlockers(carrying, from, to);
+  const { empty, tooLong } = tagRewriteBlockers(affected, from, to);
   if (empty.length + tooLong.length > 0) {
     throw new ApiError("TAG_REWRITE_BLOCKED", 409, "Some memos would be left empty or too long. Edit them first.", {
       empty: empty.length,
@@ -196,8 +225,7 @@ async function mutateTag(from: string, to: string | null, onProgress?: ProgressL
   }
 
   if (to !== null) {
-    const inUse = [...notebook.memos()].some((memo) => tagsOf(memo).some((tag) => tagMatches(tag, to)));
-    await carryTagRename(from, to, inUse);
+    await carryTagRename(from, to, merged, snapshot);
   } else if (!revealing) {
     const hiding = await keysHidingTag(from);
     if (hiding.length > 0) {
@@ -205,11 +233,19 @@ async function mutateTag(from: string, to: string | null, onProgress?: ProgressL
     }
   }
 
-  const { memos, updated } = await rewriteMemos(carrying, (content) => renameTagInContent(content, from, to), {
+  const { memos, updated, failed } = await rewriteMemos(carrying, (content) => {
+    // A conflicting version may already have the destination tag.
+    if (to !== null && extractTags(content).some((path) => tagMatches(path, to))) merged = true;
+    return renameTagInContent(content, from, to);
+  }, {
     trashedToo: true,
+    retryStale: !undo,
     onSettled: (settled) => onProgress?.(Math.min(1, settled / Math.max(1, carrying.length)))
   });
 
+  if (failed.length) {
+    throw new ApiError("TAG_REWRITE_PARTIAL", 409, "Some memos could not be updated.", { updated, failed: failed.length });
+  }
   const pins: TagPinRequest[] = pinned.map((tag) => ({ path: tag.path, pinned: false }));
   if (to !== null) {
     // A name that was pinned already keeps its own date.
@@ -218,16 +254,25 @@ async function mutateTag(from: string, to: string | null, onProgress?: ProgressL
       if (!taken.has(moved(tag.path))) pins.push({ path: moved(tag.path), pinned: true, pinnedAt: tag.pinnedAt ?? undefined });
     }
   }
-  return { memos, tags: await pinTags(pins), updated };
+  const tags = await pinTags(pins);
+  const result: TagMutationResponse = { memos, tags, updated, merged };
+  if (to !== null && !merged) {
+    result.undo = {
+      memos: new Map(memos.map((memo) => [memo.id, memo.seq])),
+      pins: new Map(tags.filter((tag) => tag.pinnedAt !== null).map((tag) => [tag.path, tag.seq])),
+      pending: new Set(queued.map((memo) => memo.id))
+    };
+  }
+  return result;
 }
 
 /** Rewrites #from (and descendants) in every memo, Trash included; pins move along. */
-export async function renameTag(from: string, to: string, onProgress?: ProgressListener): Promise<TagMutationResponse> {
+export async function renameTag(from: string, to: string, onProgress?: ProgressListener, undo?: RenameUndo): Promise<TagMutationResponse> {
   if (!isValidTagPath(from) || !isValidTagPath(to) || tagRenamePathsOverlap(from, to)) {
     throw new ApiError("TAG_INVALID", 400, "The tag name is invalid.");
   }
   if (from === to) throw new ApiError("TAG_NAME_UNCHANGED", 400, "The new tag name is unchanged.");
-  return mutateTag(from, to, onProgress);
+  return mutateTag(from, to, onProgress, false, undo);
 }
 
 /**

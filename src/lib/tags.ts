@@ -69,9 +69,16 @@ function rangeContains(ranges: TextRange[], index: number): boolean {
   return ranges.some(([start, end]) => index >= start && index < end);
 }
 
-/** A well-formed tag path: charset segments joined by single slashes. */
+/** Character rules only. Backups from earlier releases can contain longer pins. */
+export function hasTagPathSyntax(path: string): boolean {
+  return /^[\p{L}\p{N}_\-·]+(\/[\p{L}\p{N}_\-·]+)*$/u.test(path);
+}
+
+export const MAX_TAG_PATH_BYTES = 128;
+
+/** A tag path the app can set today. */
 export function isValidTagPath(path: string): boolean {
-  return new TextEncoder().encode(path).byteLength <= 128 && /^[\p{L}\p{N}_\-·]+(\/[\p{L}\p{N}_\-·]+)*$/u.test(path);
+  return new TextEncoder().encode(path).byteLength <= MAX_TAG_PATH_BYTES && hasTagPathSyntax(path);
 }
 
 export function extractTags(content: string): string[] {

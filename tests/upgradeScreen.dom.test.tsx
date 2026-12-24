@@ -56,6 +56,7 @@ describe("moving a notebook to end-to-end encryption", () => {
     const { user, onDone } = open();
     await heading("Encrypt your notebook");
     expect(screen.getByText("This device will encrypt 12 memos and 3 images, so the server can no longer read them.")).not.toBeNull();
+    expect(screen.getByText(/close old MEMO tabs on every device/)).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Save a backup" }));
     await waitFor(() => expect(mocks.downloadBlob).toHaveBeenCalledWith(expect.any(Blob), expect.stringMatching(/^memo-backup-\d{4}-\d\d-\d\d\.json$/)));
 
@@ -81,6 +82,18 @@ describe("moving a notebook to end-to-end encryption", () => {
     expect([current, next]).toEqual(["2468", "correct-horse-9"]);
     expect(saved.replace(/[^0-9A-Z]/g, "")).toBe(code.replace(/[^0-9A-Z]/g, ""));
     expect(mocks.runUpgrade).toHaveBeenCalledWith(job, expect.any(Function));
+  });
+
+  it("warns when a saved backup includes legacy memos the importer cannot accept", async () => {
+    mocks.backupBeforeUpgrade.mockImplementationOnce(async (_progress, warn) => {
+      warn({ count: 1, ids: ["legacy-long"] });
+      return new Blob(["{}"]);
+    });
+    const { user } = open();
+    await user.click(await screen.findByRole("button", { name: "Save a backup" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/1 memo.*40,000.*legacy-long/);
+    expect(mocks.downloadBlob).toHaveBeenCalledTimes(1);
+    expect(mocks.beginUpgrade).not.toHaveBeenCalled();
   });
 
   it("refuses the old passcode as the new one: the server has seen it", async () => {

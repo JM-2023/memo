@@ -213,3 +213,40 @@ describe("useSync cross-tab coordination", () => {
     unmount();
   });
 });
+
+describe("sync before a notebook-wide edit", () => {
+  function mount() {
+    return renderHook(() =>
+      useSync({ enabled: true, applyChanges: vi.fn(), onAuthLost: vi.fn(), onPeerLogout: vi.fn(), onServerReset: vi.fn() })
+    );
+  }
+
+  it("waits for a pull started after the edit and drains every page even with a busy heartbeat", async () => {
+    const api = await import("../src/lib/api");
+    const page = (cursor: number, hasMore: boolean) => ({
+      cursor, syncEpoch: "epoch-a", hasMore, memos: [], purged: [], tags: [], serverTime: ""
+    });
+    let finish!: (data: ReturnType<typeof page>) => void;
+    const sync = vi.spyOn(api, "syncSince").mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce(page(2, true)).mockResolvedValueOnce(page(3, false));
+    const { result, unmount } = mount();
+    await act(async () => {
+      const heartbeat = result.current.runSync();
+      const refreshed = result.current.refreshForWrite();
+      finish(page(1, false));
+      await heartbeat;
+      expect(await refreshed).toEqual({ cursor: 3, syncEpoch: "epoch-a" });
+    });
+    expect(sync.mock.calls.map(([cursor]) => cursor)).toEqual([0, 1, 2]);
+    unmount();
+  });
+
+  it("refuses an edit when the required refresh fails", async () => {
+    const api = await import("../src/lib/api");
+    const sync = vi.spyOn(api, "syncSince").mockRejectedValueOnce(new Error("offline"));
+    const { result, unmount } = mount();
+    await act(async () => { expect(await result.current.refreshForWrite()).toBeNull(); });
+    expect(sync).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+});

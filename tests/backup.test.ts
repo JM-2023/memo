@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, exportData, importDataInChunks, isTransientImportFailure, type BackupItem, type BackupMemo } from "../src/lib/api";
+import { ApiError, exportData, importDataInChunks, isTransientImportFailure, pinTag, type BackupItem, type BackupMemo } from "../src/lib/api";
 import { BackupFormatError, BackupScanner, inspectBackup, readBackupItems } from "../src/lib/backupFile";
 import { memoKeyOf, openImage, openMemoText, fromBase64, type NotebookKeys } from "../src/lib/e2ee";
 import { openTags, type WireImage, type WireTag } from "../src/lib/wire";
@@ -109,6 +109,28 @@ function importFetch(results: (body: ImportBody) => unknown = (body) => ({ impor
 }
 
 describe("chunked import", () => {
+  it.each(["界".repeat(43), "a//b"])("can restore and unpin a legacy tag (%s)", async (path) => {
+    const pinnedAt = "2026-07-16T00:00:00.000Z";
+    const tag = await sealedTag(keys, path, pinnedAt);
+    vi.stubGlobal("fetch", async () => Response.json({ memos: [], tags: [tag], exportedAt: pinnedAt, total: 0, nextAfter: null }));
+    const file = await exportData();
+    keys = await openTestVault();
+    const bodies = importFetch();
+    await importDataInChunks(readBackupItems(file));
+    expect(bodies).toHaveLength(1);
+    expect(await openTags(keys, bodies[0].tags as WireTag[])).toMatchObject([{ path, pinnedAt }]);
+
+    const send = vi.fn(async (_url: string, init: RequestInit) => {
+      const [pin] = JSON.parse(String(init.body)).tags;
+      return Response.json({ tags: [{ ...pin, pinnedAt: pin.pinned ? pinnedAt : null, seq: 1 }] });
+    });
+    vi.stubGlobal("fetch", send);
+    await expect(pinTag(path, true)).rejects.toMatchObject({ code: "TAG_INVALID" });
+    expect(send).not.toHaveBeenCalled();
+    await expect(pinTag(path, false)).resolves.toMatchObject({ tag: { path, pinnedAt: null } });
+    await expect(pinTag("界".repeat(42) + "ab", true)).resolves.toMatchObject({ tag: { pinnedAt } });
+  });
+
   it("packs text memos a hundred to a request and reports progress", async () => {
     const bodies = importFetch((body) => ({ imported: body.memos.length - 1, skipped: 1, images: 0 }));
     const items: BackupItem[] = Array.from({ length: 250 }, (_, index) => ({ kind: "memo", memo: memo(`m${index}`) }));
@@ -150,7 +172,11 @@ describe("chunked import", () => {
     await refused({ images: [{ ...image, dataBase64: "not/base64!" }] }, "BACKUP_IMAGE_INVALID");
     await refused({ images: [{ ...image, mime: "image/svg+xml" }] }, "IMAGE_TYPE_UNSUPPORTED");
     await refused({ images: Array.from({ length: 10 }, (_, index) => ({ ...image, id: `i${index}` })) }, "IMAGE_LIMIT_EXCEEDED");
-    await importDataInChunks([{ kind: "tag", tag: { path: "bad tag", pinnedAt: "2026-07-16T00:00:00.000Z" } }, { kind: "tag", tag: { path: "work", pinnedAt: null } }]);
+    await importDataInChunks([
+      { kind: "tag", tag: { path: "bad tag", pinnedAt: "2026-07-16T00:00:00.000Z" } },
+      { kind: "tag", tag: { path: "界".repeat(300), pinnedAt: "2026-07-16T00:00:00.000Z" } },
+      { kind: "tag", tag: { path: "work", pinnedAt: null } }
+    ]);
     expect(bodies).toHaveLength(0);
   });
 

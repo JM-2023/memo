@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { workspaceSession } from "./workspaceSession";
+import { workspaceStorage } from "../src/lib/workspaceStorage";
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
@@ -11,6 +14,8 @@ import { formatTime } from "../src/lib/dates";
 import { LanguageProvider } from "../src/lib/i18n";
 import { LIVE_REGION_ATTR } from "../src/lib/liveAnnouncer";
 import type { Memo } from "../src/lib/types";
+
+workspaceSession();
 
 const mocks = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),
@@ -80,7 +85,7 @@ const WORK = memo("m-work", "alpha #work", 1);
 const LIFE = memo("m-life", "beta #life", 2);
 
 function renameResult(memos: Memo[]) {
-  return { memos, tags: [], updated: memos.length, hasMore: false, nextAfter: null };
+  return { memos, tags: [], updated: memos.length, merged: false, undo: { memos: new Map(memos.map((m) => [m.id, m.seq])), pins: new Map(), pending: new Set() } };
 }
 
 async function openRename(user: ReturnType<typeof userEvent.setup>, path: string) {
@@ -169,14 +174,40 @@ describe("tag rename follow-ups", () => {
     await user.click(within(dialog).getByRole("button", { name: "Rename" }));
 
     expect(await screen.findByText("Renamed #work to #job in 1 memo")).not.toBeNull();
-    expect(mocks.renameTag).toHaveBeenCalledWith("work", "job", expect.any(Function));
-    expect(JSON.parse(localStorage.getItem("memo-saved-filters") ?? "[]")[0].tag).toBe("job");
-    expect(JSON.parse(localStorage.getItem("memo-review-settings") ?? "{}").tags).toEqual(["job"]);
+    expect(mocks.renameTag).toHaveBeenCalledWith("work", "job", expect.any(Function), undefined);
+    expect(JSON.parse(workspaceStorage.getItem("memo-saved-filters") ?? "[]")[0].tag).toBe("job");
+    expect(JSON.parse(workspaceStorage.getItem("memo-review-settings") ?? "{}").tags).toEqual(["job"]);
 
     await user.click(screen.getByRole("button", { name: "Undo" }));
-    await waitFor(() => expect(mocks.renameTag).toHaveBeenLastCalledWith("job", "work", undefined));
+    await waitFor(() => expect(mocks.renameTag).toHaveBeenLastCalledWith("job", "work", undefined, renameResult([renamed]).undo));
     expect(await screen.findByText("Renamed #job back to #work", { selector: ".toast *" })).not.toBeNull();
-    expect(JSON.parse(localStorage.getItem("memo-review-settings") ?? "{}").tags).toEqual(["work"]);
+    expect(JSON.parse(workspaceStorage.getItem("memo-review-settings") ?? "{}").tags).toEqual(["work"]);
+  });
+
+  it("does not offer Undo when a refreshed notebook revealed a merge", async () => {
+    mocks.renameTag.mockResolvedValueOnce({ ...renameResult([{ ...WORK, content: "alpha #job", seq: 3 }]), merged: true, undo: undefined });
+    const user = userEvent.setup();
+    render(<Providers><App /></Providers>);
+    const { dialog, input } = await openRename(user, "work");
+    await user.type(input, "job");
+    await user.click(within(dialog).getByRole("button", { name: "Rename" }));
+    expect(await screen.findByText("Merged #work into #job in 1 memo", { selector: ".toast *" })).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("retains filters and review settings after a failed rewrite and reports the counts", async () => {
+    localStorage.setItem("memo-saved-filters", JSON.stringify([{ id: "f1", name: "Work", query: "", tag: "work", day: null, filters: {} }]));
+    localStorage.setItem("memo-review-settings", JSON.stringify({ scope: "include", tags: ["work"], range: "all", count: 10 }));
+    mocks.renameTag.mockRejectedValueOnce(new ApiError("TAG_REWRITE_PARTIAL", 409, "Conflict", { updated: 0, failed: 1 }));
+    const user = userEvent.setup();
+    render(<Providers><App /></Providers>);
+    const { dialog, input } = await openRename(user, "work");
+    await user.type(input, "job");
+    await user.click(within(dialog).getByRole("button", { name: "Rename" }));
+    expect(await screen.findByText(/Updated 0, failed 1/, { selector: ".toast *" })).not.toBeNull();
+    expect(JSON.parse(workspaceStorage.getItem("memo-saved-filters") ?? "[]")[0].tag).toBe("work");
+    expect(JSON.parse(workspaceStorage.getItem("memo-review-settings") ?? "{}").tags).toEqual(["work"]);
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("warns in words before a merge and leaves no Undo afterwards", async () => {

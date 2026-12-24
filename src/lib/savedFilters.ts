@@ -1,5 +1,7 @@
+import { workspaceStorage } from "./workspaceStorage";
+
 // Saved filter presets — named snapshots of the whole feed context (search
-// text, tag, heatmap day, structured filters). They live in localStorage
+// text, tag, heatmap day, structured filters). They live sealed in localStorage
 // beside the sort key: presets are workspace furniture, not notebook data,
 // so they stay out of the encrypted sync pipeline. Ordinary logout clears
 // them together with every other MEMO-owned local record.
@@ -65,7 +67,7 @@ export function parseSavedFilters(json: string | null): SavedFilter[] {
 
 export function loadSavedFilters(): SavedFilter[] {
   try {
-    return parseSavedFilters(localStorage.getItem(STORAGE_KEY));
+    return parseSavedFilters(workspaceStorage.getItem(STORAGE_KEY));
   } catch {
     return [];
   }
@@ -73,7 +75,7 @@ export function loadSavedFilters(): SavedFilter[] {
 
 export function persistSavedFilters(items: readonly SavedFilter[]): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    workspaceStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch {
     // Storage full or blocked — presets are a convenience, never critical.
   }

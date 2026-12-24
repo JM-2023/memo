@@ -27,6 +27,13 @@ export interface Vault {
 }
 
 let vault: Vault | null = null;
+const lockListeners = new Set<() => void>();
+
+/** Let browser-only stores forget their unlocked state. The demo worker has no Web Storage. */
+export function onVaultLock(clear: () => void): void {
+  lockListeners.add(clear);
+}
+
 /** Bumped by every lock, so an unlock still under way when it happens stays locked. */
 let generation = 0;
 /** Reads and writes of the device copy, in order: a sign-out's deletion never loses to an earlier write. */
@@ -110,6 +117,7 @@ export async function unlockFromDevice(deviceKey: string): Promise<boolean> {
 export function lockVault(): void {
   generation += 1;
   vault = null;
+  for (const clear of lockListeners) clear();
 }
 
 /** Sign-out: forget the keys and delete this device's copy. */

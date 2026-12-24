@@ -1,3 +1,5 @@
+import { workspaceStorage } from "./workspaceStorage";
+
 // Feed lenses in the browser's session history. Every discrete lens change
 // (a tag, a day, a facet, Trash, Daily review…) becomes a history entry, so
 // Back — the desktop key, a mouse side button, iOS Safari's edge swipe —
@@ -208,7 +210,7 @@ function readStorage(): Map<string, NavEntry> {
   const entries = new Map<string, NavEntry>();
   let data: unknown;
   try {
-    data = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null");
+    data = JSON.parse(workspaceStorage.getItem(STORAGE_KEY) ?? "null");
   } catch {
     return entries;
   }
@@ -231,7 +233,7 @@ export function createNavStore(): NavStore {
     window.clearTimeout(timer);
     timer = 0;
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify([...entries]));
+      workspaceStorage.setItem(STORAGE_KEY, JSON.stringify([...entries]));
     } catch {
       // Best-effort: without storage, Back still works within this page load.
     }
@@ -246,7 +248,9 @@ export function createNavStore(): NavStore {
     entries.delete(id);
     entries.set(id, entry);
     while (entries.size > MAX_ENTRIES) entries.delete(entries.keys().next().value as string);
-    schedule();
+    // Prepare the sealed lens as soon as it changes. A pagehide event can
+    // arrive too late to start asynchronous encryption before navigation.
+    persistNow();
   }
 
   return {
@@ -302,7 +306,7 @@ export function createNavStore(): NavStore {
       timer = 0;
       entries.clear();
       try {
-        sessionStorage.removeItem(STORAGE_KEY);
+        workspaceStorage.removeItem(STORAGE_KEY);
       } catch {
         // Restricted storage: nothing was written either.
       }

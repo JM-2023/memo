@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { workspaceSession } from "./workspaceSession";
+import { workspaceStorage } from "../src/lib/workspaceStorage";
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
@@ -12,6 +15,8 @@ import { ApiError } from "../src/lib/api";
 import { LanguageProvider } from "../src/lib/i18n";
 import { SCROLL_JUMP_EVENT } from "../src/lib/navHistory";
 import type { Memo } from "../src/lib/types";
+
+workspaceSession();
 
 const mocks = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),
@@ -848,7 +853,7 @@ describe("search and jump", () => {
     expect(search.getAttribute("aria-expanded")).toBe("true");
     await user.keyboard("{ArrowUp}{Enter}");
     expect(search.getAttribute("aria-expanded")).toBe("false");
-    await waitFor(() => expect(JSON.parse(localStorage.getItem("memo:recent-searches") ?? "[]")).toEqual(["fruit"]));
+    await waitFor(() => expect(JSON.parse(workspaceStorage.getItem("memo:recent-searches") ?? "[]")).toEqual(["fruit"]));
     // Esc clears the text; the arrows open the list on what was searched.
     await user.keyboard("{Escape}");
     expect(search.value).toBe("");
@@ -974,7 +979,7 @@ describe("search and jump", () => {
     const appleRow = within(list).getByRole("option", { name: "apple" });
     const windowRow = within(list).getByRole("option", { name: "window" });
     expect(search.getAttribute("aria-activedescendant")).toBe(appleRow.id);
-    await waitFor(() => expect(JSON.parse(localStorage.getItem("memo:recent-searches") ?? "[]")).toEqual(["window", "apple"]));
+    await waitFor(() => expect(JSON.parse(workspaceStorage.getItem("memo:recent-searches") ?? "[]")).toEqual(["window", "apple"]));
     expect(document.querySelector('[data-live-region] [role="status"]')?.textContent).toBe("Removed “fruit” from recent searches");
 
     // Keyboard navigation highlights a recent row and Delete removes it, handing highlight to the neighbour.
@@ -990,11 +995,11 @@ describe("search and jump", () => {
     await user.keyboard("{Delete}");
     expect(within(list).queryByRole("option", { name: "window" })).toBeNull();
     expect(search.getAttribute("aria-activedescendant")).toBe(within(list).getByRole("option", { name: "apple" }).id);
-    await waitFor(() => expect(JSON.parse(localStorage.getItem("memo:recent-searches") ?? "[]")).toEqual(["apple"]));
+    await waitFor(() => expect(JSON.parse(workspaceStorage.getItem("memo:recent-searches") ?? "[]")).toEqual(["apple"]));
 
     // Shift+Backspace also removes the active recent row (for laptop keyboards without forward-delete).
     await user.keyboard("{Shift>}{Backspace}{/Shift}");
-    await waitFor(() => expect(localStorage.getItem("memo:recent-searches")).toBeNull());
+    await waitFor(() => expect(workspaceStorage.getItem("memo:recent-searches")).toBeNull());
     expect(search.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(search);
   });
@@ -1022,7 +1027,7 @@ describe("search and jump", () => {
     expect(within(list).getByRole("option", { name: "Ideas, #ideas" })).toBeTruthy();
     expect(search.getAttribute("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(search);
-    await waitFor(() => expect(localStorage.getItem("memo:recent-searches")).toBeNull());
+    await waitFor(() => expect(workspaceStorage.getItem("memo:recent-searches")).toBeNull());
     expect(document.querySelector('[data-live-region] [role="status"]')?.textContent).toBe("Recent searches cleared");
   });
 
@@ -1038,11 +1043,11 @@ describe("search and jump", () => {
 
     await user.click(within(list).getByRole("button", { name: "从最近搜索中删除「窗户」" }));
     expect(document.querySelector('[data-live-region] [role="status"]')?.textContent).toBe("已从最近搜索中删除「窗户」");
-    await waitFor(() => expect(JSON.parse(localStorage.getItem("memo:recent-searches") ?? "[]")).toEqual(["水果"]));
+    await waitFor(() => expect(JSON.parse(workspaceStorage.getItem("memo:recent-searches") ?? "[]")).toEqual(["水果"]));
 
     await user.click(within(list).getByRole("option", { name: "清空最近搜索" }));
     expect(document.querySelector('[data-live-region] [role="status"]')?.textContent).toBe("已清空最近搜索");
-    await waitFor(() => expect(localStorage.getItem("memo:recent-searches")).toBeNull());
+    await waitFor(() => expect(workspaceStorage.getItem("memo:recent-searches")).toBeNull());
     expect(search.getAttribute("aria-expanded")).toBe("false");
   });
 });
@@ -1115,9 +1120,9 @@ describe("app shortcuts", () => {
     await screen.findByRole("button", { name: "Undo" });
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
     await waitFor(() => expect(document.querySelector(".action-menu")).toBeNull());
-    await waitFor(() => expect(JSON.parse(localStorage.getItem("memo-saved-filters") ?? "[]")).toHaveLength(0));
+    await waitFor(() => expect(JSON.parse(workspaceStorage.getItem("memo-saved-filters") ?? "[]")).toHaveLength(0));
     fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
-    await waitFor(() => expect(JSON.parse(localStorage.getItem("memo-saved-filters") ?? "[]")).toHaveLength(1));
+    await waitFor(() => expect(JSON.parse(workspaceStorage.getItem("memo-saved-filters") ?? "[]")).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBeNull());
   });
 });

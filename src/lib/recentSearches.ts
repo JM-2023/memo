@@ -1,5 +1,7 @@
+import { workspaceStorage } from "./workspaceStorage";
+
 // The search box's last few searches, offered when it opens empty. Kept the
-// way saved filters are (lib/savedFilters.ts): plain localStorage under the
+// way saved filters are (lib/savedFilters.ts): sealed localStorage under the
 // app's prefix — search words are notebook-derived, so an ordinary logout
 // clears them with the rest of the workspace furniture (logoutCleanup.ts),
 // and App forgets its in-memory copy at the same time.
@@ -51,7 +53,7 @@ export function forgetSearch(items: readonly string[], query: string): string[] 
 
 export function loadRecentSearches(): string[] {
   try {
-    return parseRecentSearches(localStorage.getItem(RECENT_SEARCHES_KEY));
+    return parseRecentSearches(workspaceStorage.getItem(RECENT_SEARCHES_KEY));
   } catch {
     return [];
   }
@@ -59,8 +61,8 @@ export function loadRecentSearches(): string[] {
 
 export function persistRecentSearches(items: readonly string[]): void {
   try {
-    if (items.length === 0) localStorage.removeItem(RECENT_SEARCHES_KEY);
-    else localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items));
+    if (items.length === 0) workspaceStorage.removeItem(RECENT_SEARCHES_KEY);
+    else workspaceStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(items));
   } catch {
     // A convenience, never critical.
   }

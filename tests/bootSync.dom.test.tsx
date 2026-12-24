@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { workspaceSession } from "./workspaceSession";
+import { workspaceStorage } from "../src/lib/workspaceStorage";
+
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +13,8 @@ import type { SealedSnapshotHandle, Snapshot } from "../src/lib/cache";
 import { LanguageProvider } from "../src/lib/i18n";
 import type { Memo, TagMeta } from "../src/lib/types";
 import type { PurgedMemo } from "../src/lib/syncState";
+
+workspaceSession();
 
 type ApplyChanges = (memos: readonly Memo[], purged: readonly PurgedMemo[], tags: readonly TagMeta[], cursor: number) => void;
 
@@ -294,13 +299,13 @@ describe("while older pages are still loading", () => {
     await screen.findByText("memo-3 original");
     fireEvent.click(screen.getByRole("button", { name: /^Daily review(?! settings)/ }));
     await waitFor(() => expect(screen.getByRole("button", { name: /^Daily review(?! settings)/ }).getAttribute("aria-current")).toBeTruthy());
-    expect(localStorage.getItem("memo-review-day")).toBeNull();
+    expect(workspaceStorage.getItem("memo-review-day")).toBeNull();
 
     await act(async () => rest.resolve(page([memo(2), memo(1)])));
     await waitFor(() => expect(screen.queryByText(/Loading memos/)).toBeNull());
     // The next visit draws from the whole notebook and freezes that batch.
     fireEvent.click(screen.getByRole("button", { name: /^Daily review(?! settings)/ }));
-    await waitFor(() => expect(localStorage.getItem("memo-review-day")).not.toBeNull());
+    await waitFor(() => expect(workspaceStorage.getItem("memo-review-day")).not.toBeNull());
   });
 
   it("holds semantic search until the notebook is whole, so reconcile never prunes unloaded memos", async () => {
@@ -417,7 +422,7 @@ describe("boot waterfall", () => {
 });
 
 describe("Daily review over an empty notebook", () => {
-  const storedIds = () => (JSON.parse(localStorage.getItem("memo-review-day") ?? "null") as { ids: string[] } | null)?.ids;
+  const storedIds = () => (JSON.parse(workspaceStorage.getItem("memo-review-day") ?? "null") as { ids: string[] } | null)?.ids;
 
   it("says there is nothing yet, then deals the batch once a memo syncs in while Review is up", async () => {
     mocks.bootstrap.mockResolvedValue(page([]));

@@ -171,6 +171,15 @@ describe("the upgrade to end-to-end encryption", () => {
     expect(server.setup).toBeNull();
   });
 
+  it("keeps long legacy text in the backup and reports what cannot be imported unchanged", async () => {
+    const long = "古".repeat(40_001);
+    server.memos.set("long", long);
+    const warn = vi.fn();
+    const file = JSON.parse(await (await backupBeforeUpgrade(undefined, warn)).text());
+    expect(file.memos.at(-1).content).toBe(long);
+    expect(warn).toHaveBeenCalledExactlyOnceWith({ count: 1, ids: ["long"] });
+  });
+
   it("saves a readable backup beforehand, images included", async () => {
     const progress = vi.fn();
     const file = JSON.parse(await (await backupBeforeUpgrade(progress)).text()) as Record<string, unknown>;

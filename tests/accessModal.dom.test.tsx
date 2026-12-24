@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessModal } from "../src/components/AccessModal";
@@ -78,6 +78,38 @@ function open(props: Partial<Parameters<typeof AccessModal>[0]> = {}) {
 }
 
 describe("making a key", () => {
+  it("focuses the new page on commit and leaves the first keystrokes in the name field", async () => {
+    const { user } = open();
+    await screen.findByText("No access keys yet.");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "New access key" }));
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "New access key" }));
+    const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+    name.focus();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await user.keyboard("Assistant");
+    expect(name.value).toBe("Assistant");
+  });
+
+  it("refuses an invalid exclusion instead of granting access to all memos", async () => {
+    const { user } = open();
+    await screen.findByText("No access keys yet.");
+    await user.click(screen.getByRole("button", { name: "New access key" }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Assistant");
+    await user.click(screen.getByRole("radio", { name: "All memos" }));
+    const field = screen.getByRole("textbox", { name: "Tags it never sees" });
+    await user.click(field);
+    await user.paste("#work #home");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    expect(mocks.createAccessKey).not.toHaveBeenCalled();
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(field);
+    await user.clear(field);
+    await user.type(field, "#work");
+    await user.click(screen.getByRole("button", { name: "Create key" }));
+    expect(mocks.createAccessKey).toHaveBeenCalledWith("Assistant", { ...DEFAULT_POLICY, read: "all", exclude: ["work"] });
+  });
+
   it("starts from write-only, and a named write-only key can be made as is", async () => {
     const { user } = open();
     await screen.findByText("No access keys yet.");
@@ -177,6 +209,31 @@ describe("making a key", () => {
 });
 
 describe("the keys there are", () => {
+  it("blocks a malformed tag on Save only while its rule is active", async () => {
+    keys = [accessKey({ policy: { read: "all" } })];
+    const { user } = open();
+    await user.click(await screen.findByRole("button", { name: "Change Laptop" }));
+    await user.type(screen.getByRole("textbox", { name: "Tags it never sees" }), "private/");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.updateAccessKey).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("radio", { name: "Nothing (write only)" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(mocks.updateAccessKey).toHaveBeenCalledWith(keys[0], "Laptop", DEFAULT_POLICY);
+  });
+
+  it("reloads changed permissions after a stale form is refused", async () => {
+    keys = [accessKey({ policy: { read: "all" } })];
+    const { user } = open();
+    await user.click(await screen.findByRole("button", { name: "Change Laptop" }));
+    keys = [accessKey({ rev: 2, policy: { read: "all", exclude: ["private"] } })];
+    mocks.updateAccessKey.mockRejectedValueOnce(new ApiError("VERSION_CONFLICT", 409, "Changed"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("This key changed elsewhere");
+    await user.click(screen.getByRole("button", { name: "Change Laptop" }));
+    expect(screen.getByRole("button", { name: "Remove #private" })).not.toBeNull();
+    expect(mocks.updateAccessKey).toHaveBeenCalledTimes(1);
+  });
+
   it("says what each may do, pauses one, and revokes one only on a second press", async () => {
     keys = [
       accessKey({ policy: { read: "tags", tags: ["work"] }, shared: 2, writesToday: 3 }),

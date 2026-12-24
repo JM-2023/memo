@@ -5,14 +5,19 @@ Cloudflare account yields no memo text, image or tag name.
 
 ## How the encryption works
 
-### The passcode never leaves the device
+### Sign-in on an encrypted notebook
 
-Argon2id (64 MiB, 3 passes) turns it into two
+Argon2id (64 MiB, 3 passes) turns the passcode into two
 unrelated keys. One is sent as proof that the passcode was right, and the server keeps
 only a hash of it. The other stays, and opens the *notebook key*: a random 256-bit key made
 on the device that set the notebook up, of which the server holds a sealed copy. The
 recovery code opens a second sealed copy. Changing the passcode re-seals that one key, so
 no memo has to be written again.
+
+After upgrading from 2.x, refresh every old tab before entering the new passcode. An
+already loaded 2.x page can still send its password field to the legacy login route.
+The current server rejects that request on an encrypted notebook. If you entered the
+new passcode on such a page, change it from the updated app.
 
 ### Everything readable is sealed
 
@@ -25,9 +30,12 @@ renames, import and export all happen on the device. The code is in
 
 ### A signed-in device stays unlocked
 
-The notebook key and the snapshot of the notebook
-rest in IndexedDB, sealed with a random key that lives server-side and is only handed out
-on authenticated responses. A device without a valid session stores nothing it can read.
+IndexedDB stores a copy of the notebook key wrapped with a device key supplied by
+the server during an authenticated session. The notebook key provides the keys for the
+snapshot, index and previews. It also protects recent searches, saved filters, review
+data, open tag paths and each tab's navigation history. On the first successful unlock
+with 3.0.1, the app migrates those preferences from plaintext on that browser. Close or
+refresh older tabs on each device because they can still save plaintext.
 Sessions slide: a sync or bootstrap re-signs a cookie with under 20 days of its 30 left,
 up to 180 days after the passcode was entered. When a session merely expires the device
 keeps its sealed snapshot and index and warm-starts after the next sign-in; an explicit

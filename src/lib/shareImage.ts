@@ -7,6 +7,8 @@
  * network requests.
  */
 
+import { acquireImage, releaseImage } from "./imageCache";
+
 export { downloadBlob } from "./download";
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
@@ -46,6 +48,22 @@ function bitmapToDataUrl(image: HTMLImageElement): string | null {
     return opaque ? canvas.toDataURL("image/jpeg", 0.9) : canvas.toDataURL("image/png");
   } catch {
     return null;
+  }
+}
+
+/** The live tile may still be waiting for its thumbnail. Decode the original
+ * independently and hold its URL until the bitmap has been embedded. */
+async function attachmentDataUrl(id: string): Promise<string> {
+  const url = await acquireImage(id, "full");
+  try {
+    const original = new Image();
+    original.src = url;
+    await original.decode();
+    const dataUrl = bitmapToDataUrl(original);
+    if (!dataUrl?.startsWith("data:image/")) throw new Error("Could not embed a stored attachment");
+    return dataUrl;
+  } finally {
+    releaseImage(id, "full", url);
   }
 }
 
@@ -106,11 +124,14 @@ export async function nodeToPngBlob(node: HTMLElement, { css, scale = 2.5 }: Nod
   clone.style.transform = "none";
 
   const liveImages = node.querySelectorAll("img");
-  clone.querySelectorAll("img").forEach((cloneImage, index) => {
-    const dataUrl = bitmapToDataUrl(liveImages[index]);
-    if (dataUrl) cloneImage.setAttribute("src", dataUrl);
-    else cloneImage.remove();
-  });
+  await Promise.all(
+    [...clone.querySelectorAll("img")].map(async (cloneImage, index) => {
+      const id = cloneImage.dataset.attachmentId;
+      const dataUrl = id ? await attachmentDataUrl(id) : bitmapToDataUrl(liveImages[index]);
+      if (dataUrl) cloneImage.setAttribute("src", dataUrl);
+      else cloneImage.remove();
+    })
+  );
 
   const markup = new XMLSerializer().serializeToString(clone);
   const svg =

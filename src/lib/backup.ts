@@ -7,8 +7,8 @@
 import { memoKeyOf, openImage, openImageMeta, openMemoText, fromBase64, sealMemoText, toBase64, type NotebookKeys } from "./e2ee";
 import { MAX_CONTENT_CHARS, memoBodyIssue } from "./memoRules";
 import { ApiError, request } from "./request";
-import { MAX_IMAGE_BASE64_CHARS } from "./sealed";
-import { isValidTagPath } from "./tags";
+import { isSealedMeta, MAX_IMAGE_BASE64_CHARS } from "./sealed";
+import { extractTags, hasTagPathSyntax } from "./tags";
 import { openVaultOrThrow } from "./vault";
 import { openTags, sealImages, sealTag, type WireImage, type WireTag } from "./wire";
 
@@ -278,7 +278,7 @@ export async function importDataInChunks(
   const progress: ImportProgress = { done: 0, imported: 0, skipped: 0, images: 0 };
   const seenImages = new Set<string>();
   let memos: BackupMemo[] = [];
-  let tags: (BackupTag & { pinnedAt: string })[] = [];
+  let tags: Omit<WireTag, "seq">[] = [];
   let cost = 0;
   let weight = 0;
   let text = 0;
@@ -293,10 +293,7 @@ export async function importDataInChunks(
   async function flush() {
     if (memos.length === 0 && tags.length === 0) return;
     throwIfAborted(signal);
-    const body = {
-      memos: await Promise.all(memos.map(sealMemo)),
-      tags: await Promise.all(tags.map(async ({ path, pinnedAt }) => ({ ...(await sealTag(keys, path)), pinnedAt })))
-    };
+    const body = { memos: await Promise.all(memos.map(sealMemo)), tags };
     const result = await request<ImportTotals>("/api/import", { method: "POST", body: JSON.stringify(body) });
     progress.done += memos.length;
     progress.imported += result.imported;
@@ -314,9 +311,15 @@ export async function importDataInChunks(
     if (item.kind === "tag") {
       const path = typeof item.tag?.path === "string" ? item.tag.path.trim() : "";
       const pinnedAt = item.tag?.pinnedAt;
-      if (!isValidTagPath(path) || typeof pinnedAt !== "string" || Number.isNaN(Date.parse(pinnedAt))) continue;
+      // The first encrypted release let a tag from a memo be pinned past
+      // today's byte limit. Restore it whenever the sealed name still fits.
+      if (path.length > MAX_CONTENT_CHARS || typeof pinnedAt !== "string" || Number.isNaN(Date.parse(pinnedAt))) continue;
+      // Older sidebars also let readers pin literal tags such as #a//b.
+      if (!hasTagPathSyntax(path) && extractTags(`#${path}`)[0] !== path) continue;
+      const tag = await sealTag(keys, path);
+      if (!isSealedMeta(tag.sealedPath)) continue;
       if (tags.length >= IMPORT_MAX_TAGS || cost + 2 > IMPORT_MAX_STATEMENTS) await flush();
-      tags.push({ path, pinnedAt });
+      tags.push({ ...tag, pinnedAt });
       cost += 2;
       continue;
     }

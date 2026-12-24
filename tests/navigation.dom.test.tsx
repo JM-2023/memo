@@ -13,6 +13,10 @@ import { LanguageProvider } from "../src/lib/i18n";
 import { SCROLL_JUMP_EVENT } from "../src/lib/navHistory";
 import type { Memo } from "../src/lib/types";
 
+import { workspaceSession } from "./workspaceSession";
+
+workspaceSession();
+
 const mocks = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),
   bootstrap: vi.fn(),
@@ -217,7 +221,15 @@ describe("lens history", () => {
     await user.type(search, "beta");
     await waitFor(() => expect(screen.queryByText(/alpha note/)).toBeNull());
 
-    // Reload: pagehide flushes the store, a fresh App reads it back.
+    // Wait for the typed lens to reach sealed storage before simulating
+    // the old document being discarded and a fresh App reading it back.
+    const { openedVault } = await import("../src/lib/vault");
+    const { openPreference } = await import("../src/lib/e2ee");
+    await waitFor(async () => {
+      const sealed = sessionStorage.getItem("memo:sealed:memo:nav") ?? "";
+      expect(sealed).not.toContain("beta");
+      expect(await openPreference(openedVault()!.keys.meta, "memo:nav", sealed)).toContain('"query":"beta"');
+    });
     act(() => {
       window.dispatchEvent(new Event("pagehide"));
     });

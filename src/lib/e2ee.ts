@@ -137,6 +137,15 @@ async function openText(key: CryptoKey, purpose: string, sealed: unknown): Promi
   return decoder.decode(await openRaw(key, purpose, bytes));
 }
 
+/** Device-only settings can include search text and tag names. Bind each to its own slot. */
+export function sealPreference(meta: CryptoKey, slot: string, value: string): Promise<string> {
+  return sealText(meta, `memo/v1/preference/${slot}`, value);
+}
+
+export function openPreference(meta: CryptoKey, slot: string, sealed: string): Promise<string> {
+  return openText(meta, `memo/v1/preference/${slot}`, sealed);
+}
+
 // ---- Passcode ---------------------------------------------------------------
 
 /** RFC 9106's second recommended setting: about a third of a second on a laptop. */

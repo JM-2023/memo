@@ -252,6 +252,31 @@ describe("upgrading a notebook the server could read", () => {
     expect(await syncCounter()).toBe(before + 1);
   });
 
+  it("stages encrypted pins on D1 and refuses incomplete or duplicate sets without discarding the originals", async () => {
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM memos"),
+      env.DB.prepare("DELETE FROM memo_images"),
+      env.DB.prepare("INSERT INTO tag_meta (path, pinned_at, updated_at, seq) VALUES ('notes', ?, ?, 3)").bind(DATE, DATE)
+    ]);
+    const { setup, keys } = await newNotebook();
+    await call(begin, "/api/e2ee/begin", { cookie, body: { password: PASSCODE, setup } });
+    const pin = async (path: string) => {
+      const id = await tagIdOf(keys, path);
+      return { id, sealedPath: await sealTagPath(keys, id, path), pinnedAt: DATE };
+    };
+    const [work, notes] = await Promise.all([pin("work"), pin("notes")]);
+    const post = (tagPage: number, tag: typeof work, moreTags = false) =>
+      call(complete, "/api/e2ee/complete", { cookie, body: { inbox: setup.sealedInbox, tagPage, pageTags: [tag], moreTags } });
+    expect((await post(1, work)).status).toBe(409);
+    expect((await post(0, notes, true)).status).toBe(200);
+    expect((await post(0, notes, true)).status).toBe(200);
+    expect((await post(1, notes)).status).toBe(409);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_meta WHERE sealed_path IS NULL").first("n")).toBe(2);
+    expect((await post(1, work)).status).toBe(200);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tag_meta WHERE sealed_path IS NOT NULL").first("n")).toBe(2);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM app_settings WHERE key GLOB 'e2ee-tags:*'").first("n")).toBe(0);
+  });
+
   it("stops, rather than losing text, when the old server key is missing or wrong", async () => {
     const { setup } = await newNotebook();
     await call(begin, "/api/e2ee/begin", { cookie, body: { password: PASSCODE, setup } });

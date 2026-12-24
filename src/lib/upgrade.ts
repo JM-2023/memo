@@ -4,7 +4,7 @@
 // while anything readable is left, and an interrupted run just carries on
 // with whatever still is.
 
-import { BackupWriter, type BackupMemo, type BackupTag } from "./backup";
+import { BackupWriter, type BackupMemo, type BackupTag, type UnrestorableMemos } from "./backup";
 import {
   fromBase64,
   keysFromPasscode,
@@ -61,9 +61,17 @@ export async function beginUpgrade(currentPasscode: string, nextPasscode: string
 export async function resumeUpgrade(keys: NonNullable<UpgradeState["keys"]>, secret: string): Promise<UpgradeJob> {
   try {
     const recovery = normalizeRecoveryCode(secret);
-    const notebookKey = recovery
-      ? await unwrapNotebookKey((await keysFromRecoveryCode(recovery)).wrap, "recovery", keys.recoveryWrappedKey)
-      : await unwrapNotebookKey((await keysFromPasscode(secret, keys.kdf)).wrap, "passcode", keys.wrappedKey);
+    if (recovery) {
+      try {
+        const notebookKey = await unwrapNotebookKey((await keysFromRecoveryCode(recovery)).wrap, "recovery", keys.recoveryWrappedKey);
+        return { notebookKey, sealedInbox: keys.sealedInbox };
+      } catch (cause) {
+        // A valid passcode (e.g. 32 hex characters) can look like a code.
+        // Try the passcode as typed, without the recovery normalization.
+        if (!(cause instanceof SealError)) throw cause;
+      }
+    }
+    const notebookKey = await unwrapNotebookKey((await keysFromPasscode(secret, keys.kdf)).wrap, "passcode", keys.wrappedKey);
     return { notebookKey, sealedInbox: keys.sealedInbox };
   } catch (cause) {
     if (cause instanceof SealError) throw new ApiError("INVALID_LOGIN", 401, "Neither the new passcode nor the recovery code.");
@@ -84,6 +92,7 @@ interface PendingPage {
   memos: { id: string; content: string }[];
   images: PendingImage[];
   tags: { path: string; pinnedAt: string }[];
+  moreTags?: boolean;
 }
 
 interface LegacyImage {
@@ -150,11 +159,10 @@ export async function runUpgrade(job: UpgradeJob, onProgress?: (done: number) =>
     done += count;
     onProgress?.(done);
   };
-  let tags: PendingPage["tags"] = [];
+  let page: PendingPage;
   let lastPage = "";
   for (;;) {
-    const page = await steady(() => request<PendingPage>("/api/e2ee/pending"));
-    tags = page.tags;
+    page = await steady(() => request<PendingPage>("/api/e2ee/pending?tagPage=0"));
     if (page.memos.length === 0 && page.images.length === 0) break;
     const signature = [...page.memos, ...page.images].map((item) => item.id).join();
     if (signature === lastPage) throw new Error("The upgrade did not advance");
@@ -171,12 +179,22 @@ export async function runUpgrade(job: UpgradeJob, onProgress?: (done: number) =>
       advance(1);
     });
   }
-  const sealedTags = await Promise.all(tags.map(async ({ path, pinnedAt }) => ({ ...(await sealTag(keys, path)), pinnedAt })));
-  const { cacheKey } = await request<{ cacheKey: string }>("/api/e2ee/complete", {
-    method: "POST",
-    body: JSON.stringify({ inbox, tags: sealedTags })
-  });
-  await openVault(job.notebookKey, inbox, cacheKey);
+  // The source pins are unchanged until the final transaction. Any device
+  // can replay the same pages after a lost reply or an interrupted upgrade.
+  for (let tagPage = 0; ; tagPage += 1) {
+    if (tagPage > 0) page = await steady(() => request<PendingPage>(`/api/e2ee/pending?tagPage=${tagPage}`));
+    const tags = await Promise.all(page.tags.map(async ({ path, pinnedAt }) => ({ ...(await sealTag(keys, path)), pinnedAt })));
+    // A 3.0.0 server understands only a complete `tags` array. Never let it
+    // mistake one page for the entire set in a rolling deployment.
+    const body = JSON.stringify(tagPage > 0 || page.moreTags ? { inbox, tagPage, pageTags: tags, moreTags: page.moreTags } : { inbox, tags });
+    if (page.moreTags) {
+      await steady(() => request("/api/e2ee/complete", { method: "POST", body }));
+      continue;
+    }
+    const { cacheKey } = await request<{ cacheKey: string }>("/api/e2ee/complete", { method: "POST", body });
+    await openVault(job.notebookKey, inbox, cacheKey);
+    return;
+  }
 }
 
 interface LegacyBackupPage {
@@ -193,7 +211,10 @@ interface LegacyBackupPage {
  * It is the only one there will be, so it is whole or refused: what another
  * device has started to encrypt is no longer in it.
  */
-export async function backupBeforeUpgrade(onProgress?: (done: number, total: number) => void): Promise<Blob> {
+export async function backupBeforeUpgrade(
+  onProgress?: (done: number, total: number) => void,
+  onUnrestorable?: (memos: UnrestorableMemos) => void
+): Promise<Blob> {
   let writer: BackupWriter | null = null;
   let after: string | null = null;
   let done = 0;
@@ -214,7 +235,10 @@ export async function backupBeforeUpgrade(onProgress?: (done: number, total: num
       done += 1;
       onProgress?.(done, page.total);
     }
-    if (!page.nextAfter) return writer.finish();
+    if (!page.nextAfter) {
+      if (writer.unrestorable.count) onUnrestorable?.(writer.unrestorable);
+      return writer.finish();
+    }
     after = page.nextAfter;
   }
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AuthRequiredError, isSessionRevoked, syncSince, type SyncResponse } from "./api";
+import type { NotebookSnapshot } from "./notebook";
 import { adoptCacheKey } from "./cache";
 import type { Memo, TagMeta } from "./types";
 import { changesAfterCursor, type PurgedMemo } from "./syncState";
@@ -116,6 +117,13 @@ export function useSync({ enabled, applyChanges, onAuthLost, onPeerLogout, onSer
     }, delay);
   }, []);
 
+  // A global edit needs every page of a fresh pull. A heartbeat, a peer
+  // broadcast, and a skipped network lock cannot satisfy that requirement.
+  const writeWaiters = useRef<Array<(snapshot: NotebookSnapshot | null) => void>>([]);
+  const finishWrites = useCallback((snapshot: NotebookSnapshot | null) => {
+    for (const resolve of writeWaiters.current.splice(0)) resolve(snapshot);
+  }, []);
+
   const runSyncUncoordinated = useCallback(async () => {
     if (!enabledRef.current) return;
     if (busyRef.current) {
@@ -123,6 +131,7 @@ export function useSync({ enabled, applyChanges, onAuthLost, onPeerLogout, onSer
       return;
     }
     busyRef.current = true;
+    let completed = false;
     try {
       do {
         againRef.current = false;
@@ -132,7 +141,7 @@ export function useSync({ enabled, applyChanges, onAuthLost, onPeerLogout, onSer
         const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
         try {
           const data = await syncSince(requestedCursor, { signal: controller.signal });
-          if (!enabledRef.current) return;
+          if (!enabledRef.current || controller.signal.aborted) return;
           if (syncEpochRef.current && data.syncEpoch !== syncEpochRef.current) {
             serverResetRef.current();
             return;
@@ -184,10 +193,20 @@ export function useSync({ enabled, applyChanges, onAuthLost, onPeerLogout, onSer
           if (abortRef.current === controller) abortRef.current = null;
         }
       } while (againRef.current && enabledRef.current);
+      completed = enabledRef.current;
     } finally {
       busyRef.current = false;
+      finishWrites(completed ? { cursor: cursorRef.current, syncEpoch: syncEpochRef.current } : null);
     }
-  }, [cancelRetry, markSynced, scheduleRetry, settleOutcome]);
+  }, [cancelRetry, markSynced, scheduleRetry, settleOutcome, finishWrites]);
+
+  const refreshForWrite = useCallback((): Promise<NotebookSnapshot | null> => {
+    if (!enabledRef.current) return Promise.resolve(null);
+    const result = new Promise<NotebookSnapshot | null>((resolve) => writeWaiters.current.push(resolve));
+    // If already busy this asks for another round and joins its completion.
+    void runSyncUncoordinated();
+    return result;
+  }, [runSyncUncoordinated]);
 
   const runSync = useCallback(async () => {
     if (!enabledRef.current) return;
@@ -341,8 +360,9 @@ export function useSync({ enabled, applyChanges, onAuthLost, onPeerLogout, onSer
       channelRef.current = null;
       channel?.close();
       settleOutcome(false);
+      finishWrites(null);
     };
-  }, [enabled, scheduleSync, cancelRetry, markSynced, settleOutcome]);
+  }, [enabled, scheduleSync, cancelRetry, markSynced, settleOutcome, finishWrites]);
 
   /**
    * The reader's own "try again": restarts the backoff from zero. Resolves
@@ -367,5 +387,5 @@ export function useSync({ enabled, applyChanges, onAuthLost, onPeerLogout, onSer
     return outcome;
   }, [cancelRetry, scheduleSync]);
 
-  return { setCursor, setSyncEpoch, runSync, notifyPeers, notifyLogout, status, retryNow };
+  return { setCursor, setSyncEpoch, runSync, refreshForWrite, notifyPeers, notifyLogout, status, retryNow };
 }

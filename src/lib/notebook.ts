@@ -5,6 +5,11 @@
 
 import type { Memo, TagMeta } from "./types";
 
+export interface NotebookSnapshot {
+  cursor: number;
+  syncEpoch: string;
+}
+
 export interface NotebookSource {
   memo: (id: string) => Memo | undefined;
   /** Every memo, Trash included. */
@@ -12,8 +17,10 @@ export interface NotebookSource {
   tags: () => Iterable<TagMeta>;
   /** False while a cold start is still loading older memos. */
   complete: () => boolean;
-  /** Pull what other devices changed. */
-  refresh: () => Promise<void>;
+  /** Memos waiting in this device's send queue also own their tag names. */
+  pending?: () => Iterable<Memo>;
+  /** Finish a fresh pull or reject before making a notebook-wide change. */
+  refresh: () => Promise<NotebookSnapshot>;
 }
 
 let source: NotebookSource | null = null;

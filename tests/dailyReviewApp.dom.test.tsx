@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 
+import { workspaceSession } from "./workspaceSession";
+import { workspaceStorage } from "../src/lib/workspaceStorage";
+
 // Daily review in the app: the weighted batch with its reasons on the cards,
 // progress as cards are read, the quiet finish, "Not again" with its Undo,
 // and the sidebar row's dot.
@@ -12,6 +15,8 @@ import { TipProvider } from "../src/components/Tip";
 import { REVIEW_SEEN_MAX_MS, REVIEW_SEEN_MS } from "../src/hooks/useReviewSeen";
 import { LanguageProvider } from "../src/lib/i18n";
 import type { Memo } from "../src/lib/types";
+
+workspaceSession();
 
 const mocks = vi.hoisted(() => ({
   getAuthStatus: vi.fn(),
@@ -205,7 +210,7 @@ describe("Daily review", () => {
     ]);
     // The stamp itself is untouched, year and all.
     expect(cards[0].querySelector(".memo-time")?.textContent).toContain(String(new Date(MEMOS[0].createdAt).getFullYear()));
-    expect(JSON.parse(localStorage.getItem("memo-review-day") ?? "{}").reasons).toEqual({
+    expect(JSON.parse(workspaceStorage.getItem("memo-review-day") ?? "{}").reasons).toEqual({
       otd: { reason: "onThisDay", years: 1 },
       week: { reason: "anniversary", span: "week" },
       chance: { reason: "random" }
@@ -230,7 +235,7 @@ describe("Daily review", () => {
     expect(screen.getByRole("progressbar", { name: "Revisited today" }).getAttribute("aria-valuenow")).toBe("3");
     expect(screen.getByText("All three revisited for today")).toBeTruthy();
     expect(screen.getByText("A new set tomorrow")).toBeTruthy();
-    expect(JSON.parse(localStorage.getItem("memo-review-seen") ?? "{}").ids.sort()).toEqual(["chance", "otd", "week"]);
+    expect(JSON.parse(workspaceStorage.getItem("memo-review-seen") ?? "{}").ids.sort()).toEqual(["chance", "otd", "week"]);
 
     // Done for today: the dot does not come back.
     fireEvent.click(screen.getAllByRole("button", { name: /^All memos/ })[0]);
@@ -248,7 +253,7 @@ describe("Daily review", () => {
     fireEvent.click(within(week).getByRole("button", { name: /^Not again: memo from / }));
     await waitFor(() => expect(document.querySelector('.memo-feed > [data-vt="memo-week"]')).toBeNull());
     expect(banner()).toMatch(/0 of 2 revisited$/);
-    expect(JSON.parse(localStorage.getItem("memo-review-hidden") ?? "[]")).toEqual(["week"]);
+    expect(JSON.parse(workspaceStorage.getItem("memo-review-hidden") ?? "[]")).toEqual(["week"]);
     expect(screen.getByText("This memo won’t come back in Daily review")).toBeTruthy();
 
     // Deciding on a card is reading it: it comes back seen.
@@ -260,7 +265,7 @@ describe("Daily review", () => {
       "memo-week",
       "memo-chance"
     ]);
-    expect(localStorage.getItem("memo-review-hidden")).toBeNull();
+    expect(workspaceStorage.getItem("memo-review-hidden")).toBeNull();
   });
 
   it("once every card of today's set is set aside, says today is done instead of blaming the settings", async () => {
@@ -285,7 +290,7 @@ describe("Daily review", () => {
     expect(within(empty).queryByText(/Widen the scope/)).toBeNull();
     expect(within(empty).queryByRole("button")).toBeNull();
     // Today stays dealt; nothing is redrawn behind the reader's back.
-    expect(JSON.parse(localStorage.getItem("memo-review-day") ?? "{}").ids).toEqual(["otd", "week", "chance"]);
+    expect(JSON.parse(workspaceStorage.getItem("memo-review-day") ?? "{}").ids).toEqual(["otd", "week", "chance"]);
   });
 
   it("offers the settings when nothing qualifies for a draw", async () => {
@@ -308,13 +313,13 @@ describe("Daily review", () => {
     await screen.findByText("Written a year ago today");
     fireEvent.click(reviewNav());
     await waitFor(() => expect(banner()).toMatch(/0 of 2 revisited$/));
-    expect(JSON.parse(localStorage.getItem("memo-review-day") ?? "{}").ids).toEqual(["week", "chance"]);
+    expect(JSON.parse(workspaceStorage.getItem("memo-review-day") ?? "{}").ids).toEqual(["week", "chance"]);
 
     fireEvent.click(screen.getAllByRole("button", { name: "Daily review settings" })[0]);
     const restore = await screen.findByRole("button", { name: "Restore" });
     expect(screen.getByText("Set aside with “Not again” · 1")).toBeTruthy();
     fireEvent.click(restore);
-    expect(localStorage.getItem("memo-review-hidden")).toBeNull();
+    expect(workspaceStorage.getItem("memo-review-hidden")).toBeNull();
     expect(screen.getByRole("button", { name: "Restored" }).getAttribute("aria-disabled")).toBe("true");
   });
 });

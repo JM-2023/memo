@@ -16,6 +16,7 @@ import * as agentMemos from "../functions/api/agent/memos/index";
 import * as agentSession from "../functions/api/agent/session";
 import * as changePassword from "../functions/api/auth/change-password";
 import * as login from "../functions/api/auth/login";
+import * as loginProof from "../functions/api/auth/login-proof";
 import * as logout from "../functions/api/auth/logout";
 import * as recover from "../functions/api/auth/recover";
 import * as recoveryCode from "../functions/api/auth/recovery-code";
@@ -56,6 +57,7 @@ const ROUTES: Array<[RegExp, Module]> = [
   [/^\/api\/agent\/session$/, agentSession],
   [/^\/api\/auth\/change-password$/, changePassword],
   [/^\/api\/auth\/login$/, login],
+  [/^\/api\/auth\/login-proof$/, loginProof],
   [/^\/api\/auth\/logout$/, logout],
   [/^\/api\/auth\/recover$/, recover],
   [/^\/api\/auth\/recovery-code$/, recoveryCode],

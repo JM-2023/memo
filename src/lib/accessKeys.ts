@@ -18,6 +18,7 @@ import {
   type Bytes
 } from "./e2ee";
 import { agentPolicy, DEFAULT_POLICY, formatAccessKey, hidesTag, normalizePolicy, policyAllows, readsEverything, renamedPolicy, serverRules, type AccessPolicy, type AccessRules, type AgentPolicy } from "./accessPolicy";
+import type { NotebookSnapshot } from "./notebook";
 import { ApiError, request } from "./request";
 import { tagsOf } from "./tags";
 import type { Memo } from "./types";
@@ -104,18 +105,24 @@ export async function createAccessKey(name: string, input: AccessPolicy): Promis
 }
 
 /** New name or rules, same key: the assistant's configuration stays as it is. */
-export async function updateAccessKey(current: AccessKey, name: string, input: AccessPolicy): Promise<AccessKey> {
+export async function updateAccessKey(current: AccessKey, name: string, input: AccessPolicy, snapshot?: NotebookSnapshot): Promise<AccessKey> {
   const vault = openVaultOrThrow();
   if (current.secret === null) throw new ApiError("ACCESS_KEY_NOT_FOUND", 404, "This access key can't be opened on this device.");
   const secret = fromBase64Url(current.secret);
   const records = await sealRecords(vault, current.id, secret, await accessSecret(secret), name, normalizePolicy(input));
-  const { key } = await request<{ key: WireAccessKey }>(`/api/access/${current.id}`, { method: "PUT", body: JSON.stringify(records) });
+  const { key } = await request<{ key: WireAccessKey }>(`/api/access/${current.id}`, {
+    method: "PUT",
+    body: JSON.stringify({ expectedRev: current.rev, snapshot: snapshot && { cursor: snapshot.cursor, syncEpoch: snapshot.syncEpoch }, ...records })
+  });
   return adopt(await openKey(vault, key));
 }
 
 export async function pauseAccessKey(current: AccessKey, paused: boolean): Promise<AccessKey> {
   const vault = openVaultOrThrow();
-  const { key } = await request<{ key: WireAccessKey }>(`/api/access/${current.id}`, { method: "PUT", body: JSON.stringify({ paused }) });
+  const { key } = await request<{ key: WireAccessKey }>(`/api/access/${current.id}`, {
+    method: "PUT",
+    body: JSON.stringify({ expectedRev: current.rev, paused })
+  });
   return adopt(await openKey(vault, key));
 }
 
@@ -130,17 +137,22 @@ export function accessKeyString(key: AccessKey, origin: string): string | null {
 
 // ---- When a tag changes everywhere -----------------------------------------------------
 
+async function keysForTagChange(): Promise<AccessKey[]> {
+  const keys = await listAccessKeys();
+  if (keys.some((key) => key.secret === null)) throw new ApiError("TAG_ACCESS_UNREADABLE", 409, "Could not verify all access rules.");
+  return keys;
+}
+
 /** The keys that keep memos with this tag from their assistant. */
 export async function keysHidingTag(path: string): Promise<AccessKey[]> {
-  return (await listAccessKeys()).filter((key) => key.secret !== null && hidesTag(key.policy, path));
+  return (await keysForTagChange()).filter((key) => hidesTag(key.policy, path));
 }
 
 /** Carry every key's rules over to a tag's new name. Done before any memo gets it, or a hidden one would come into view. */
-export async function carryTagRename(from: string, to: string, toInUse: boolean): Promise<void> {
-  for (const key of await listAccessKeys()) {
-    if (key.secret === null) continue;
+export async function carryTagRename(from: string, to: string, toInUse: boolean, snapshot?: NotebookSnapshot): Promise<void> {
+  for (const key of await keysForTagChange()) {
     const next = renamedPolicy(key.policy, from, to, toInUse);
-    if (JSON.stringify(next) !== JSON.stringify(normalizePolicy(key.policy))) await updateAccessKey(key, key.name, next);
+    if (JSON.stringify(next) !== JSON.stringify(normalizePolicy(key.policy))) await updateAccessKey(key, key.name, next, snapshot);
   }
 }
 

@@ -1,5 +1,5 @@
 import { ArrowLeft, KeyRound, Loader2, Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { boopCard, useBackdropDismiss } from "../hooks/useBackdropDismiss";
 import { useKeyboardInset } from "../hooks/useKeyboardInset";
 import { useModalA11y } from "../hooks/useModalA11y";
@@ -7,7 +7,7 @@ import { useCloseSignal, useOverlayExit } from "../hooks/useOverlayExit";
 import { describePolicy } from "../lib/accessCopy";
 import { createAccessKey, listAccessKeys, pauseAccessKey, revokeAccessKey, syncAccessShares, updateAccessKey, type AccessKey } from "../lib/accessKeys";
 import { DEFAULT_POLICY, serverRules } from "../lib/accessPolicy";
-import { AuthRequiredError } from "../lib/api";
+import { ApiError, AuthRequiredError } from "../lib/api";
 import { formatTime } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
 import type { Memo } from "../lib/types";
@@ -41,6 +41,7 @@ export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClos
   const [keys, setKeys] = useState<AccessKey[] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: "list" });
+  const previousView = useRef(view);
   /** The key being changed, or "save": the panel holds until it is through. */
   const [busy, setBusy] = useState<string | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
@@ -50,8 +51,8 @@ export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClos
   const titleId = useId();
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const latest = useRef({ memos, loadingMemos, onAuthLost, onClose, errorMessage });
-  latest.current = { memos, loadingMemos, onAuthLost, onClose, errorMessage };
+  const latest = useRef({ memos, loadingMemos, onAuthLost, onClose, errorMessage, tr });
+  latest.current = { memos, loadingMemos, onAuthLost, onClose, errorMessage, tr };
 
   const overlayRef = useModalA11y<HTMLDivElement>({ onEscape: requestStep, escapeDisabled: busy !== null, initialFocusRef: closeButtonRef });
   const { closing, leave } = useOverlayExit(overlayRef);
@@ -64,14 +65,19 @@ export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClos
     if (busy === null) leave(() => latest.current.onClose());
   }
 
-  function show(next: View) {
+  const show = useCallback((next: View) => {
     dirtyRef.current = false;
     setArmed(null);
     setFailure(null);
     setView(next);
-    // The page turned under the focus: its heading takes it.
-    requestAnimationFrame(() => titleRef.current?.focus({ preventScroll: true }));
-  }
+  }, []);
+
+  // Move focus with the page, before the reader can start typing on it.
+  // Opening the dialog itself keeps useModalA11y's initial focus.
+  useLayoutEffect(() => {
+    if (previousView.current !== view) titleRef.current?.focus({ preventScroll: true });
+    previousView.current = view;
+  }, [view]);
 
   /** Esc and the arrow: one page back, then out. */
   function requestStep() {
@@ -84,6 +90,11 @@ export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClos
     else requestStep();
   }
 
+  const load = useCallback(async () => {
+    const listed = await listAccessKeys();
+    if (mountedRef.current) setKeys(listed);
+  }, []);
+
   /** Runs one request, holding the panel for `id`'s sake unless it is null; false when it failed (and said why). */
   const run = useCallback(async (id: string | null, task: () => Promise<void>, fallback: [en: string, zh: string]): Promise<boolean> => {
     if (id !== null) setBusy(id);
@@ -92,18 +103,32 @@ export function AccessModal({ memos, knownTags, loadingMemos, onAuthLost, onClos
       await task();
       return true;
     } catch (cause) {
+      if (id !== null && cause instanceof ApiError && cause.code === "VERSION_CONFLICT") {
+        try {
+          await load();
+          if (mountedRef.current) {
+            show({ kind: "list" });
+            setFailure(latest.current.tr(
+              "This key changed elsewhere. Your changes weren’t saved. Review the latest settings and try again.",
+              "密钥已在别处更新，本次修改未保存。请确认最新设置后重试。"
+            ));
+          }
+        } catch (reloadError) {
+          if (reloadError instanceof AuthRequiredError) latest.current.onAuthLost();
+          else if (mountedRef.current) setFailure(latest.current.tr(
+            "This key changed elsewhere. Your changes weren’t saved. Reopen AI access to reload the settings.",
+            "密钥已在别处更新，本次修改未保存。请重新打开 AI 访问以获取最新设置。"
+          ));
+        }
+        return false;
+      }
       if (cause instanceof AuthRequiredError) latest.current.onAuthLost();
       else if (mountedRef.current) setFailure(latest.current.errorMessage(cause, ...fallback));
       return false;
     } finally {
       if (id !== null && mountedRef.current) setBusy(null);
     }
-  }, []);
-
-  const load = useCallback(async () => {
-    const listed = await listAccessKeys();
-    if (mountedRef.current) setKeys(listed);
-  }, []);
+  }, [load, show]);
 
   /** Hands the keys the memos their rules cover, and shows the figures that gives. */
   const share = useCallback(
