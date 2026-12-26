@@ -360,6 +360,11 @@ describe("App editor lifecycle", () => {
 
     expect(screen.queryByText("memo-0 original")).toBeNull();
     expect(intersectionObservers.length).toBeGreaterThan(0);
+    // Two pages down: the second brings the last two memos.
+    act(() => {
+      for (const observer of intersectionObservers) observer.trigger();
+    });
+    await screen.findByText("memo-2 original");
     act(() => {
       for (const observer of intersectionObservers) observer.trigger();
     });

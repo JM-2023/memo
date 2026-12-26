@@ -274,7 +274,7 @@ describe("semantic search settings", () => {
     expect(await screen.findByText("已就绪")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "重建索引" }));
-    expect(screen.getByText("重建 1204 条笔记的索引？")).toBeTruthy();
+    expect(screen.getByText("重建 1,204 条笔记的索引？")).toBeTruthy();
 
     rerender(panel({ semanticStatus: "ready", semanticQuery: "水果", semanticQueryProgress: { stage: "embedding", done: 0, total: 1 } }));
     expect(await screen.findByText("正在此设备上理解「水果」。")).toBeTruthy();
@@ -347,14 +347,14 @@ describe("semantic search settings", () => {
 
     expect(await screen.findByText("Ready")).toBeTruthy();
     // The device column names the thing the action acts on — a tally, set
-    // without separators like every other count in the app.
-    expect(screen.getByText("1204 memos")).toBeTruthy();
-    expect(screen.getByText("1204 memos indexed")).toBeTruthy();
+    // grouped like every other count in the app.
+    expect(screen.getByText("1,204 memos")).toBeTruthy();
+    expect(screen.getByText("1,204 memos indexed")).toBeTruthy();
 
     await user.click(screen.getByRole("button", { name: "Rebuild index" }));
     expect(onSemanticReindex).not.toHaveBeenCalled();
     const confirmation = screen.getByRole("group", { name: "Confirm rebuilding the index" });
-    expect(within(confirmation).getByText("Re-embed 1204 memos?")).toBeTruthy();
+    expect(within(confirmation).getByText("Re-embed 1,204 memos?")).toBeTruthy();
     // Focus lands on Cancel: the affirmative costs minutes of this device's CPU.
     expect(document.activeElement).toBe(within(confirmation).getByRole("button", { name: "Cancel" }));
 

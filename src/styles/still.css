@@ -283,7 +283,7 @@
 .send-spinner-leaving,
 .send-progress.is-leaving,
 .send-percent-value.is-leaving { animation: fade-out var(--t-fast) var(--ease) both; }
-.send-button { transition: opacity var(--t) var(--ease), background var(--t) var(--ease), color var(--t) var(--ease); }
+.send-button { transition: background var(--t) var(--ease), color var(--t) var(--ease); }
 .send-icon-slot .send-glyph { transition: opacity var(--t) var(--ease); }
 .send-icon-slot.is-spinning .send-glyph { transform: none; transition: opacity var(--t-fast) var(--ease); }
 .send-percent-label { transition: opacity var(--t) var(--ease); }

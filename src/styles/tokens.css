@@ -83,6 +83,9 @@
   --primary: #3d7a5b;
   --primary-dark: #326349;
   --primary-ink: #ffffff;
+  /* Progress on the accent (an upload filling Send): a step away from the
+     ink on it, so the words gain contrast. Light 8.8:1, dark 13.7:1. */
+  --primary-deep: #28533c;
   --primary-tint: #ecf4ee;
   --primary-tint-strong: #d9eadf;
   /* Three meanings, three shapes: a tag is a sage pill (it can be clicked),
@@ -187,8 +190,6 @@
      sits in a card or a menu that has its own edge. */
   --seg-track: var(--surface-3);
   --seg-thumb: var(--surface);
-  /* Signature liquid swell — overshoots then settles. Tier A only. */
-  --spring: cubic-bezier(0.175, 0.885, 0.32, 2.2);
   /* Micro overshoot for small pops — the curve provides the bounce, so the
      motion stays continuous (no keyframed mid-flight jumps). */
   --ease-pop: cubic-bezier(0.3, 1.42, 0.52, 1);
@@ -237,30 +238,6 @@
   --primary-rim: color-mix(in srgb, var(--primary) 35%, transparent);
   --primary-shadow: var(--shadow-sm);
   --primary-hover-shadow: var(--shadow);
-
-  /* Send-button glass. Light = clear glass: specular highlight + translucent
-     white tint + real frost (saturate(200%) blur(20px)) + deep shadows. */
-  --dl-rim: rgba(10, 16, 28, 0.12);
-  --dl-fill:
-    radial-gradient(180px 260px at 50% 0%, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 60%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.28));
-  --dl-sampling: saturate(200%) blur(20px);
-  /* Every --dl-*-shadow state mirrors this three-layer structure — inset rim
-     light, then two drops — because a shadow list only interpolates when the
-     inset keyword matches per layer; a lone-drop state would make the
-     box-shadow transition a hard, discrete switch. */
-  --dl-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 8px 24px rgba(0, 0, 0, 0.18),
-    0 2px 6px rgba(0, 0, 0, 0.12);
-  --dl-hover-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 10px 28px rgba(0, 0, 0, 0.18),
-    0 3px 8px rgba(0, 0, 0, 0.1);
-  --dl-active-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 8px 18px rgba(0, 0, 0, 0.18),
-    0 1px 3px rgba(0, 0, 0, 0.12);
 
   /* Tier C wash (hover for transparent controls) */
   --wash: rgba(20, 27, 45, 0.05);
@@ -327,6 +304,7 @@
   --primary: #9ed0b5;
   --primary-dark: #b7dfc9;
   --primary-ink: #0e2118;
+  --primary-deep: #d3eede;
   --primary-tint: #1a2a21;
   --primary-tint-strong: #27412f;
   --mark-stroke: #2f4c39;
@@ -400,24 +378,6 @@
   --primary-rim: color-mix(in srgb, var(--primary) 35%, transparent);
   --primary-shadow: var(--shadow-sm);
   --primary-hover-shadow: var(--shadow);
-
-  /* Send-button glass, dark: the reference's final render — transparent
-     body, white rim, no frost pass. */
-  --dl-rim: rgba(255, 255, 255, 0.35);
-  --dl-fill: none;
-  --dl-sampling: none;
-  --dl-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 8px 24px rgba(0, 0, 0, 0.18),
-    0 2px 6px rgba(0, 0, 0, 0.12);
-  --dl-hover-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 10px 28px rgba(0, 0, 0, 0.18),
-    0 3px 8px rgba(0, 0, 0, 0.1);
-  --dl-active-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 8px 18px rgba(0, 0, 0, 0.18),
-    0 1px 3px rgba(0, 0, 0, 0.12);
 
   --wash: rgba(255, 255, 255, 0.06);
   --wash-strong: rgba(255, 255, 255, 0.1);

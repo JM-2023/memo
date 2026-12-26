@@ -1,7 +1,7 @@
 /* =========================================================================
    MEMO — private notebook interface
    --------------------------------------------------------------------------
-   Tiers: A — signature glass (send button, sign-in card); B — opaque floating
+   Tiers: A — signature glass (the sign-in card); B — opaque floating
    surfaces (menus, dialogs, toasts); C — flat/neutral controls (segmented
    chips, icon buttons, rows, inputs) with hover wash. Dark theme is
    a token swap on [data-theme="dark"], which carries the resolved theme —
