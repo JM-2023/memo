@@ -58,8 +58,11 @@ export function loadSortKey(): SortKey {
   return SORT_KEYS.includes(stored as SortKey) ? (stored as SortKey) : "created-desc";
 }
 
-/** How many feed rows render before the scroll sentinel asks for more. */
-export const FEED_PAGE = 80;
+/** How many feed rows render before the scroll sentinel asks for more. Every
+ * lens change renders one page before anything can move, so the page is as
+ * short as the sentinel's 1200px of lookahead allows: some 5,000px of text
+ * cards, three to six screens. */
+export const FEED_PAGE = 40;
 
 /** Above this many memos a batch move to Trash asks once (naming the count)
  * before it runs; at or below it the toast's Undo is the safety net. */

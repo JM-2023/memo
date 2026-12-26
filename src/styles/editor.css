@@ -19,9 +19,11 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  /* Sides 13, not 14: +1 border +2 textarea pad puts the typed text on 16,
-     the memo cards' own text inset — composer text over card text, one seam. */
-  padding: 14px 13px 12px;
+  /* Sides 15: +1 border puts the tag chip, the pictures, the notes and Send
+     on 16, the memo cards' own text inset — composer over cards, one seam.
+     The field's 2px of padding hangs outside it (.editor-create below), so
+     the typed text stands on the same line. */
+  padding: 14px 15px 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -105,6 +107,7 @@
    same line breaks. Create mode only: .editor-edit keeps its own padding,
    and this rule is source-ordered after it. */
 .editor-create textarea { padding: 2px; }
+.editor-create .editor-field { margin-inline: -2px; }
 .editor textarea::placeholder { color: var(--muted); }
 .editor-context-tag {
   display: inline-flex;
@@ -532,7 +535,9 @@
 
 /* A size container, so the preparing note can leave a bar too narrow for it. */
 .editor-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; container: editor-bar / inline-size; }
-.editor-tools { display: flex; align-items: center; gap: 2px; }
+/* The first glyph, not its button's empty edge, stands on the text's line;
+   the hover wash bleeds into the card's padding (as .crumbs does above). */
+.editor-tools { display: flex; align-items: center; gap: 2px; margin-left: -9px; }
 .editor-actions { display: flex; align-items: center; gap: 8px; }
 /* A send locks the editor at once, but most sends are quicker than a beat:
    the locked controls dim only if it takes longer, and come back at once.

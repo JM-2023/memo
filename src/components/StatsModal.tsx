@@ -425,19 +425,32 @@ function RhythmChart({ slots, weekdayCounts, hourCounts, onPickWeekday, onPickHo
     // was written rather than on empty small hours.
     const box = scrollRef.current;
     if (!box) return;
-    const first = !placedRef.current;
-    placedRef.current = true;
-    if (box.scrollWidth <= box.clientWidth + 1) return;
-    // The axis names every third hour, centred on a column narrower than
-    // its words: start at the named hour before the first busy one, or that
-    // name is left half under the weekday column.
-    const anchor = Math.max(0, firstHour - (firstHour % 3));
-    const hour = box.querySelectorAll<HTMLElement>(".rhythm-hour")[anchor];
-    const label = box.querySelectorAll<HTMLElement>(".rhythm-hour-label")[anchor];
-    const day = box.querySelector<HTMLElement>(".rhythm-day");
-    // The column, and its name a little clear of the weekday column's ring.
-    const left = hour && day ? Math.min(hour.offsetLeft - day.offsetWidth - 8, label ? label.offsetLeft - day.offsetWidth - 12 : Infinity) : 0;
-    box.scrollTo({ left: Math.max(0, left), behavior: first ? "auto" : "smooth" });
+    const place = () => {
+      const first = !placedRef.current;
+      placedRef.current = true;
+      if (box.scrollWidth <= box.clientWidth + 1) return;
+      // The axis names every third hour, centred on a column narrower than
+      // its words: start at the named hour before the first busy one, or that
+      // name is left half under the weekday column.
+      const anchor = Math.max(0, firstHour - (firstHour % 3));
+      const hour = box.querySelectorAll<HTMLElement>(".rhythm-hour")[anchor];
+      const label = box.querySelectorAll<HTMLElement>(".rhythm-hour-label")[anchor];
+      const day = box.querySelector<HTMLElement>(".rhythm-day");
+      // The column, and its name a little clear of the weekday column's ring.
+      const left = hour && day ? Math.min(hour.offsetLeft - day.offsetWidth - 8, label ? label.offsetLeft - day.offsetWidth - 12 : Infinity) : 0;
+      box.scrollTo({ left: Math.max(0, left), behavior: first ? "auto" : "smooth" });
+    };
+    // Its section is laid out only as it nears the screen (.stats-later), and
+    // measuring it sooner would undo that: the first placing waits for it.
+    const section = placedRef.current || !("oncontentvisibilityautostatechange" in document) ? null : box.closest<HTMLElement>(".stats-later");
+    if (!section) return place();
+    const onShown = (event: Event) => {
+      if ((event as ContentVisibilityAutoStateChangeEvent).skipped) return;
+      section.removeEventListener("contentvisibilityautostatechange", onShown);
+      place();
+    };
+    section.addEventListener("contentvisibilityautostatechange", onShown);
+    return () => section.removeEventListener("contentvisibilityautostatechange", onShown);
   }, [firstHour]);
 
   function moveFocus(event: ReactKeyboardEvent<HTMLButtonElement>, r: number, c: number) {
@@ -1190,7 +1203,7 @@ export function StatsModal({ memos, uniqueTagCount, onClose, onDrilldown, closeS
             />
           </section>
 
-          <section className="stats-section" style={{ animationDelay: "0.09s" }}>
+          <section className="stats-section stats-later" style={{ animationDelay: "0.09s" }}>
             <div className="stats-section-head">
               <h3 className="stats-section-title">{tr("Writing rhythm", "写作节奏")}</h3>
               {pickPill("rhythm") ?? (
@@ -1213,7 +1226,7 @@ export function StatsModal({ memos, uniqueTagCount, onClose, onDrilldown, closeS
             />
           </section>
 
-          <div className={`stats-pair${uniqueTagCount > 0 ? "" : " is-single"}`}>
+          <div className={`stats-pair stats-later${uniqueTagCount > 0 ? "" : " is-single"}`}>
             {uniqueTagCount > 0 ? (
               <section className="stats-section" style={{ animationDelay: "0.12s" }}>
                 <h3 className="stats-section-title">{tr("Top tags", "常用标签")}</h3>

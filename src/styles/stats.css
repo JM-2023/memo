@@ -47,6 +47,17 @@
 /* One entrance per section (staggered inline in the JSX), so the panel reads
    top-down instead of raining tiles. */
 .stats-section { display: grid; gap: 12px; min-width: 0; animation: rise-in var(--t-slow) var(--ease-out) both; }
+/* What stands below the fold — the punch card, the tags and the ledger, half
+   the modal's nodes — is styled and laid out as it is scrolled to, so the
+   first frame waits for what it shows alone. Containment clips at the box,
+   so the box is 8px larger than its place: room for the hover washes and
+   focus rings that reach past the text. */
+.stats-later {
+  margin: -8px;
+  padding: 8px;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 280px;
+}
 .stats-section-title { margin: 0; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 600; }
 /* Heading row: the section title left, its key or one-line reading right. */
 .stats-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
@@ -101,6 +112,9 @@
 .stats-kpi { display: grid; gap: 2px; align-content: start; min-width: 0; padding: 2px 0 2px 16px; border-left: 1px solid var(--glass-rim); }
 .stats-kpi-label,
 .stats-kpi-sub { min-width: 0; margin: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
+/* The line under a figure carries a number of its own ("18% of days so
+   far"), so a cell too narrow for it wraps it rather than cutting it. */
+.stats-kpi-sub { white-space: normal; text-wrap: balance; }
 .stats-kpi-value { margin: 0; font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; white-space: nowrap; }
 /* A unit qualifying the figure it sits inside, so it steps down from it. */
 .stats-kpi-unit { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0; }
@@ -154,6 +168,11 @@
      on the left. */
   box-shadow: 0 0 0 3px var(--menu-fill), -5px 0 0 3px var(--menu-fill);
 }
+/* The hours' row has no gaps to cover, and its first label ("12 AM") is
+   wider than its column: the corner covers the scroller's margin alone, and
+   that label starts at its column instead of hanging back under the corner. */
+.rhythm-corner { box-shadow: -4px 0 0 0 var(--menu-fill); }
+.rhythm-corner + .rhythm-hour-label { justify-self: start; }
 .year-strip-corner { grid-column: 1; grid-row: 1; }
 .year-strip-day { display: flex; align-items: center; color: var(--muted); font-size: var(--fs-2xs); font-weight: 500; line-height: 1; white-space: nowrap; }
 .year-strip-month {
@@ -332,7 +351,10 @@
 .stats-bar-labels {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  /* Under the bars' columns whatever the words' width, each on one line
+     ("10月" broke over two on a phone). */
+  grid-auto-columns: minmax(0, 1fr);
+  white-space: nowrap;
   gap: 6px;
   color: var(--muted);
   font-size: var(--fs-2xs);
@@ -396,6 +418,9 @@
   align-items: center;
   gap: 8px;
   height: var(--row);
+  /* The scroller's 4px focus-ring margin is the wash's room on the right:
+     the counts end where the section does. */
+  margin-right: -4px;
   padding: 0 4px 0 6px;
   border-radius: var(--r-xs);
   transition: background var(--t) var(--ease);
@@ -449,8 +474,10 @@
   /* The rank sits on the name's line, not centred on name + bar. */
   align-items: baseline;
   gap: 10px;
-  width: 100%;
-  margin-left: -6px;
+  /* The hover wash reaches 6px past the text on both sides, so rank and
+     share stand on the section's own edges. */
+  width: calc(100% + 12px);
+  margin-inline: -6px;
   padding: 6px 6px 8px;
   text-align: left;
   border-radius: var(--r-sm);
@@ -466,7 +493,7 @@ button.stats-tag-row:active { scale: 0.992; }
   pointer-events: none;
   animation: tag-row-out var(--t) var(--ease) both;
 }
-.stats-tag-rank { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; text-align: right; }
+.stats-tag-rank { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
 .stats-tag-main { display: grid; gap: 6px; min-width: 0; }
 .stats-tag-line { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
 .stats-tag-name { min-width: 0; overflow: hidden; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; text-overflow: ellipsis; }
@@ -478,7 +505,7 @@ button.stats-tag-row:active { scale: 0.992; }
 
 /* All-time footnotes: a hairline ledger — rows, not boxes. */
 .stats-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); column-gap: 28px; }
-.stats-fact { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 2px; border-top: 1px solid var(--glass-rim); }
+.stats-fact { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--glass-rim); }
 .stats-fact.is-wide { grid-column: 1 / -1; }
 .stats-fact-label { color: var(--muted); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .stats-fact-value { margin-left: auto; max-width: 100%; overflow-wrap: anywhere; font-size: var(--fs-md); font-weight: 600; white-space: normal; }
@@ -489,4 +516,10 @@ button.stats-tag-row:active { scale: 0.992; }
   .stats-overview { grid-template-columns: minmax(0, 1fr); }
   .stats-kpi:first-child { padding-left: 0; border-left: 0; }
   .stats-pair { grid-template-columns: minmax(0, 1fr); }
+}
+/* A phone's quarter column (~80px) holds neither the figure's line nor its
+   label: two by two, each row's first figure flush with the section. */
+@media (max-width: 560px) {
+  .stats-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .stats-kpi:nth-child(odd) { padding-left: 0; border-left: 0; }
 }

@@ -67,6 +67,9 @@
 .confirm-card h2 { margin: 0; font-size: var(--fs-lg); font-weight: 700; overflow-wrap: anywhere; }
 /* Short leads balance their lines, so a last word never sits alone. */
 .confirm-card p { margin: 0 0 10px; color: var(--muted); font-size: var(--fs-md); text-wrap: balance; }
+/* Set as the app's other body copy is. (The prompt's note keeps its own
+   leading: its row's height is cut to it.) */
+.confirm-card :where(p:not(.prompt-note)) { line-height: 1.5; }
 /* What this time costs (the unsent memos a logout drops) closes the lead,
    in ink: it is the line that must not be skimmed. */
 .confirm-card p:has(+ .confirm-note) { margin-bottom: 0; }
@@ -576,7 +579,8 @@ div.related-state { flex-direction: column; align-items: flex-start; gap: 12px; 
   border-radius: 50%;
   transition: background var(--t) var(--ease), scale var(--t-fast) var(--ease), opacity var(--t-enter) var(--ease-out);
 }
-.lightbox-close { top: var(--lb-top); right: var(--lb-right); width: 38px; height: 38px; }
+/* The arrows' 40px, so ✕ and the next arrow share one centre line. */
+.lightbox-close { top: var(--lb-top); right: var(--lb-right); width: 40px; height: 40px; }
 /* Centred by the translate property, so a press scale never drops it. */
 .lightbox-nav { top: 50%; width: 40px; height: 40px; translate: 0 -50%; }
 .lightbox-nav.prev { left: var(--lb-left); }

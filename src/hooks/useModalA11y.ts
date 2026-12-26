@@ -165,10 +165,17 @@ function growFromOpener(overlay: HTMLElement, opener: HTMLElement | null) {
   card.style.transformOrigin = `${clamp(x, width).toFixed(1)}px ${clamp(y, height).toFixed(1)}px`;
 }
 
+const takesFocus = (element: HTMLElement) => !element.inert && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0;
+
 function focusableWithin(container: HTMLElement): HTMLElement[] {
-  return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (element) => !element.inert && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0
-  );
+  return [...container.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(takesFocus);
+}
+
+/** The first of them alone. Measuring the rest as a dialog opens would lay out
+ *  what it leaves for later (content-visibility), before its first frame. */
+function firstFocusable(container: HTMLElement): HTMLElement | undefined {
+  for (const element of container.querySelectorAll<HTMLElement>(FOCUSABLE)) if (takesFocus(element)) return element;
+  return undefined;
 }
 
 interface ModalA11yOptions {
@@ -211,8 +218,7 @@ export function useModalA11y<T extends HTMLElement>({
 
     const requestedInitial = initialFocusRef?.current;
     const initial = requestedInitial && !requestedInitial.matches(":disabled, [aria-disabled='true']") ? requestedInitial : null;
-    const first = focusableWithin(modal)[0];
-    (initial ?? first ?? modal).focus({ preventScroll: true });
+    (initial ?? firstFocusable(modal) ?? modal).focus({ preventScroll: true });
     const changed = isolateOutside(modal, isolateExemptSelectorRef.current);
     // The control inside that last held focus, and one that lost it by
     // turning unusable (see the focus floor below).
@@ -278,7 +284,7 @@ export function useModalA11y<T extends HTMLElement>({
       // mounted. Remember that useful destination, then keep focus trapped.
       restoreFocus = target;
       fallbackFocus = tabNeighbours(target, modal);
-      (focusableWithin(modal)[0] ?? modal).focus({ preventScroll: true });
+      (firstFocusable(modal) ?? modal).focus({ preventScroll: true });
     }
 
     // The focus floor. A busy dialog disables the very control that was

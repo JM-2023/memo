@@ -82,7 +82,7 @@
   scrollbar-width: thin;
 }
 .settings-group { display: grid; min-width: 0; }
-.settings-group-title { margin: 0 0 2px; color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
+.settings-group-title { margin: 0 0 2px; color: var(--ink-soft); font-size: var(--fs-sm); font-weight: 600; }
 /* One thing to set per row: what it is on the left, its control on the right.
    A hairline between rows, none around them. */
 .settings-row {

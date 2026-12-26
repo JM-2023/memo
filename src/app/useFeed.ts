@@ -228,7 +228,7 @@ export function useFeed({ records, lens, review, editing, memoActions, selection
         if (entries.some((entry) => entry.isIntersecting)) {
           // The appended page is pure lookahead (the sentinel fires ~1200px
           // early), so it renders as a transition: clicks and keystrokes
-          // interrupt the 80-row reconcile instead of waiting behind it.
+          // interrupt the page's reconcile instead of waiting behind it.
           startTransition(() => setRenderWindow((current) => advanceFeedWindow(current, feedWindowKey, FEED_PAGE)));
         }
       },

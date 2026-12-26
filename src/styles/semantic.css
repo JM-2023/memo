@@ -37,7 +37,9 @@
 .model-panel-scroll {
   display: grid;
   flex: 1 1 auto;
-  align-content: start;
+  /* The columns take whatever height the body has, so the hairline between
+     them runs down to the footer; Advanced folds open under them. */
+  grid-template-rows: minmax(auto, 1fr) auto;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -435,7 +437,7 @@
 
 @container settings-pane (max-width: 580px) {
   /* One column: the device facts fall below the stage, hairline above. */
-  .model-panel-columns { grid-template-columns: minmax(0, 1fr); }
+  .model-panel-columns { grid-template-columns: minmax(0, 1fr); align-content: start; }
   .model-stage-col { padding: 28px 20px 24px; }
   .model-device-col { padding: 20px 20px 24px; border-top: 1px solid var(--hairline); border-left: 0; }
   .model-adv-actions { flex-wrap: wrap; }

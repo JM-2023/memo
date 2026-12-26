@@ -12,6 +12,12 @@
    track the container's width by construction, so no item — a stale remembered
    size, a wide table, an unbreakable URL — can push the row past the gutter. */
 .memo-feed { display: grid; grid-template-columns: minmax(0, 1fr); width: calc(100% - var(--content-inset) * 2); gap: 14px; margin-top: 16px; }
+/* Trash and Daily review have no composer: their first row takes its place,
+   20px under the bar, on the horizon the stat panel keeps (y = 92, see
+   .sidebar-head). Trash's search line opens on the same beat and hands the
+   difference back below it. */
+.composer[hidden] ~ .memo-feed { margin-top: 20px; }
+.composer[hidden] ~ .search-summary.is-shown { margin: 20px 0 -6px; }
 /* Invisible marker that asks for the next feed page when scrolled near. */
 .feed-sentinel { height: 1px; }
 
@@ -444,7 +450,9 @@
   transition: opacity var(--t) var(--ease), transform var(--t) var(--ease), visibility 0s var(--t);
 }
 
-.memo-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+/* 26px is the tool cell's height, held where a head has none (the editor's):
+   the stamp and the text under it stand still as a card opens for editing. */
+.memo-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 26px; }
 .memo-time { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
 .memo-head-right { display: flex; align-items: center; gap: 4px; }
 /* Daily review: why the memo came back, set just before its stamp (which
@@ -488,13 +496,15 @@
 .review-actions:focus-within { opacity: 1; }
 @media (hover: none) { .review-actions { opacity: 1; } }
 /* With a pointer that hovers, the row rides in the head instead, left of the
-   seen check and the ⋯: a row kept empty at rest under every card read as a
-   blank band. Over the card's own fill, so a long stamp tucks under it. */
+   ⋯: a row kept empty at rest under every card read as a blank band. Over
+   the card's own fill, so a long stamp tucks under it, and so does the seen
+   check, which trades places with the row as the pin does with the ⋯. 31px
+   sets the last button's centre 34px from the ⋯'s: the buttons' own step. */
 @media (hover: hover) {
   .review-actions {
     position: absolute;
     top: -4px;
-    right: 48px;
+    right: 31px;
     z-index: 2;
     min-height: 0;
     margin: 0;
@@ -548,17 +558,19 @@
    two cross-fade (--t) as it comes and goes — the select ring's swap. The
    mark's margin gives its room back (a pinned head is as wide as any) and
    the translate centres its 13px on the 26px cell; presses pass through
-   to the ⋯ beneath. A finger's ⋯ always shows, so there the pin stays
-   beside it. */
+   to the ⋯ beneath. While selecting the ring has the cell for good, so the
+   pin steps out beside it: what is pinned still shows. A finger's ⋯ always
+   shows, so there the pin stays beside it. */
 @media (hover: hover) {
   .memo-head-right > .memo-pin-mark {
     margin-inline-end: -17px;
     translate: 6.5px 0;
     pointer-events: none;
-    transition: opacity var(--t) var(--ease);
+    transition: opacity var(--t) var(--ease), translate var(--t) var(--ease), margin-inline-end var(--t) var(--ease);
   }
-  .memo-card:is(:hover, .is-selecting) .memo-head-right > .memo-pin-mark,
-  .memo-card:has(.memo-menu-trigger:is(:focus-visible, .is-open)) .memo-head-right > .memo-pin-mark { opacity: 0; }
+  .memo-card:not(.is-selecting):hover .memo-head-right > .memo-pin-mark,
+  .memo-card:not(.is-selecting):has(.memo-menu-trigger:is(:focus-visible, .is-open)) .memo-head-right > .memo-pin-mark { opacity: 0; }
+  .memo-card.is-selecting .memo-head-right > .memo-pin-mark { margin-inline-end: 0; translate: 0 0; }
 }
 /* "1/3" after the stamp (MemoCard's TaskProgress), in its size, a hairline
    dot apart. The auto margin keeps it to the stamp, the head's right side

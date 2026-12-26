@@ -137,21 +137,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const tr = useCallback((en: string, zh: string) => (language === "zh-CN" ? zh : en), [language]);
-  /* Group separators from five digits on. Every number this app shows is a
-     tally — memos, tags, active days, characters — read at a glance beside
-     its label, and the counts are set tabular so they line up down a list:
-     a comma at 1,000 would push a four-digit row out of the column the rest
-     of the list holds, for no gain in reading. Past four digits the reader
-     starts counting digits to get the size (15880 or 158800?), so from
-     there the separator earns its place: 15,880. */
-  const formatters = useMemo(
-    () => ({ plain: new Intl.NumberFormat(locale, { useGrouping: false }), grouped: new Intl.NumberFormat(locale, { useGrouping: true }) }),
-    [locale]
-  );
-  const formatNumber = useCallback(
-    (value: number) => (Math.abs(value) >= 10_000 ? formatters.grouped : formatters.plain).format(value),
-    [formatters]
-  );
+  /* Every number this app shows is a tally — memos, tags, active days,
+     characters — so each is grouped from its first thousand on: 1,204 and
+     12,040 are read by one rule, wherever they stand. (Years are dates, not
+     tallies, and never come through here.) */
+  const formatter = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const formatNumber = useCallback((value: number) => formatter.format(value), [formatter]);
 
   const count = useCallback(
     (value: number, unit: CountUnit) => {

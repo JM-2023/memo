@@ -315,6 +315,7 @@
   :where(.icon-button, .memo-restore, .memo-fold-toggle, .tag-expand, .tag-more, .attachment-remove) { position: relative; }
   :where(.filter-chip.is-editable > .filter-chip-x, .range-cal-nav, .saved-delete, .filter-mini-clear) { position: relative; }
   .icon-button::before,
+  .loc-trigger::before,
   .memo-restore::before,
   .memo-fold-toggle::before,
   .tag-expand::before,
@@ -333,6 +334,19 @@
   /* 32 → 44; the 26px card ⋯ sits in 13–15px of card padding: 26 → 44. */
   .icon-button::before { inset: -6px; }
   .memo-menu-trigger::before { inset: -9px; }
+  /* The location trail: 29px pills in a 44px row. .crumbs clips, so it takes
+     the row's height first. The place's pill grows an extender; a crumb
+     clips its own (it ellipsizes), so its room is a clear border, and the
+     pressed wash stays the pill it was. */
+  .crumbs { min-height: 44px; }
+  .loc-trigger { position: relative; }
+  .loc-trigger::before { inset: -8px 0; }
+  button.crumb {
+    min-height: 44px;
+    border-block: 7px solid transparent;
+    border-radius: var(--r-sm) / calc(var(--r-sm) + 7px);
+    background-clip: padding-box;
+  }
   /* Editor tools stand 2px apart: grow up and down, and only across the gap
      horizontally, so no tool steals its neighbour's taps. */
   .editor-tools .icon-button::before { inset: -6px -1px; }
@@ -373,7 +387,7 @@
      nothing inside it overflows, so a finger's version lets go of the clip. */
   .scroll-top-btn { overflow: visible; }
   .scroll-top-btn::before { inset: -6px; }
-  /* The viewer's ✕ (38) and arrows (40) float alone on the scrim: 44 each. */
-  .lightbox-close::before { inset: -3px; }
+  /* The viewer's ✕ and arrows (40) float alone on the scrim: 44 each. */
+  .lightbox-close::before,
   .lightbox-nav::before { inset: -2px; }
 }
