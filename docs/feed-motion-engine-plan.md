@@ -132,7 +132,7 @@ nothing left to do.
 Durations and easings come from the `app.css :root` tokens and are read with
 `getComputedStyle`, falling back to `src/lib/motion.ts` (add `T_ENTER_MS`,
 `T_EXIT_MS`, `T_MS` beside `EASE`/`EASE_OUT`; "change the two together"
-still applies).
+still applies). `--spring` is not used.
 
 | Intent | Shared card, both ends near screen | Arrival (on screen after) | Departure (on screen before) | Shared card, an end far off | Reader's place |
 | --- | --- | --- | --- | --- | --- |

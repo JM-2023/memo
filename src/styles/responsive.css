@@ -133,8 +133,6 @@
   .composer .editor-bar { transition: margin-top var(--t-slow) var(--ease-out); }
   .composer .editor-tools { transition: opacity var(--t) var(--ease) var(--t-fast), visibility 0s; }
   .composer .editor-tools > * { flex: none; }
-  /* A finger's height, and the folded line's: its prompt is centred on it. */
-  .send-button { height: 42px; padding-inline: 16px 20px; }
   .composer:not([data-summoned]):not(:focus-within):not(:has(.editor-attachments, .is-open, .is-dropping, [aria-busy="true"])):has(textarea:placeholder-shown) {
     .editor { padding-bottom: 7px; overflow: clip; }
     /* The field lies under the row, so a tap anywhere on the line is a tap
@@ -333,7 +331,6 @@
   .scroll-top-btn::before,
   .lightbox-close::before,
   .lightbox-nav::before { content: ""; position: absolute; }
-  .send-button { height: 42px; }
   /* 32 → 44; the 26px card ⋯ sits in 13–15px of card padding: 26 → 44. */
   .icon-button::before { inset: -6px; }
   .memo-menu-trigger::before { inset: -9px; }
