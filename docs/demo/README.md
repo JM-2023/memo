@@ -13,7 +13,8 @@ through September 10, 2026.
 ## Local instance
 
 Build with `npm run build`. Use a temporary directory containing copies of
-`dist/`, `functions/`, `src/` and `migrations/`. In that directory, create this
+`dist/`, `functions/`, `mcp/`, `src/`, `sw/` and `migrations/`, and a link to the repository's
+`node_modules/`. In that directory, create this
 local-only `wrangler.toml`:
 
 ```toml
@@ -40,9 +41,9 @@ The placeholder database and separate state directory keep this demo isolated.
 
 ## Capture settings
 
-The images use the production build of **v3.1.0**, served locally from the Worker or the
-Pages Functions with D1; `recovery-code.png` and the `tile-*.png` close-ups of memos are from
-v3.0.0, and what they show has not changed. Chromium renders the actual
+The images use the production build of **v3.2.0**, with the alignment fixes made after it, served
+locally from the Pages Functions with D1; `recovery-code.png` is from v3.0.0, and what it shows
+has not changed. Chromium renders the actual
 application without mocked API responses or edited interface text.
 
 - Before importing, remove the Chinese line from the bilingual entry in a copy of
@@ -51,8 +52,8 @@ application without mocked API responses or edited interface text.
 - Clock: September 10, 2026, 10:30. With Playwright, use
   `page.clock.setFixedTime(new Date("2026-09-10T02:30:00Z"))` before navigation.
   Timers and UI animations continue to run.
-- Device scale factor 2. Desktop: 1280 × 800, taller for Markdown (960), tags and daily
-  review (880) and statistics (1000). The month heatmap is selected.
+- Device scale factor 2. Desktop: 1280 × 800, taller for tags and daily review (880)
+  and for Markdown and statistics (1000). The month heatmap is selected.
 - Mobile: 390 × 844. Recovery code: 760 × 560.
 - Wait for fonts and entrance animations to settle before each capture. Move the
   pointer into an empty margin; retain editor focus for tag autocomplete.
@@ -68,13 +69,14 @@ The composer draft is “A small plan for Sunday”, followed by a market plan a
 `#life/` to open tag suggestions.
 
 `ai-access.png` is the form for a new access key, taken in a 540-pixel window tall enough
-to show all of it (1348) and cut below the sheet's handle. It is filled in but not saved:
+to show all of it (1354) and cut below the sheet's handle. It is filled in but not saved:
 the page after it shows a working key, so never publish a picture of that one. The code in
 `recovery-code.png` belongs to a throwaway notebook.
 
 The `tile-*.png` images are close-ups for the README's folded rows, 640 × 440 at scale factor 2: the same
-views in a 640-pixel window (statistics: 760), cut to the part that matters. `tile-phone.png`
-sets the light and dark mobile captures side by side.
+views in a 640-pixel window (statistics: 760), cut to the part that matters. The cuts of the
+statistics (700 pixels wide) and the share dialog (478) are scaled to fit.
+`tile-phone.png` sets the light and dark mobile captures side by side.
 
 `logo.png` is a separate brand asset.
 
@@ -94,7 +96,8 @@ like data came out of a local instance with this notebook in it:
 - `server-view.svg`: `created_at` against the length of `content` for the 96 memos.
 - `receipt.svg`: the bars are the bits of a ciphertext.
 - `tour.webp`: a recording of the app at 1120 × 700 and scale factor 1.5, sped up by an eighth,
-  with a drawn pointer. The clock of the browser and of the local server is set as above.
+  with a drawn pointer. The clock of the browser and of the local server is set as above. It
+  sends a memo, so it needs a copy of the state directory, not the one for the images.
 
 The SVGs have their lettering as outlines, because GitHub shows them as images and a font inside
 an image may load late or not at all. The faces are
