@@ -9,7 +9,9 @@ import { RollingText } from "../src/components/RollingText";
 afterEach(cleanup);
 describe("compact sidebar counts", () => {
   it("keeps small tallies exact and carries rounded values into the next unit", () => {
-    expect(compactNumber(9999, "en-US")).toEqual({ number: "9999", unit: "" });
+    expect(compactNumber(999, "en-US")).toEqual({ number: "999", unit: "" });
+    expect(compactNumber(9999, "en-US")).toEqual({ number: "9,999", unit: "" });
+    expect(compactNumber(1204, "zh-CN")).toEqual({ number: "1,204", unit: "" });
     expect(compactNumber(10000, "en-US")).toEqual({ number: "10", unit: "K" });
     expect(compactNumber(999999, "en-US")).toEqual({ number: "1", unit: "M" });
     expect(compactNumber(12345, "zh-CN")).toEqual({ number: "1.23", unit: "万" });
@@ -20,20 +22,22 @@ describe("compact sidebar counts", () => {
     const ui = render(<LanguageProvider><CompactNumber value={9999} /></LanguageProvider>);
     const numberDrum = ui.container.querySelector(".roll");
     ui.rerender(<LanguageProvider><CompactNumber value={10000} /></LanguageProvider>);
-    // The exact count, grouped from five digits on.
+    // The exact count, grouped.
     expect(ui.container.querySelector(".compact-number > .sr-only")?.textContent).toBe("10,000");
     expect(ui.container.querySelector("[role=text]")).toBeNull();
     expect(ui.container.querySelector(".roll")).toBe(numberDrum);
     expect(ui.container.querySelectorAll(".roll")).toHaveLength(2);
     expect(ui.container.querySelector(".roll-char-in.is-up")).not.toBeNull();
   });
-  it("groups digits from five on, and the drum keeps its columns across the separator", () => {
+  it("groups digits from a thousand on, and the drum keeps its columns across the separator", () => {
     function Probe({ value }: { value: number }) {
       const { formatNumber, count } = useI18n();
       return <output>{`${formatNumber(value)}|${count(value, "memo")}`}</output>;
     }
-    const probe = render(<LanguageProvider><Probe value={9255} /></LanguageProvider>);
-    expect(probe.container.textContent).toBe("9255|9255 memos");
+    const probe = render(<LanguageProvider><Probe value={925} /></LanguageProvider>);
+    expect(probe.container.textContent).toBe("925|925 memos");
+    probe.rerender(<LanguageProvider><Probe value={9255} /></LanguageProvider>);
+    expect(probe.container.textContent).toBe("9,255|9,255 memos");
     probe.rerender(<LanguageProvider><Probe value={15880} /></LanguageProvider>);
     expect(probe.container.textContent).toBe("15,880|15,880 memos");
     probe.rerender(<LanguageProvider><Probe value={-12000} /></LanguageProvider>);

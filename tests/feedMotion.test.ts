@@ -496,9 +496,10 @@ describe("lens swaps", () => {
     );
     const exit = played.find((entry) => entry.target === ghostsNow()[0])!;
     expect(exit.keyframes[1]).toMatchObject({ opacity: 0, transform: "scale(0.965)" });
-    expect(exit.timing.duration).toBe(160);
-    // Kept cards close over them.
-    expect(slotOf("7").style.zIndex).toBe("1");
+    // Quicker than a card taken out of a list that stays: the new ones need the place.
+    expect(exit.timing.duration).toBe(100);
+    // Kept cards cross over them, and over the cards arriving (1).
+    expect(slotOf("7").style.zIndex).toBe("2");
   });
 
   it("keeps a card that stays put over the exits too, while they play", async () => {
@@ -529,7 +530,7 @@ describe("lens swaps", () => {
     expect(translateOf(glideOf("0")!.keyframes)).toBe(`0px ${-STEP}px`);
   });
 
-  it("brings a new list in a beat behind the old one leaving, ≤48ms apart down the screen", async () => {
+  it("brings a new list in once the old one is all but gone, ≤48ms apart down the screen", async () => {
     build(3);
     motion.observe(feed);
     played = [];
@@ -540,7 +541,7 @@ describe("lens swaps", () => {
     // n0–n7 land on screen (n7 at 798px); n8 and n9 below the fold need nothing.
     const rises = entrances();
     expect(rises.map((entry) => (entry.target as HTMLElement).dataset.vt)).toEqual(Array.from({ length: 8 }, (_unused, index) => `memo-n${index}`));
-    expect(rises.map((entry) => entry.timing.delay)).toEqual([30, 38, 46, 54, 62, 70, 78, 78]);
+    expect(rises.map((entry) => entry.timing.delay)).toEqual([60, 68, 76, 84, 92, 100, 108, 108]);
     expect(rises[0].timing.fill).toBe("backwards");
     expect(ghostsNow().map((node) => node.textContent)).toEqual(["Memo 0", "Memo 1", "Memo 2"]);
     // It comes in over the old list sinking, not under it.

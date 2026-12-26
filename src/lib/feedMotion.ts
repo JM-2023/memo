@@ -1,7 +1,7 @@
 import { skipLiveTransition, transitionLive } from "./viewTransition";
 import { captureChrome, chromeMotions, type ChromeCapture, type ChromeStage } from "./chromeMotion";
 import { layoutRect, motionOffset, type Box } from "./feedBoxes";
-import { EASE, EASE_OUT, T_BASE, T_ENTER, T_EXIT } from "./motion";
+import { EASE, EASE_OUT, T_BASE, T_ENTER, T_EXIT, T_FAST } from "./motion";
 import { SCROLL_JUMP_EVENT } from "./navHistory";
 
 /**
@@ -121,11 +121,16 @@ const GLIDE_MS = T_ENTER;
 const EXIT_MS = T_EXIT;
 const ARRIVE_MS = T_ENTER;
 const DISSOLVE_MS = T_BASE;
+/**
+ * A new list's cards stand where the old ones stood, so the old leave quicker
+ * than a card taken out of a list that stays, and the new wait until they are
+ * all but gone: two texts drawn in one place read as a double image.
+ */
+const LENS_EXIT_MS = T_FAST;
+const LENS_LAG_MS = 60;
 /** Cards arriving together enter this far apart, the seventh and later at once with the sixth. */
 const STAGGER_MS = 8;
 const STAGGER_CAP = 6;
-/** A new list's cards rise a beat after the old ones start to sink. */
-const LENS_LAG_MS = 30;
 /** How long the reader's place is held after a change: past the glides, and
     past the 220ms height tween a card plays when it leaves its editor. */
 const HOLD_MS = 400;
@@ -192,9 +197,19 @@ const EMPTY: FeedMotionResult = { departed: new Map() };
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
+/* Read once: each read brings the page's styles up to date first, and a lens
+   change asks for a curve per card, right after adding a stand-in. The curves
+   are :root constants, the same in either theme. */
+const EASES = new Map<string, string>();
+
 function ease(token: "--ease" | "--ease-out"): string {
-  const value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
-  return value || FALLBACK_EASE[token];
+  let value = EASES.get(token);
+  if (value === undefined) {
+    value = getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+    if (!value) return FALLBACK_EASE[token];
+    EASES.set(token, value);
+  }
+  return value;
 }
 
 /**
@@ -267,6 +282,9 @@ export function createFeedMotion(options: FeedMotionOptions): FeedMotion {
   const ghosts = new Set<Element>();
   // The chrome's live motions; its stand-ins join the cards' ghosts.
   const chromeLive = new Set<Animation>();
+  // Where the ghost layer stands, measured once per change: a stand-in added
+  // to it takes no part in the page's layout, so it stays put for them all.
+  let ghostBase: DOMRect | null = null;
 
   function stopGlides(): void {
     for (const animation of glides.values()) animation.cancel();
@@ -555,7 +573,8 @@ export function createFeedMotion(options: FeedMotionOptions): FeedMotion {
   }
 
   /** `layer` raises the card for the glide: 2 for a named card, which
-   *  crosses its neighbours over them, not under; 1 for a neighbour closing
+   *  crosses its neighbours over them, not under, and for a card a new list
+   *  keeps, which crosses the cards arriving; 1 for a neighbour closing
    *  over an exit ghost (the ghost layer comes after every slot). */
   function glide(el: HTMLElement, dx: number, dy: number, opacity: number, layer: number): void {
     const from: Keyframe = { translate: `${dx}px ${dy}px` };
@@ -605,7 +624,7 @@ export function createFeedMotion(options: FeedMotionOptions): FeedMotion {
     // The menu that ran the action was closing with it; the card leaves
     // alone rather than carrying a frozen popover away.
     for (const element of Array.from(node.querySelectorAll(".action-menu, .tag-suggest"))) element.remove();
-    const base = layer.getBoundingClientRect();
+    const base = (ghostBase ??= layer.getBoundingClientRect());
     node.style.top = `${shot.at.top - base.top}px`;
     node.style.left = `${shot.at.left - base.left}px`;
     node.style.width = `${shot.box.width}px`;
@@ -853,7 +872,8 @@ export function createFeedMotion(options: FeedMotionOptions): FeedMotion {
    * near the screen at both ends glides; one that comes from (or goes to)
    * far off would streak across the page, so it leaves and enters like its
    * neighbours. Cards the change drops sink where they stood; the ones it
-   * brings rise a beat later, ≤48ms apart down the page. The change itself
+   * brings rise as those are gone, ≤48ms apart down the page, and a card in
+   * both passes over them all on its way. The change itself
    * chose where the reader lands — the top, or the card they left — and
    * keepPlace holds it there; nothing here moves the page.
    */
@@ -864,7 +884,7 @@ export function createFeedMotion(options: FeedMotionOptions): FeedMotion {
     if (!feed) return { result, changed: false, motions };
     const height = window.innerHeight;
     const slots = slotsOf(feed);
-    const leave = (node: HTMLElement, shot: Shot) => (reduced ? ghost(node, shot, "fade", DISSOLVE_MS) : ghost(node, shot, "sink"));
+    const leave = (node: HTMLElement, shot: Shot) => (reduced ? ghost(node, shot, "fade", DISSOLVE_MS) : ghost(node, shot, "sink", LENS_EXIT_MS));
     let changed = false;
     let ghosted = false;
     let arrivals = 0;
@@ -887,7 +907,7 @@ export function createFeedMotion(options: FeedMotionOptions): FeedMotion {
         const dy = seen.at.top - box.top;
         if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5 || seen.opacity < 0.99) {
           changed = true;
-          motions.push(() => (reduced ? dissolve(slot, seen) : glide(slot, dx, dy, seen.opacity, ghosted ? 1 : 0)));
+          motions.push(() => (reduced ? dissolve(slot, seen) : glide(slot, dx, dy, seen.opacity, ghosted || arrivals > 0 ? 2 : 0)));
         } else if (onScreen(box.top, box.height)) still.push(slot);
         continue;
       }
@@ -916,7 +936,7 @@ export function createFeedMotion(options: FeedMotionOptions): FeedMotion {
     }
     // What stays put can still be moved by the page (the phone composer
     // unfolding above it): it too passes over the exits, not under them.
-    if (ghosted) motions.push(() => still.forEach((slot) => liftFor(slot, EXIT_MS)));
+    if (ghosted) motions.push(() => still.forEach((slot) => liftFor(slot, reduced ? DISSOLVE_MS : LENS_EXIT_MS)));
     return { result, changed, motions };
   }
 
@@ -944,6 +964,7 @@ export function createFeedMotion(options: FeedMotionOptions): FeedMotion {
     // What is still running was captured where it was painted, and the new
     // motions start from there.
     stopGlides();
+    ghostBase = null;
     for (const motion of cards.motions) motion();
     for (const motion of around) motion();
     if (!pressesHeld) {

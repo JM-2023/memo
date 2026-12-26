@@ -91,6 +91,8 @@
   .overlay > .action-menu > .action-menu__row { min-height: 52px; padding-inline: 14px 10px; gap: 14px; }
   .overlay > .action-menu > :is(.memo-menu-meta, .action-menu__title, .action-menu__prompt, .action-menu__prompt-detail) { max-width: none; padding-inline: 14px; }
   .overlay > .action-menu > .action-menu__sep { margin-inline: 14px; }
+  /* The filter panel's chips and calendar stand on the rows' inset too. */
+  .overlay > .filter-panel { --panel-inset: 14px; }
   .overlay > .confirm-card > h2,
   .overlay .bulk-tag-head,
   .overlay .stats-head,

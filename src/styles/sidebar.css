@@ -184,12 +184,14 @@
   animation: fade-up var(--t-slow) var(--ease-out) both;
 }
 /* The breakpoint depends only on available space, so changing counts cannot
-   flip the row layout halfway through a drum animation. */
+   flip the row layout halfway through a drum animation. The widest pair the
+   compact counts allow ("9,999 memos | 1.23M characters") runs ~235px, so one
+   line holds down to 240: a laptop's panel (288) and a phone's (261) alike. */
 .compact-number { display: inline-block; white-space: nowrap; }
 .compact-number > span { display: inline-flex; align-items: baseline; }
 .period-figures { width: 100%; min-width: 0; border-radius: var(--r-sm); }
 .period-figures > span:not(.period-sep) { white-space: nowrap; }
-@container (max-width: 290px) {
+@container (max-width: 240px) {
   .period-figures { flex-direction: column; gap: 2px; }
   .period-figures .period-sep { display: none; }
 }
@@ -630,7 +632,8 @@ button.heat-cell[aria-disabled="true"]:active { filter: none; }
   flex: none;
   width: 7px;
   height: 7px;
-  margin: 0 3px 0 auto;
+  /* On the counts' right edge, the column it stands in for. */
+  margin-left: auto;
   /* Toward the text twin: the dot stands alone, so it holds 3:1 itself. */
   background: color-mix(in srgb, var(--hue) 50%, var(--hue-text));
   border-radius: 50%;

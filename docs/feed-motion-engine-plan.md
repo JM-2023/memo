@@ -132,11 +132,11 @@ nothing left to do.
 Durations and easings come from the `app.css :root` tokens and are read with
 `getComputedStyle`, falling back to `src/lib/motion.ts` (add `T_ENTER_MS`,
 `T_EXIT_MS`, `T_MS` beside `EASE`/`EASE_OUT`; "change the two together"
-still applies). `--spring` is not used.
+still applies).
 
 | Intent | Shared card, both ends near screen | Arrival (on screen after) | Departure (on screen before) | Shared card, an end far off | Reader's place |
 | --- | --- | --- | --- | --- | --- |
-| `lens` | glide `translate`, `--t-enter`, `--ease-out` (= today's group) | `rise`, delay 30ms + `min(i,6)·8ms` (≤48ms stagger), fill backwards | `sink` (card-depart), `--t-exit`, `--ease` | old place: ghost of the post-commit node sinks; new place: `rise` | `rewind` / restore inside commit; no anchor hold |
+| `lens` | glide `translate`, `--t-enter`, `--ease-out` (= today's group), z 2 | `rise`, delay 60ms + `min(i,6)·8ms` (≤48ms stagger), fill backwards, z 1 | `sink` (card-depart), `--t-fast`, `--ease` (was 30ms and `--t-exit`: old and new text overlapped) | old place: ghost of the post-commit node sinks; new place: `rise` | `rewind` / restore inside commit; no anchor hold |
 | `create` | glide | the morph's (`morphed`); fallback `drop` | — | as lens | none (as today) |
 | `pin` / `unpin` / `edit-save` / `task` | glide (named card raised, z 2) | far named: `rise`/`drop` by direction | far named: copy `lift`/`settle` | as today | anchor hold (`hold()`, 400ms) |
 | `trash` | glide | — | `sink` | — | anchor hold |
@@ -465,7 +465,7 @@ live FLIP measures before it. So:
   cap of 64 animated slots per run (beyond it, cut and log in dev) replaces
   the 32-name budget as a performance guard, not a correctness one.
 - The key-set diff is O(n) with no layout reads (dataset only).
-- A rewind collapses the render window to `FEED_PAGE` (80) inside the same
+- A rewind collapses the render window to `FEED_PAGE` (40) inside the same
   commit, so a lens swap from 600 rendered rows unmounts them before the
   measure.
 - Ghosts are on-screen only (≤ ~10). Under reduced motion, moved cards clone
@@ -623,7 +623,7 @@ appendix. Without this, "parity" can't be judged.
 - **Tests:**
   - `feedMotion.test.ts` lens suite: "rewind glides in viewport space"; "a
     shared card from far off leaves and enters instead of streaking";
-    "arrivals rise 30ms + ≤48ms"; "departures sink"; "a second lens run
+    "arrivals rise 60ms + ≤48ms"; "departures sink"; "a second lens run
     continues from the painted frame"; "reduced-motion lens dissolves";
     "the forced content-visibility band is set and released".
   - `tests/navigation.dom.test.tsx`: "a tag pick starts no view transition and

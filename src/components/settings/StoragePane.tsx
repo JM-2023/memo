@@ -354,7 +354,7 @@ export function StoragePane({
         images: count(report.notes.images, "image"),
         text: count(report.notes.memos, "memo"),
         trash: count(report.trash.memos, "memo"),
-        other: tr("Indexes and sync history", "索引与同步记录")
+        other: tr("Indexes and sync log", "索引与同步记录")
       }
     : { images: "", text: "", trash: "", other: "" };
 

@@ -637,6 +637,13 @@ button.crumb:active { background: var(--wash-strong); }
 
 /* ---- Search filter popover (structured filters + saved presets) ---- */
 .search-tools { display: flex; flex: none; align-items: center; gap: 6px; }
+/* The row's other end: the funnel itself stands on the content column's right
+   edge, as the trail's first glyph does on its left (.crumbs), its button's
+   clear edge in the gutter. The panel still opens flush with the cards. */
+@media (min-width: 901px) {
+  .filter-root { margin-right: -8px; }
+  .filter-root > .filter-panel { right: 8px; }
+}
 .filter-toggle.is-open { background: var(--wash-strong); color: var(--ink); }
 /* Any structured filter active: the trigger holds a quiet primary tint —
    the searchbox corner keeps saying "the feed is filtered" even when the
@@ -676,7 +683,7 @@ button.crumb:active { background: var(--wash-strong); }
 /* Quick ranges above the calendar: the notebook's usual asks, one
    tap each. Keypad chips (Tier C); the picked one wears the accent tint the
    way a picked review chip does. */
-.filter-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 11px 8px; }
+.filter-presets { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px var(--panel-inset, 11px) 8px; }
 .filter-preset {
   padding: 4px 9px;
   color: var(--ink-soft);
@@ -696,7 +703,7 @@ button.crumb:active { background: var(--wash-strong); }
    Monday-first language. The span is a tint band; its two ends are solid
    accent discs — the one place the panel shows the accent at full strength,
    because they are the answer. Days past today are idle. */
-.range-cal { padding: 0 11px 8px; }
+.range-cal { padding: 0 var(--panel-inset, 11px) 8px; }
 .range-cal-summary { display: flex; align-items: baseline; gap: 6px; padding: 2px 0 8px; color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
 .range-cal-summary .is-set { color: var(--ink); font-weight: 600; }
 .range-cal-summary .is-pending { color: var(--primary-dark); }

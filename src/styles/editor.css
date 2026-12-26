@@ -19,9 +19,11 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  /* Sides 13, not 14: +1 border +2 textarea pad puts the typed text on 16,
-     the memo cards' own text inset — composer text over card text, one seam. */
-  padding: 14px 13px 12px;
+  /* Sides 15: +1 border puts the tag chip, the pictures, the notes and Send
+     on 16, the memo cards' own text inset — composer over cards, one seam.
+     The field's 2px of padding hangs outside it (.editor-create below), so
+     the typed text stands on the same line. */
+  padding: 14px 15px 12px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
@@ -105,6 +107,7 @@
    same line breaks. Create mode only: .editor-edit keeps its own padding,
    and this rule is source-ordered after it. */
 .editor-create textarea { padding: 2px; }
+.editor-create .editor-field { margin-inline: -2px; }
 .editor textarea::placeholder { color: var(--muted); }
 .editor-context-tag {
   display: inline-flex;
@@ -532,7 +535,9 @@
 
 /* A size container, so the preparing note can leave a bar too narrow for it. */
 .editor-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; container: editor-bar / inline-size; }
-.editor-tools { display: flex; align-items: center; gap: 2px; }
+/* The first glyph, not its button's empty edge, stands on the text's line;
+   the hover wash bleeds into the card's padding (as .crumbs does above). */
+.editor-tools { display: flex; align-items: center; gap: 2px; margin-left: -9px; }
 .editor-actions { display: flex; align-items: center; gap: 8px; }
 /* A send locks the editor at once, but most sends are quicker than a beat:
    the locked controls dim only if it takes longer, and come back at once.
@@ -544,69 +549,42 @@
 .editor[aria-busy="true"] .ghost-button:disabled { transition-delay: 0s, 0s, 0s, var(--t-hold); }
 .editor[aria-busy="true"] .attachment-remove:disabled { transition-delay: var(--t-hold), 0s, 0s; }
 /* The preparing note leaves first where it would push Send off the bar
-   (the chip's sending state and a spoken status still say it). */
+   (Send's own busy state and a spoken status still say it). */
 @container editor-bar (max-width: 459px) { .editor-status { display: none; } }
 @container editor-bar (max-width: 559px) { .editor-edit .editor-status { display: none; } }
 
-/* Tier A — the one primary action, ported from project-manager's Liquid
-   Glass "download button". The hover swell is physical: padding and radius
-   REALLY grow on the signature spring while the icon eases down to 0.95, so
-   the chip inflates in flow. The negative hover margin lets the right edge
-   (this button is right-anchored) swell outwards too, keeping the growth
-   symmetric. Press tightens the shadow only — no transforms, like the
-   reference. */
+/* Send and Save: the app's one primary look, the accent fill a dialog's
+   confirm and the sign-in arrow wear (.accent-button, .pw-submit). 36px
+   beside the 32px tools; 42 under a finger (responsive.css). */
 .send-button {
-  --py: 10px;
-  --px: 20px;
-  --py-h: 12px;
-  --px-h: 23px;
-  --rad: var(--r-xl);
-  --rad-h: calc(var(--r-xl) + 4px);
   position: relative;
   isolation: isolate;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.6rem;
-  padding: var(--py) var(--px);
-  color: var(--ink);
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px 0 13px;
+  color: var(--primary-ink);
   font-size: var(--fs-md);
   font-weight: 600;
-  letter-spacing: 0.01em;
-  background: var(--dl-fill);
-  -webkit-backdrop-filter: var(--dl-sampling);
-  backdrop-filter: var(--dl-sampling);
-  border: 1.5px solid var(--dl-rim);
-  border-radius: var(--rad);
-  box-shadow: var(--dl-shadow);
+  background: var(--primary);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
   transition:
-    box-shadow var(--t-slow) var(--ease),
-    opacity var(--t-slow) var(--ease),
-    background var(--t-slow) var(--ease),
-    color var(--t-slow) var(--ease),
-    margin-right var(--t-slow) var(--spring),
-    padding var(--t-slow) var(--spring),
-    border-radius var(--t-slow) var(--spring);
+    background var(--t) var(--ease),
+    color var(--t) var(--ease),
+    box-shadow var(--t) var(--ease),
+    filter var(--t) var(--ease),
+    transform var(--t-fast) var(--ease);
 }
-.send-button svg {
-  width: 1.25rem;
-  height: 1.25rem;
-  stroke-width: 2.2;
-  /* The glyph is ink, like the label beside it: the chip is one object. */
-  color: var(--ink);
-  transition: transform var(--t-slow) var(--spring);
-}
-@media (hover: hover) {
-  .send-button:hover:not(:disabled) {
-    margin-right: -3px;
-    padding: var(--py-h) var(--px-h);
-    border-radius: var(--rad-h);
-    box-shadow: var(--dl-hover-shadow);
-  }
-  .send-button:hover:not(:disabled) svg { transform: scale(0.95); }
-}
-.send-button:active:not(:disabled) { box-shadow: var(--dl-active-shadow); }
+/* The glyph wears the label's ink. It says so itself rather than inherit it:
+   the canvas repaints on its own colour's transition. */
+.send-button .live-icon { color: var(--primary-ink); }
+.send-button .spin { width: 1.25rem; height: 1.25rem; stroke-width: 2.2; }
+@media (hover: hover) { .send-button:hover:not(:disabled) { filter: brightness(1.06); box-shadow: var(--shadow); } }
+.send-button:active:not(:disabled) { transform: scale(0.96); }
 /* The plane's own beat, glyph only (EditorActions, SendGlyph): a press draws
    it back the way it came, and a composer emptied by a send sees it take off
    and the next one glide in. */
@@ -623,44 +601,25 @@
   37.1% { transform: translate(-13px, 11px) scale(0.85); opacity: 0; animation-timing-function: var(--ease-spring); }
   100% { transform: none; opacity: 1; }
 }
-/* Disabled = the resting/inactive state (empty composer): grounded, low. Its
-   shadow mirrors --dl-shadow's three-layer structure — same inset highlight,
-   then two tight, near-flat drops — so that typing the first character (which
-   drops :disabled) INTERPOLATES box-shadow into the full glass shadow: the
-   drops deepen and spread on the transition above and the button reads as
-   lifting up, instead of snapping. (A shadow list only animates when the
-   inset keyword matches per layer; the old --shadow-xs was a lone non-inset
-   drop, which mismatched --dl-shadow's inset first layer and forced a hard,
-   discrete switch.) Opacity — dimmed to 0.5 by the global button:disabled —
-   fades up on the same curve. */
-.send-button:disabled {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.2),
-    0 2px 6px rgba(0, 0, 0, 0.05),
-    0 1px 2px rgba(0, 0, 0, 0.05);
+/* Nothing to send yet: a recessed grey, like the sign-in arrow's, and the
+   first character fills it. A send at work, and one whose plane is still
+   leaving, is disabled too but keeps the fill: it is busy, not at rest. */
+.send-button:disabled { opacity: 1; }
+.send-button:disabled:not(.is-uploading, .is-sending, .is-sent) {
+  color: var(--muted);
+  background: var(--surface-3);
+  box-shadow: none;
 }
+.send-button:disabled:not(.is-uploading, .is-sending, .is-sent) .live-icon { color: var(--muted); }
 /* While the card stage morphs (view ↔ edit) it clips its overflow to tween
-   its height; that same clip slices this button's big glass drop-shadow into
-   a hard-edged rectangle, because the button sits flush against the stage's
-   bottom-right corner. Keep only the inset highlight during the morph — an
-   inset shadow never spills past the border box, so nothing gets clipped —
-   and let the full shadow bloom back through the transition above once the
-   stage settles and .is-morphing drops. */
-.card-stage.is-morphing .send-button:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2); }
-/* Saving new images: an accent wash fills the chip from the left as the bytes
-   leave the browser, and the label becomes the percentage. The chip keeps full
-   opacity while it counts — it is reporting work, not refusing a click. */
-.send-button.is-uploading { opacity: 1; }
-/* Sending (or holding a press for a preparing image) is work, not the
-   empty composer's rest: the chip stays lifted at full opacity until its
-   plane has flown, and the spinner crossfades with the send glyph only if the
-   send outlasts the busy hold. */
-.send-button:is(.is-sending, .is-sent) { opacity: 1; box-shadow: var(--dl-shadow); }
+   its height, and the button sits flush in the stage's corner: its shadow
+   would be sliced to a hard edge. It fades back in once the stage settles. */
+.card-stage.is-morphing .send-button { box-shadow: none; }
 .send-icon-slot { display: inline-grid; place-items: center; }
 .send-icon-slot > * { grid-area: 1 / 1; }
 /* 22px drawn on the spinner's 20: the chip keeps its size. */
 .send-glyph { display: block; margin: -1px; }
-.send-icon-slot .send-glyph { transition: transform var(--t-slow) var(--spring), opacity var(--t) var(--ease); }
+.send-icon-slot .send-glyph { transition: transform var(--t-slow) var(--ease-spring), opacity var(--t) var(--ease); }
 .send-icon-slot.is-spinning .send-glyph {
   opacity: 0;
   transform: scale(0.85);
@@ -668,11 +627,13 @@
 }
 .send-spinner { display: inline-grid; animation: fade-in var(--t) var(--ease) both; }
 .send-spinner-leaving { display: inline-grid; animation: fade-out var(--t-exit) var(--ease) both; pointer-events: none; }
+/* Saving new images: a deeper accent fills the button from the left as the
+   bytes leave the browser, and the label becomes the percentage. */
 .send-progress {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  background: var(--primary-deep);
   transform-origin: left center;
   animation: fade-in var(--t) var(--ease) both;
   transition: transform var(--t-slow) var(--ease);

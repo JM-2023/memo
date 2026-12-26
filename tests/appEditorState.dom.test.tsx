@@ -360,6 +360,11 @@ describe("App editor lifecycle", () => {
 
     expect(screen.queryByText("memo-0 original")).toBeNull();
     expect(intersectionObservers.length).toBeGreaterThan(0);
+    // Two pages down: the second brings the last two memos.
+    act(() => {
+      for (const observer of intersectionObservers) observer.trigger();
+    });
+    await screen.findByText("memo-2 original");
     act(() => {
       for (const observer of intersectionObservers) observer.trigger();
     });
@@ -640,13 +645,15 @@ describe("App stats drilldown search", () => {
     const stats = screen.getByRole("region", { name: "Statistics" });
     await user.click(within(stats).getAllByRole("button")[0]);
     await user.click(await screen.findByRole("button", { name: `Show 82 memos from ${year}` }));
-    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(80));
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(40));
 
+    act(() => intersectionObservers.at(-1)?.trigger());
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(80));
     act(() => intersectionObservers.at(-1)?.trigger());
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(82));
 
     await user.type(screen.getByPlaceholderText("Search memos"), "shared");
-    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(80));
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(40));
 
     await user.type(screen.getByPlaceholderText("Search memos"), " target-only");
     await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(1));

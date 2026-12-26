@@ -124,7 +124,7 @@ describe("storage overview", () => {
       "Images1.3 MB2 images",
       "Text30 B2 memos",
       "Trash270 KB2 memos",
-      "Other430 KBIndexes and sync history"
+      "Other430 KBIndexes and sync log"
     ]);
   });
 

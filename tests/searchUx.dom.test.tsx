@@ -684,7 +684,7 @@ describe("creating under a lens", () => {
     mocks.createMemo.mockImplementation(async (id: string) => ({ memo: { ...memo(200, "The newest note"), id } }));
     const user = userEvent.setup();
     renderApp();
-    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(80));
+    await waitFor(() => expect(screen.getAllByRole("article")).toHaveLength(40));
     await user.type(screen.getByRole("combobox", { name: "Memo content" }), "The newest note");
     await user.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("Sent — it’s further down this list", { selector: ".toast *" })).toBeTruthy();
