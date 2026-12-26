@@ -28,7 +28,7 @@ function usePresence(present: boolean): { mounted: boolean; leaving: boolean; on
 
 /**
  * The Send/Save glyph: a folded paper plane with its wake behind it, live like
- * the sidebar's icons (LiveIcon), in the button's own ink. It is an outline
+ * the sidebar's icons (LiveIcon) and in the app's own sage. It is an outline
  * while there is nothing to send and fills with the first character.
  */
 function SendGlyph({ ready, flying, onFlown }: { ready: boolean; flying: boolean; onFlown: () => void }) {
@@ -36,7 +36,7 @@ function SendGlyph({ ready, flying, onFlown }: { ready: boolean; flying: boolean
   // and the next one glides in, to empty once it has landed (app.css,
   // .send-glyph.is-flying).
   return (
-    <span className={`send-glyph${flying ? " is-flying" : ""}`} onAnimationEnd={onFlown}>
+    <span className={`send-glyph${flying ? " is-flying" : ""}`} data-hue="leaf" onAnimationEnd={onFlown}>
       <LiveIcon name="plane" on={ready || flying} size={22} />
     </span>
   );
@@ -234,7 +234,7 @@ export function EditorActions({
           ) : null}
         </span>
         {/* Label and percentage share one grid cell with hidden sizers for
-            both, so the button is the same width idle, at 0% and at 99%
+            both, so the chip is the same width idle, at 0% and at 99%
             (tabular digits) and crossfades smoothly between label and %. */}
         <span className={`send-percent${uploadPercent !== null ? " is-uploading" : ""}`} aria-hidden="true">
           <span className={`send-percent-label${uploadPercent !== null ? " send-percent-sizer" : ""}`}>
