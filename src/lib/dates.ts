@@ -47,6 +47,30 @@ export function formatDayLabel(key: string, locale = "en-US"): string {
   return dateFormat(locale, { month: "short", day: "numeric" }).format(localDateOfKey(key));
 }
 
+/**
+ * A week's name: "Dec 21 – 27", "Nov 30 – Dec 6". Days carry no year anywhere
+ * in the app, but Intl puts one on each end of a range that crosses New Year
+ * ("Dec 28, 2026 – Jan 3, 2027"), near twice what a week's name has room
+ * for. That week takes the shape Intl gives a week crossing a month within
+ * a year, filled with its own months and days: "Dec 28 – Jan 3".
+ */
+export function formatWeekRange(start: Date, end: Date, locale = "en-US"): string {
+  const formatter = dateFormat(locale, { month: "short", day: "numeric" });
+  if (start.getFullYear() === end.getFullYear()) return formatter.formatRange(start, end);
+  // Each end's fields as a range spells them (zh-CN ranges are numeric,
+  // "12/28", where a lone day reads "12月28日").
+  const from = new Map<string, string>();
+  const to = new Map<string, string>();
+  for (const part of formatter.formatRangeToParts(start, end)) {
+    if (part.source === "startRange") from.set(part.type, part.value);
+    else if (part.source === "endRange") to.set(part.type, part.value);
+  }
+  return formatter
+    .formatRangeToParts(new Date(2026, 0, 31), new Date(2026, 1, 1))
+    .map((part) => (part.type === "literal" ? part.value : ((part.source === "endRange" ? to : from).get(part.type) ?? part.value)))
+    .join("");
+}
+
 /** A localized weekday for a local date key, parsed part-wise to prevent UTC day drift. */
 export function weekdayLabel(key: string, locale = "en-US"): string {
   return dateFormat(locale, { weekday: "short" }).format(localDateOfKey(key));

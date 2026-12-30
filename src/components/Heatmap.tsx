@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { addDays, dateFormat, dateKey, formatDayLabel, startOfWeek, weekdayLabel } from "../lib/dates";
+import { addDays, dateFormat, dateKey, formatDayLabel, formatWeekRange, startOfWeek, weekdayLabel } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
 import { buildHeatWeeks, heatScale, type HeatCell, type PeriodKind } from "../lib/stats";
 import { SwapText } from "./SwapText";
@@ -112,12 +112,6 @@ function pageOver(period: PeriodKind, day: Date, delta: number): Date {
   return new Date(target.getFullYear(), target.getMonth(), Math.min(day.getDate(), lastDay));
 }
 
-function weekRangeLabel(start: Date, end: Date, locale: string): string {
-  const formatter = dateFormat(locale, { month: "short", day: "numeric" });
-  const withRange = formatter as Intl.DateTimeFormat & { formatRange?: (a: Date, b: Date) => string };
-  return withRange.formatRange ? withRange.formatRange(start, end) : `${formatter.format(start)} – ${formatter.format(end)}`;
-}
-
 /**
  * The sidebar heat graph. It follows the period selector above it and lies
  * horizontal in every mode:
@@ -181,7 +175,7 @@ function HeatmapView({ countsByDay, minDay, activeDay, period, onPickDay, onPage
   const canBack = minDay !== null && dateKey(addDays(start, -1)) >= minDay;
 
   const title = useMemo(() => {
-    if (period === "week") return weekRangeLabel(start, end, locale);
+    if (period === "week") return formatWeekRange(start, end, locale);
     if (period === "month") return dateFormat(locale, { year: "numeric", month: "long" }).format(start);
     return dateFormat(locale, { year: "numeric" }).format(start);
   }, [locale, period, offset, todayStamp]); // eslint-disable-line react-hooks/exhaustive-deps
