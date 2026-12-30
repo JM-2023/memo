@@ -59,6 +59,12 @@ describe("the settings panel", () => {
     expect(screen.queryByRole("heading", { name: "Page general" })).toBeNull();
   });
 
+  it("marks each section with a hue of its own, whether or not it is the one shown", () => {
+    render(<Host start={{ section: "review" }} onClose={vi.fn()} />);
+    const hues = [...document.querySelectorAll<HTMLElement>(".settings-sections button")].map((button) => button.dataset.hue);
+    expect(hues).toEqual(["cyan", "amber", "rose", "violet", "coral", "indigo"]);
+  });
+
   it("keeps a section as it was left while another is looked at", async () => {
     const user = userEvent.setup();
     render(<Host start={{ section: "review" }} onClose={vi.fn()} />);

@@ -64,7 +64,8 @@
 }
 @media (hover: hover) { .settings-sections button:hover:not(.is-active, :disabled) { color: var(--ink); background: var(--wash); } }
 .settings-sections button:active:not(:disabled) { transform: scale(0.985); }
-.settings-sections button.is-active { --hue: var(--leaf); color: var(--leaf); font-weight: 600; background: var(--leaf-tint); }
+/* The row takes the accent; its icon keeps its own hue ([data-hue]). */
+.settings-sections button.is-active { color: var(--leaf); font-weight: 600; background: var(--leaf-tint); }
 .settings-sections button:disabled { opacity: 0.5; }
 .settings-chevron { flex: none; margin-left: auto; color: var(--muted); }
 
