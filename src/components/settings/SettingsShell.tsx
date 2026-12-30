@@ -19,8 +19,7 @@ import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { useModalA11y } from "../../hooks/useModalA11y";
 import { useCloseSignal, useOverlayExit } from "../../hooks/useOverlayExit";
 import { useI18n } from "../../lib/i18n";
-import type { LiveIconName } from "../../lib/liveIconArt";
-import { LiveIcon } from "../LiveIcon";
+import { LiveIcon, type LiveMark } from "../LiveIcon";
 import { SwapText } from "../SwapText";
 
 export type SettingsSection = "general" | "review" | "semantic" | "security" | "access" | "storage";
@@ -32,13 +31,13 @@ export interface SettingsPlace {
   page?: SettingsPage;
 }
 
-const SECTIONS: { id: SettingsSection; icon: LiveIconName; en: string; zh: string }[] = [
-  { id: "general", icon: "sliders", en: "General", zh: "通用" },
-  { id: "review", icon: "sparkle", en: "Daily review", zh: "每日回顾" },
-  { id: "semantic", icon: "brain", en: "Semantic search", zh: "语义搜索" },
-  { id: "security", icon: "lock", en: "Security", zh: "安全" },
-  { id: "access", icon: "bot", en: "AI access", zh: "AI 访问" },
-  { id: "storage", icon: "drive", en: "Storage", zh: "存储空间" }
+const SECTIONS: (LiveMark & { id: SettingsSection; en: string; zh: string })[] = [
+  { id: "general", live: "sliders", hue: "cyan", en: "General", zh: "通用" },
+  { id: "review", live: "sparkle", hue: "amber", en: "Daily review", zh: "每日回顾" },
+  { id: "semantic", live: "brain", hue: "rose", en: "Semantic search", zh: "语义搜索" },
+  { id: "security", live: "lock", hue: "violet", en: "Security", zh: "安全" },
+  { id: "access", live: "bot", hue: "coral", en: "AI access", zh: "AI 访问" },
+  { id: "storage", live: "drive", hue: "indigo", en: "Storage", zh: "存储空间" }
 ];
 
 /** Too narrow for the list and a section side by side: one at a time (app.css, "Settings"). */
@@ -292,8 +291,8 @@ export function SettingsShell({ place, onNavigate, onClose, closeSignal = 0, chi
                 const current = item.id === section;
                 return (
                   <li key={item.id}>
-                    <button type="button" data-section={item.id} className={current ? "is-active" : ""} aria-current={current ? "page" : undefined} disabled={locked && !current} onClick={() => pick(item.id)}>
-                      <LiveIcon name={item.icon} on={current} />
+                    <button type="button" data-section={item.id} data-hue={item.hue} className={current ? "is-active" : ""} aria-current={current ? "page" : undefined} disabled={locked && !current} onClick={() => pick(item.id)}>
+                      <LiveIcon name={item.live} on={current} />
                       <SwapText id={language} className="locale-swap">
                         {tr(item.en, item.zh)}
                       </SwapText>

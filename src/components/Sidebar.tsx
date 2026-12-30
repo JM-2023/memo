@@ -287,6 +287,7 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="cyan"
                 onClick={() => {
                   close();
                   props.onOpenSettings();
@@ -298,7 +299,7 @@ function SidebarView(props: SidebarProps) {
                 </SwapText>
               </button>
               {/* The one setting people change by the hour stays a press away. */}
-              <div className="action-menu__row" role="group" aria-label={tr("Theme", "主题")}>
+              <div className="action-menu__row" data-hue="coral" role="group" aria-label={tr("Theme", "主题")}>
                 <LiveIcon name="contrast" on="pointed" />
                 <SwapText id={language} className="locale-swap">
                   {tr("Theme", "主题")}
@@ -311,6 +312,7 @@ function SidebarView(props: SidebarProps) {
                 <button
                   type="button"
                   role="menuitem"
+                  data-hue="sky"
                   onClick={() => {
                     close();
                     void resetDemo();
@@ -326,6 +328,7 @@ function SidebarView(props: SidebarProps) {
               <button
                 type="button"
                 role="menuitem"
+                data-hue="coral"
                 onClick={() => {
                   close();
                   props.onLogout();
