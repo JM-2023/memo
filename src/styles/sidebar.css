@@ -390,8 +390,11 @@
 .heatmap-title:active:not([aria-disabled="true"]) { transform: scale(0.96); }
 /* On the current page the title has nowhere to return to: no hover, no press. */
 .heatmap-title[aria-disabled="true"] { cursor: default; }
-/* The title swaps in step with the grid slide. */
-.heatmap-title-swap { min-width: 0; max-width: 100%; }
+/* The title swaps in step with the grid slide. One wider than the room
+   between the arrows folds onto a second line: held to one (.swap's nowrap),
+   it lost both ends to the box's clip, and the week holding New Year read
+   "ec 28, 2026 – Jan 3, 202". */
+.heatmap-title-swap { min-width: 0; max-width: 100%; white-space: normal; text-align: center; text-wrap: balance; }
 .heatmap-title-swap .swap-cur,
 .heatmap-title-swap .swap-old {
   display: inline-flex;

@@ -9,6 +9,7 @@ import { Heatmap } from "../src/components/Heatmap";
 import { TipProvider } from "../src/components/Tip";
 import { LanguageProvider } from "../src/lib/i18n";
 import { LIVE_REGION_ATTR, mountLiveRegions } from "../src/lib/liveAnnouncer";
+import { sheet } from "./appCss";
 
 function Providers({ children }: { children: ReactNode }) {
   return (
@@ -157,6 +158,28 @@ describe("Heatmap day state", () => {
     });
     expect(screen.getByRole("button", { name: /August 2026/ })).not.toBeNull();
     expect(screen.queryByRole("button", { name: /July 2026/ })).toBeNull();
+  });
+
+  it("titles the week that holds New Year without its years", () => {
+    // Intl names that week "Dec 28, 2026 – Jan 3, 2027", wider than the room
+    // between the arrows: the title read "ec 28, 2026 – Jan 3, 202".
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 30, 12));
+    const onPageChange = vi.fn();
+
+    const { container } = render(
+      <Providers>
+        <Heatmap countsByDay={new Map()} minDay="2026-01-01" activeDay={null} period="week" onPickDay={vi.fn()} onPageChange={onPageChange} />
+      </Providers>
+    );
+
+    const title = container.querySelector(".heatmap-title")?.textContent ?? "";
+    expect(title).toMatch(/^Dec 28\s–\sJan 3$/);
+    // The figures' bubble and the phone drawer's summary name the page the same way.
+    expect(onPageChange).toHaveBeenLastCalledWith({ start: "2026-12-28", end: "2027-01-03", label: title });
+    // And a title that does outgrow its room folds rather than clip at both ends.
+    const rule = sheet("sidebar.css").match(/^\.heatmap-title-swap \{([^}]*)\}/m)?.[1] ?? "";
+    expect(rule).toContain("white-space: normal");
   });
 
   it("exposes the selected day as a pressed toggle", () => {
